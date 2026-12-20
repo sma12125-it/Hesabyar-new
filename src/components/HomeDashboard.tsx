@@ -11,7 +11,6 @@ import {
   loadDashboardWidgets,
   moveWidgetByStep,
   removeWidgetFromDashboard,
-  reorderWidgets,
   saveDashboardWidgets,
   type DashboardWidgetId,
 } from '../lib/dashboardWidgets'
@@ -36,6 +35,21 @@ function percent(part: number, whole: number) {
 type CashflowPeriod = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'sixMonths' | 'yearly' | 'custom'
 type ObligationChartMode = 'monthly' | 'overall'
 
+type FloatingDragState = {
+  source: 'gallery' | 'reorder'
+  id: DashboardWidgetId
+  pointerId: number
+  x: number
+  y: number
+  insertIndex: number
+  originIndex?: number
+}
+
+type WidgetSlotMetric = {
+  id: DashboardWidgetId
+  midDocY: number
+}
+
 export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const { transactions, accounts, plans, items, customCategories, activeAccounts } = useStore()
   const { budgets, formatMoney, formatCompactMoney, cheques, debts, currencyUnit, setCurrencyUnit } = useExtras()
@@ -46,38 +60,26 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const [editMode, setEditMode] = useState(false)
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [widgetOrder, setWidgetOrder] = useState<DashboardWidgetId[]>(() => loadDashboardWidgets())
-  const [draggingId, setDraggingId] = useState<DashboardWidgetId | null>(null)
-  const [dragOffsetY, setDragOffsetY] = useState(0)
   const [removingId, setRemovingId] = useState<DashboardWidgetId | null>(null)
   const [enteringId, setEnteringId] = useState<DashboardWidgetId | null>(null)
-  const [floatingAdd, setFloatingAdd] = useState<{
-    id: DashboardWidgetId
-    pointerId: number
-    x: number
-    y: number
-    insertIndex: number
-  } | null>(null)
+  const [settlingId, setSettlingId] = useState<DashboardWidgetId | null>(null)
+  const [floatingDrag, setFloatingDrag] = useState<FloatingDragState | null>(null)
 
   const widgetRefs = useRef<Partial<Record<DashboardWidgetId, HTMLDivElement | null>>>({})
   const prevRectsRef = useRef<Map<DashboardWidgetId, number>>(new Map())
-  const dragStateRef = useRef<{
+  const pendingHoldRef = useRef<{
     id: DashboardWidgetId
     startX: number
     startY: number
-    lastY: number
     pointerId: number
-    active: boolean
-    holdTimer: number | null
+    holdTimer: number
   } | null>(null)
-  const floatingAddRef = useRef<{
-    id: DashboardWidgetId
-    pointerId: number
-    x: number
-    y: number
-    insertIndex: number
-  } | null>(null)
+  const floatingDragRef = useRef<FloatingDragState | null>(null)
+  const slotMetricsRef = useRef<WidgetSlotMetric[]>([])
+  const lastPointerYRef = useRef<number>(0)
   const autoScrollRafRef = useRef<number | null>(null)
   const autoScrollSpeedRef = useRef<number>(0)
+  const settleTimerRef = useRef<number | null>(null)
   const orderRef = useRef<DashboardWidgetId[]>(widgetOrder)
   const editModeRef = useRef<boolean>(editMode)
   orderRef.current = widgetOrder
@@ -100,6 +102,45 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
     return document.querySelector<HTMLElement>('.app-scroll.page-home')
   }, [])
 
+  const captureSlotMetrics = useCallback(() => {
+    const scroller = getScrollContainer()
+    const scrollTop = scroller?.scrollTop ?? 0
+    const metrics: WidgetSlotMetric[] = []
+    for (const id of orderRef.current) {
+      const el = widgetRefs.current[id]
+      if (!el) continue
+      const rect = el.getBoundingClientRect()
+      metrics.push({ id, midDocY: rect.top + rect.height / 2 + scrollTop })
+    }
+    slotMetricsRef.current = metrics
+  }, [getScrollContainer])
+
+  const computeInsertIndex = useCallback((clientY: number) => {
+    const currentOrder = orderRef.current
+    if (currentOrder.length === 0) return 0
+    const metrics = slotMetricsRef.current
+    if (metrics.length > 0) {
+      const scrollTop = getScrollContainer()?.scrollTop ?? 0
+      const pointerDocY = clientY + scrollTop
+      for (const metric of metrics) {
+        if (pointerDocY < metric.midDocY) {
+          const idx = currentOrder.indexOf(metric.id)
+          if (idx >= 0) return idx
+        }
+      }
+      return currentOrder.length
+    }
+    for (let i = 0; i < currentOrder.length; i++) {
+      const id = currentOrder[i]!
+      const el = widgetRefs.current[id]
+      if (!el) continue
+      const rect = el.getBoundingClientRect()
+      const mid = rect.top + rect.height / 2
+      if (clientY < mid) return i
+    }
+    return currentOrder.length
+  }, [getScrollContainer])
+
   const stopAutoScroll = useCallback(() => {
     autoScrollSpeedRef.current = 0
     if (autoScrollRafRef.current !== null) {
@@ -115,14 +156,14 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
       return
     }
     const rect = scroller.getBoundingClientRect()
-    const zone = 82
+    const zone = 88
     let speed = 0
     if (clientY < rect.top + zone) {
       const ratio = Math.min(1, (rect.top + zone - clientY) / zone)
-      speed = -Math.round(4 + ratio * 12)
+      speed = -Math.round(5 + ratio * 13)
     } else if (clientY > rect.bottom - zone) {
       const ratio = Math.min(1, (clientY - (rect.bottom - zone)) / zone)
-      speed = Math.round(4 + ratio * 12)
+      speed = Math.round(5 + ratio * 13)
     }
     autoScrollSpeedRef.current = speed
     if (speed !== 0 && autoScrollRafRef.current === null) {
@@ -133,11 +174,17 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
           autoScrollRafRef.current = null
           return
         }
+        const prevScroll = el.scrollTop
         el.scrollTop += s
-        // Keep active existing-widget drag aligned while scrolling
-        if (dragStateRef.current?.active) {
-          dragStateRef.current.startY -= s
-          setDragOffsetY(dragStateRef.current.lastY - dragStateRef.current.startY)
+        // Recompute drop target continuously as page scrolls under a stationary finger
+        const fl = floatingDragRef.current
+        if (fl && el.scrollTop !== prevScroll) {
+          const nextIdx = computeInsertIndex(lastPointerYRef.current)
+          if (nextIdx !== fl.insertIndex) {
+            const nextFl = { ...fl, insertIndex: nextIdx }
+            floatingDragRef.current = nextFl
+            setFloatingDrag(nextFl)
+          }
         }
         autoScrollRafRef.current = window.requestAnimationFrame(tick)
       }
@@ -145,21 +192,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
     } else if (speed === 0) {
       stopAutoScroll()
     }
-  }, [getScrollContainer, stopAutoScroll])
-
-  const computeInsertIndex = useCallback((clientY: number) => {
-    const currentOrder = orderRef.current
-    if (currentOrder.length === 0) return 0
-    for (let i = 0; i < currentOrder.length; i++) {
-      const id = currentOrder[i]!
-      const el = widgetRefs.current[id]
-      if (!el) continue
-      const rect = el.getBoundingClientRect()
-      const mid = rect.top + rect.height / 2
-      if (clientY < mid) return i
-    }
-    return currentOrder.length
-  }, [])
+  }, [computeInsertIndex, getScrollContainer, stopAutoScroll])
 
   const captureRects = useCallback(() => {
     const map = new Map<DashboardWidgetId, number>()
@@ -181,9 +214,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
     const prev = prevRectsRef.current
     if (prev.size === 0) return
     prevRectsRef.current = new Map()
-    const activeDrag = dragStateRef.current?.active ? dragStateRef.current.id : null
     for (const id of widgetOrder) {
-      if (id === activeDrag) continue
       const el = widgetRefs.current[id]
       const prevTop = prev.get(id)
       if (!el || prevTop === undefined) continue
@@ -203,194 +234,229 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
     }
   }, [widgetOrder])
 
-  const cleanupDrag = useCallback(() => {
-    const st = dragStateRef.current
-    if (st?.holdTimer !== null && st?.holdTimer !== undefined) {
-      window.clearTimeout(st.holdTimer)
+  const clearPendingHold = useCallback(() => {
+    const hold = pendingHoldRef.current
+    if (hold) {
+      window.clearTimeout(hold.holdTimer)
+      pendingHoldRef.current = null
     }
-    dragStateRef.current = null
-    setDraggingId(null)
-    setDragOffsetY(0)
-    stopAutoScroll()
-  }, [stopAutoScroll])
+  }, [])
 
-  const cancelFloatingAdd = useCallback(() => {
-    floatingAddRef.current = null
-    setFloatingAdd(null)
+  const cancelFloatingDrag = useCallback(() => {
+    clearPendingHold()
+    floatingDragRef.current = null
+    slotMetricsRef.current = []
+    setFloatingDrag(null)
     stopAutoScroll()
-  }, [stopAutoScroll])
+    if (typeof document !== 'undefined') {
+      document.body.classList.remove('hy-widget-dragging')
+    }
+  }, [clearPendingHold, stopAutoScroll])
 
-  // Window pointer tracking for BOTH existing-widget reorder drag and floating gallery placement
+  const beginFloatingDrag = useCallback((
+    source: 'gallery' | 'reorder',
+    id: DashboardWidgetId,
+    pointerId: number,
+    clientX: number,
+    clientY: number,
+  ) => {
+    clearPendingHold()
+    const enteringEdit = !editModeRef.current
+    if (source === 'gallery') {
+      setGalleryOpen(false)
+    }
+    if (enteringEdit) setEditMode(true)
+    captureSlotMetrics()
+    lastPointerYRef.current = clientY
+    const originIndex = source === 'reorder' ? orderRef.current.indexOf(id) : undefined
+    const insertIndex = computeInsertIndex(clientY)
+    const state: FloatingDragState = {
+      source,
+      id,
+      pointerId,
+      x: clientX,
+      y: clientY,
+      insertIndex,
+      originIndex: originIndex !== undefined && originIndex >= 0 ? originIndex : undefined,
+    }
+    floatingDragRef.current = state
+    setFloatingDrag(state)
+    if (enteringEdit) {
+      window.requestAnimationFrame(() => {
+        if (!floatingDragRef.current || floatingDragRef.current.pointerId !== pointerId) return
+        captureSlotMetrics()
+        const refreshed = computeInsertIndex(lastPointerYRef.current)
+        if (refreshed !== floatingDragRef.current.insertIndex) {
+          const nextFl = { ...floatingDragRef.current, insertIndex: refreshed }
+          floatingDragRef.current = nextFl
+          setFloatingDrag(nextFl)
+        }
+      })
+    }
+    if (typeof document !== 'undefined') {
+      document.body.classList.add('hy-widget-dragging')
+    }
+    try {
+      navigator.vibrate?.(18)
+    } catch {
+      // ignore unsupported vibrate
+    }
+  }, [captureSlotMetrics, clearPendingHold, computeInsertIndex])
+
+  // Unified window pointer + touchmove tracking for smooth floating add & reorder
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
-      // 1) Floating new widget dragged from WidgetGallerySheet
-      const fl = floatingAddRef.current
+      const fl = floatingDragRef.current
       if (fl && e.pointerId === fl.pointerId) {
         e.preventDefault()
+        lastPointerYRef.current = e.clientY
         updateAutoScroll(e.clientY)
         const insertIndex = computeInsertIndex(e.clientY)
-        const nextFl = { ...fl, x: e.clientX, y: e.clientY, insertIndex }
-        floatingAddRef.current = nextFl
-        setFloatingAdd(nextFl)
+        const nextFl: FloatingDragState = { ...fl, x: e.clientX, y: e.clientY, insertIndex }
+        floatingDragRef.current = nextFl
+        setFloatingDrag(nextFl)
         return
       }
 
-      // 2) Existing widget reorder drag
-      const st = dragStateRef.current
-      if (!st || e.pointerId !== st.pointerId) return
-      const dx = e.clientX - st.startX
-      const dy = e.clientY - st.startY
-
-      if (!st.active) {
-        if (Math.hypot(dx, dy) > 8) {
-          // User is scrolling vertically/horizontally — cancel hold timer so scroll works natively
-          cleanupDrag()
-        }
-        return
+      const hold = pendingHoldRef.current
+      if (!hold || e.pointerId !== hold.pointerId) return
+      const dx = e.clientX - hold.startX
+      const dy = e.clientY - hold.startY
+      if (Math.hypot(dx, dy) > 8) {
+        // User is scrolling — cancel hold so native scroll runs uninterrupted
+        clearPendingHold()
       }
+    }
 
-      e.preventDefault()
-      st.lastY = e.clientY
-      setDragOffsetY(dy)
-      updateAutoScroll(e.clientY)
-
-      // Check vertical midpoint crossover against sibling widgets
-      const draggedEl = widgetRefs.current[st.id]
-      if (!draggedEl) return
-      const draggedRect = draggedEl.getBoundingClientRect()
-      const draggedCenterY = draggedRect.top + draggedRect.height / 2
-      const currentOrder = orderRef.current
-      const fromIdx = currentOrder.indexOf(st.id)
-      if (fromIdx < 0) return
-
-      for (let i = 0; i < currentOrder.length; i++) {
-        if (i === fromIdx) continue
-        const targetId = currentOrder[i]!
-        const targetEl = widgetRefs.current[targetId]
-        if (!targetEl) continue
-        const rect = targetEl.getBoundingClientRect()
-        const mid = rect.top + rect.height / 2
-        const shouldSwap = (i < fromIdx && draggedCenterY < mid) || (i > fromIdx && draggedCenterY > mid)
-        if (shouldSwap) {
-          const nextOrder = reorderWidgets(currentOrder, st.id, targetId)
-          const prevDraggedTop = draggedRect.top
-          captureRects()
-          setWidgetOrder(nextOrder)
-          saveDashboardWidgets(nextOrder)
-          requestAnimationFrame(() => {
-            const afterEl = widgetRefs.current[st.id]
-            if (!afterEl || !dragStateRef.current || !dragStateRef.current.active) return
-            const afterTop = afterEl.getBoundingClientRect().top - dy
-            const shift = afterTop - (prevDraggedTop - dy)
-            dragStateRef.current.startY += shift
-            setDragOffsetY(dragStateRef.current.lastY - dragStateRef.current.startY)
-          })
-          break
-        }
+    const onTouchMove = (e: TouchEvent) => {
+      // Prevent iOS/Android from aborting an active floating drag to scroll the viewport
+      if (floatingDragRef.current) {
+        e.preventDefault()
       }
     }
 
     const onUp = (e: PointerEvent) => {
-      const fl = floatingAddRef.current
+      const fl = floatingDragRef.current
       if (fl && e.pointerId === fl.pointerId) {
         const finalIndex = computeInsertIndex(e.clientY)
-        const next = insertWidgetAt(orderRef.current, fl.id, finalIndex)
-        floatingAddRef.current = null
-        setFloatingAdd(null)
-        stopAutoScroll()
-        updateOrder(next)
-        setEnteringId(fl.id)
-        try {
-          navigator.vibrate?.(16)
-        } catch {
-          // ignore
+        const currentOrder = orderRef.current
+        const { source, id, originIndex } = fl
+        cancelFloatingDrag()
+
+        if (source === 'gallery') {
+          const next = insertWidgetAt(currentOrder, id, finalIndex)
+          updateOrder(next)
+          setEnteringId(id)
+          try {
+            navigator.vibrate?.(16)
+          } catch {
+            // ignore
+          }
+          window.setTimeout(() => {
+            setEnteringId((cur) => (cur === id ? null : cur))
+          }, 560)
+          return
         }
-        window.setTimeout(() => {
-          setEnteringId((cur) => (cur === fl.id ? null : cur))
-        }, 560)
+
+        // Reorder existing widget: adjust for removal shift when moving downward
+        const fromIdx = originIndex ?? currentOrder.indexOf(id)
+        if (fromIdx < 0) return
+        const targetIdx = finalIndex > fromIdx ? finalIndex - 1 : finalIndex
+        if (targetIdx !== fromIdx) {
+          const next = insertWidgetAt(currentOrder, id, targetIdx)
+          updateOrder(next)
+          try {
+            navigator.vibrate?.(16)
+          } catch {
+            // ignore
+          }
+        }
+        setSettlingId(id)
+        if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current)
+        settleTimerRef.current = window.setTimeout(() => {
+          setSettlingId((cur) => (cur === id ? null : cur))
+          settleTimerRef.current = null
+        }, 380)
         return
       }
 
-      const st = dragStateRef.current
-      if (!st || e.pointerId !== st.pointerId) return
-      cleanupDrag()
+      const hold = pendingHoldRef.current
+      if (hold && e.pointerId === hold.pointerId) {
+        clearPendingHold()
+      }
     }
 
     const onCancel = (e: PointerEvent) => {
-      const fl = floatingAddRef.current
+      const fl = floatingDragRef.current
       if (fl && e.pointerId === fl.pointerId) {
-        cancelFloatingAdd()
+        cancelFloatingDrag()
         return
       }
-      const st = dragStateRef.current
-      if (!st || e.pointerId !== st.pointerId) return
-      cleanupDrag()
+      const hold = pendingHoldRef.current
+      if (hold && e.pointerId === hold.pointerId) {
+        clearPendingHold()
+      }
     }
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && floatingAddRef.current) {
-        cancelFloatingAdd()
+      if (e.key === 'Escape' && floatingDragRef.current) {
+        cancelFloatingDrag()
       }
     }
 
     window.addEventListener('pointermove', onMove, { passive: false })
+    window.addEventListener('touchmove', onTouchMove, { passive: false })
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onCancel)
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('touchmove', onTouchMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onCancel)
       window.removeEventListener('keydown', onKey)
-      cleanupDrag()
-      cancelFloatingAdd()
+      if (settleTimerRef.current !== null) {
+        window.clearTimeout(settleTimerRef.current)
+        settleTimerRef.current = null
+      }
+      cancelFloatingDrag()
     }
-  }, [cancelFloatingAdd, captureRects, cleanupDrag, computeInsertIndex, stopAutoScroll, updateAutoScroll, updateOrder])
+  }, [cancelFloatingDrag, clearPendingHold, computeInsertIndex, updateAutoScroll, updateOrder])
+
+  const startWidgetDragImmediate = (e: ReactPointerEvent<HTMLButtonElement>, id: DashboardWidgetId) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return
+    if (removingId || floatingDragRef.current) return
+    e.stopPropagation()
+    e.preventDefault()
+    beginFloatingDrag('reorder', id, e.pointerId, e.clientX, e.clientY)
+  }
 
   const startWidgetPointerDown = (e: ReactPointerEvent<HTMLDivElement>, id: DashboardWidgetId) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     const target = e.target as HTMLElement | null
-    if (target?.closest('.widget-remove-btn')) return
-    if (removingId || floatingAddRef.current) return
+    if (target?.closest('.widget-remove-btn') || target?.closest('.widget-drag-handle')) return
+    if (removingId || floatingDragRef.current) return
 
     const alreadyEditing = editModeRef.current
-    const holdDelay = alreadyEditing ? 260 : 450
+    const holdDelay = alreadyEditing ? 220 : 450
+    const { pointerId, clientX, clientY } = e
 
-    if (dragStateRef.current?.holdTimer) {
-      window.clearTimeout(dragStateRef.current.holdTimer)
-    }
-
-    const state = {
+    clearPendingHold()
+    pendingHoldRef.current = {
       id,
-      startX: e.clientX,
-      startY: e.clientY,
-      lastY: e.clientY,
-      pointerId: e.pointerId,
-      active: false,
+      startX: clientX,
+      startY: clientY,
+      pointerId,
       holdTimer: window.setTimeout(() => {
-        if (!dragStateRef.current || dragStateRef.current.pointerId !== e.pointerId) return
-        dragStateRef.current.active = true
-        if (!editModeRef.current) setEditMode(true)
-        setDraggingId(id)
-        setDragOffsetY(0)
-        try {
-          navigator.vibrate?.(18)
-        } catch {
-          // ignore unsupported vibrate
-        }
+        if (!pendingHoldRef.current || pendingHoldRef.current.pointerId !== pointerId) return
+        beginFloatingDrag('reorder', id, pointerId, clientX, clientY)
       }, holdDelay),
     }
-    dragStateRef.current = state
   }
 
   const handleStartFloatingAdd = useCallback((id: DashboardWidgetId, pointerId: number, clientX: number, clientY: number) => {
-    setGalleryOpen(false)
-    setEditMode(true)
-    const insertIndex = computeInsertIndex(clientY)
-    const state = { id, pointerId, x: clientX, y: clientY, insertIndex }
-    floatingAddRef.current = state
-    setFloatingAdd(state)
-  }, [computeInsertIndex])
+    beginFloatingDrag('gallery', id, pointerId, clientX, clientY)
+  }, [beginFloatingDrag])
 
   const handleWidgetKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>, id: DashboardWidgetId) => {
     if (!editMode) return
@@ -1267,7 +1333,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
           </button>
 
           <span className="widget-edit-hint">
-            برای جابه‌جایی، روی ویجت نگه دارید و بکشید
+            نگه دارید یا دسته کنار ویجت را بکشید
           </span>
 
           <div className="widget-edit-actions">
@@ -1289,7 +1355,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
       ) : null}
 
       {/* Ordered Widgets Canvas */}
-      {widgetOrder.length === 0 && !floatingAdd ? (
+      {widgetOrder.length === 0 && !floatingDrag ? (
         <section className="home-card lg widget-empty-state">
           <h2>هیچ ویجتی روی داشبورد نیست</h2>
           <p>ویجت‌های دلخواه خود را از گالری اضافه کنید یا چیدمان پیش‌فرض را برگردانید.</p>
@@ -1303,72 +1369,109 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
           </div>
         </section>
       ) : (
-        <div className={`widget-stack${editMode ? ' is-editing' : ''}${draggingId || floatingAdd ? ' has-dragging' : ''}`}>
-          {widgetOrder.map((id, idx) => {
-            const content = renderWidget(id)
-            if (!content) return null
-            const isDragging = draggingId === id
-            const isRemoving = removingId === id
-            const isEntering = enteringId === id
-            const label = WIDGET_META_MAP[id]?.title ?? id
-            const showDropBefore = floatingAdd !== null && floatingAdd.insertIndex === idx
+        <div className={`widget-stack${editMode ? ' is-editing' : ''}${floatingDrag ? ' has-dragging' : ''}`}>
+          {(() => {
+            const isNoOpReorderSlot =
+              floatingDrag !== null &&
+              floatingDrag.source === 'reorder' &&
+              floatingDrag.originIndex !== undefined &&
+              (floatingDrag.insertIndex === floatingDrag.originIndex ||
+                floatingDrag.insertIndex === floatingDrag.originIndex + 1)
+            const activeDropIndex = floatingDrag && !isNoOpReorderSlot ? floatingDrag.insertIndex : -1
             return (
-              <div key={id} className="widget-slot-group">
-                {showDropBefore ? (
+              <>
+                {widgetOrder.map((id, idx) => {
+                  const content = renderWidget(id)
+                  if (!content) return null
+                  const isPicked = floatingDrag?.source === 'reorder' && floatingDrag.id === id
+                  const isRemoving = removingId === id
+                  const isEntering = enteringId === id
+                  const isSettling = settlingId === id
+                  const label = WIDGET_META_MAP[id]?.title ?? id
+                  const showDropBefore = activeDropIndex === idx
+                  return (
+                    <div key={id} className="widget-slot-group">
+                      {showDropBefore ? (
+                        <div className="widget-drop-slot" aria-hidden="true">
+                          <span>اینجا رها کنید</span>
+                        </div>
+                      ) : null}
+
+                      <div
+                        ref={(el) => {
+                          widgetRefs.current[id] = el
+                        }}
+                        tabIndex={editMode ? 0 : undefined}
+                        aria-label={editMode ? `ویجت ${label} — برای جابه‌جایی نگه دارید یا دسته را بکشید` : undefined}
+                        onPointerDown={(e) => startWidgetPointerDown(e, id)}
+                        onContextMenu={(e) => {
+                          if (editMode) e.preventDefault()
+                        }}
+                        onKeyDown={(e) => handleWidgetKeyDown(e, id)}
+                        className={[
+                          'widget-slot',
+                          editMode ? 'editing' : '',
+                          isPicked ? 'is-picked' : '',
+                          isRemoving ? 'removing' : '',
+                          isEntering ? 'entering' : '',
+                          isSettling ? 'settling' : '',
+                          `jiggle-phase-${idx % 3}`,
+                        ].filter(Boolean).join(' ')}
+                      >
+                        {editMode ? (
+                          <>
+                            <button
+                              type="button"
+                              className="widget-remove-btn"
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleRemoveWidget(id)
+                              }}
+                              title={`حذف ویجت ${label}`}
+                              aria-label={`حذف ویجت ${label}`}
+                            >
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                                <path d="M5 12h14" />
+                              </svg>
+                            </button>
+
+                            <button
+                              type="button"
+                              className="widget-drag-handle"
+                              onPointerDown={(e) => startWidgetDragImmediate(e, id)}
+                              onContextMenu={(e) => e.preventDefault()}
+                              title={`جابه‌جایی ویجت ${label}`}
+                              aria-label={`جابه‌جایی ویجت ${label}`}
+                            >
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <circle cx="9" cy="6" r="1.8" />
+                                <circle cx="15" cy="6" r="1.8" />
+                                <circle cx="9" cy="12" r="1.8" />
+                                <circle cx="15" cy="12" r="1.8" />
+                                <circle cx="9" cy="18" r="1.8" />
+                                <circle cx="15" cy="18" r="1.8" />
+                              </svg>
+                            </button>
+                          </>
+                        ) : null}
+
+                        <div className={editMode ? 'widget-inner locked' : 'widget-inner'}>
+                          {content}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+
+                {activeDropIndex >= widgetOrder.length && activeDropIndex !== -1 ? (
                   <div className="widget-drop-slot" aria-hidden="true">
                     <span>اینجا رها کنید</span>
                   </div>
                 ) : null}
-
-                <div
-                  ref={(el) => {
-                    widgetRefs.current[id] = el
-                  }}
-                  tabIndex={editMode ? 0 : undefined}
-                  aria-label={editMode ? `ویجت ${label} — برای جابه‌جایی نگه دارید و بکشید` : undefined}
-                  onPointerDown={(e) => startWidgetPointerDown(e, id)}
-                  onKeyDown={(e) => handleWidgetKeyDown(e, id)}
-                  className={[
-                    'widget-slot',
-                    editMode ? 'editing' : '',
-                    isDragging ? 'dragging' : '',
-                    isRemoving ? 'removing' : '',
-                    isEntering ? 'entering' : '',
-                    `jiggle-phase-${idx % 3}`,
-                  ].filter(Boolean).join(' ')}
-                  style={isDragging ? { transform: `translate3d(0, ${dragOffsetY}px, 0) scale(1.032)` } : undefined}
-                >
-                  {editMode ? (
-                    <button
-                      type="button"
-                      className="widget-remove-btn"
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleRemoveWidget(id)
-                      }}
-                      title={`حذف ویجت ${label}`}
-                      aria-label={`حذف ویجت ${label}`}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-                        <path d="M5 12h14" />
-                      </svg>
-                    </button>
-                  ) : null}
-
-                  <div className={editMode ? 'widget-inner locked' : 'widget-inner'}>
-                    {content}
-                  </div>
-                </div>
-              </div>
+              </>
             )
-          })}
-
-          {floatingAdd !== null && floatingAdd.insertIndex >= widgetOrder.length ? (
-            <div className="widget-drop-slot" aria-hidden="true">
-              <span>اینجا رها کنید</span>
-            </div>
-          ) : null}
+          })()}
         </div>
       )}
 
@@ -1380,19 +1483,29 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
         onClose={() => setGalleryOpen(false)}
       />
 
-      {floatingAdd && typeof document !== 'undefined' ? createPortal(
-        <div
-          className="wg-floating-ghost"
-          style={{
-            transform: `translate3d(${floatingAdd.x - 95}px, ${floatingAdd.y - 54}px, 0) scale(1.05)`,
-          }}
-          aria-hidden="true"
-        >
-          <div className="wg-card-preview" style={{ height: 64 }}>
-            <WidgetMiniPreview kind={WIDGET_META_MAP[floatingAdd.id].preview} />
-          </div>
-          <strong className="wg-floating-title">{WIDGET_META_MAP[floatingAdd.id].title}</strong>
-        </div>,
+      {floatingDrag && typeof document !== 'undefined' ? createPortal(
+        (() => {
+          const vw = typeof window !== 'undefined' ? window.innerWidth : 400
+          const gx = Math.max(12, Math.min(vw - 202, floatingDrag.x - 95))
+          const gy = Math.max(12, floatingDrag.y - 62)
+          return (
+            <div
+              className="wg-floating-ghost"
+              style={{
+                transform: `translate3d(${gx}px, ${gy}px, 0) scale(1.04)`,
+              }}
+              aria-hidden="true"
+            >
+              <div className="wg-card-preview" style={{ height: 64 }}>
+                <WidgetMiniPreview kind={WIDGET_META_MAP[floatingDrag.id].preview} />
+              </div>
+              <strong className="wg-floating-title">{WIDGET_META_MAP[floatingDrag.id].title}</strong>
+              <span className="wg-floating-hint">
+                {floatingDrag.source === 'reorder' ? 'در حال جابه‌جایی' : 'در حال افزودن'}
+              </span>
+            </div>
+          )
+        })(),
         document.body,
       ) : null}
     </div>

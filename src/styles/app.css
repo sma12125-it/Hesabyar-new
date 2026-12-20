@@ -4287,7 +4287,13 @@ select.cat-mini {
   -webkit-user-select: none;
 }
 
-.widget-slot.editing:not(.dragging):not(.removing) {
+body.hy-widget-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+
+.widget-slot.editing:not(.is-picked):not(.removing):not(.settling) {
   animation-name: widgetJiggle;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
@@ -4307,13 +4313,16 @@ select.cat-mini {
   pointer-events: none;
 }
 
-.widget-slot.dragging {
-  cursor: grabbing;
-  touch-action: none;
-  z-index: 45;
+.widget-slot.is-picked {
+  opacity: 0.32;
+  transform: scale(0.975);
   animation: none !important;
-  box-shadow: 0 22px 46px rgba(15, 23, 42, 0.24), 0 0 0 2px var(--hy-accent);
-  opacity: 0.96;
+  transition: opacity 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.widget-slot.is-picked::after {
+  border-color: var(--hy-accent);
+  border-style: dashed;
 }
 
 .widget-drop-slot {
@@ -4341,14 +4350,14 @@ select.cat-mini {
   border: 1.5px solid var(--hy-accent);
   background: var(--wall-base, #fff);
   color: var(--hy-text);
-  box-shadow: 0 22px 48px rgba(15, 23, 42, 0.28), 0 0 0 4px rgba(13, 148, 136, 0.18);
+  box-shadow: 0 24px 52px rgba(15, 23, 42, 0.28), 0 0 0 4px rgba(13, 148, 136, 0.18);
   pointer-events: none;
   z-index: 2000;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   will-change: transform;
-  opacity: 0.96;
+  opacity: 0.97;
 }
 
 .wg-floating-title {
@@ -4360,6 +4369,14 @@ select.cat-mini {
   text-overflow: ellipsis;
 }
 
+.wg-floating-hint {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--hy-text-secondary);
+  text-align: center;
+  line-height: 1.2;
+}
+
 .widget-slot.removing {
   animation: widgetRemoveOut 220ms cubic-bezier(0.32, 0, 0.67, 0) forwards !important;
   pointer-events: none;
@@ -4367,6 +4384,10 @@ select.cat-mini {
 
 .widget-slot.entering {
   animation: widgetAddSpring 520ms cubic-bezier(0.22, 1.35, 0.36, 1) both !important;
+}
+
+.widget-slot.settling {
+  animation: widgetReorderSettle 360ms cubic-bezier(0.22, 1.28, 0.36, 1) both !important;
 }
 
 .widget-inner.locked {
@@ -4394,6 +4415,39 @@ select.cat-mini {
 
 .widget-remove-btn:hover { transform: scale(1.1); }
 .widget-remove-btn:active { transform: scale(0.92); }
+
+.widget-drag-handle {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  z-index: 50;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid var(--hy-border-color, rgba(15, 23, 42, 0.16));
+  background: var(--wall-base, #fff);
+  color: var(--hy-text-secondary);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+  transition: transform 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.widget-drag-handle:hover {
+  color: var(--hy-accent);
+  border-color: var(--hy-accent);
+  transform: scale(1.08);
+}
+
+.widget-drag-handle:active {
+  cursor: grabbing;
+  transform: scale(0.94);
+  color: var(--hy-accent);
+  border-color: var(--hy-accent);
+}
 
 .widget-empty-state {
   text-align: center;
@@ -4776,6 +4830,11 @@ select.cat-mini {
   100% { opacity: 1; transform: scale(1) translateY(0); }
 }
 
+@keyframes widgetReorderSettle {
+  0% { transform: scale(1.03); box-shadow: 0 12px 28px rgba(13, 148, 136, 0.22); }
+  100% { transform: scale(1); box-shadow: none; }
+}
+
 @keyframes wgFadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -4799,9 +4858,11 @@ select.cat-mini {
 
 @media (prefers-reduced-motion: reduce) {
   .widget-edit-bar,
-  .widget-slot.editing:not(.dragging):not(.removing),
+  .widget-slot.editing:not(.is-picked):not(.removing):not(.settling),
+  .widget-slot.is-picked,
   .widget-slot.removing,
   .widget-slot.entering,
+  .widget-slot.settling,
   .widget-drop-slot,
   .wg-backdrop,
   .wg-sheet,
