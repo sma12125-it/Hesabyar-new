@@ -1297,6 +1297,36 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
               </svg>
             )}
           </button>
+
+          {editMode ? (
+            <>
+              <button
+                type="button"
+                className="home-toolbar-icon edit-pop"
+                onClick={() => setGalleryOpen(true)}
+                title="افزودن ویجت"
+                aria-label="افزودن ویجت"
+              >
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                className="home-toolbar-icon edit-pop"
+                onClick={resetLayout}
+                title="بازگردانی چیدمان پیش‌فرض"
+                aria-label="بازگردانی چیدمان پیش‌فرض"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+              </button>
+            </>
+          ) : null}
         </div>
 
         <div className="home-unit-seg" role="group" aria-label="واحد پول">
@@ -1316,43 +1346,6 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
           </button>
         </div>
       </div>
-
-      {/* Compact iPhone-style Edit Mode Bar */}
-      {editMode ? (
-        <div className="widget-edit-bar" role="toolbar" aria-label="ویرایش ویجت‌های داشبورد">
-          <button
-            type="button"
-            className="widget-add-trigger"
-            onClick={() => setGalleryOpen(true)}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-              <path d="M12 5v14" />
-              <path d="M5 12h14" />
-            </svg>
-            <span>افزودن ویجت</span>
-          </button>
-
-          <span className="widget-edit-hint">
-            نگه دارید یا دسته کنار ویجت را بکشید
-          </span>
-
-          <div className="widget-edit-actions">
-            <button type="button" className="cat-mini" onClick={resetLayout}>
-              بازگردانی
-            </button>
-            <button
-              type="button"
-              className="widget-done-btn"
-              onClick={() => {
-                setGalleryOpen(false)
-                setEditMode(false)
-              }}
-            >
-              اتمام
-            </button>
-          </div>
-        </div>
-      ) : null}
 
       {/* Ordered Widgets Canvas */}
       {widgetOrder.length === 0 && !floatingDrag ? (

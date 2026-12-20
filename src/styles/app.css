@@ -1075,6 +1075,22 @@ html {
   color: var(--hy-on-accent, #fff);
 }
 
+.home-toolbar-icon.edit-pop {
+  color: var(--hy-accent);
+  border-color: color-mix(in srgb, var(--hy-accent) 34%, var(--hy-border-color, rgba(15, 23, 42, 0.14)));
+  animation: toolbarIconPop 220ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+
+.home-toolbar-icon.edit-pop:hover {
+  background: color-mix(in srgb, var(--hy-accent) 10%, transparent);
+  border-color: var(--hy-accent);
+}
+
+@keyframes toolbarIconPop {
+  from { opacity: 0; transform: scale(0.72); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 /* Unit compact toggle beside icon buttons */
 .home-unit-seg {
   display: inline-flex;
@@ -4857,6 +4873,7 @@ body.hy-widget-dragging {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .home-toolbar-icon.edit-pop,
   .widget-edit-bar,
   .widget-slot.editing:not(.is-picked):not(.removing):not(.settling),
   .widget-slot.is-picked,
