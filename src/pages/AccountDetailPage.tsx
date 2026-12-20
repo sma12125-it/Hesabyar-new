@@ -278,11 +278,11 @@ export function AccountDetailPage({
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <span style={{ fontSize: 14, fontWeight: 700 }}>{p.name}</span>
-                        {p.isMain ? <span className="badge bank" style={{ fontSize: 10 }}>اصلی</span> : null}
+                        {p.isMain ? <span className="badge bank" style={{ fontSize: 11.5 }}>اصلی</span> : null}
                         {!p.isOwn ? (
                           <span
                             className="badge"
-                            style={{ fontSize: 10, background: '#ea580c', color: '#fff' }}
+                            style={{ fontSize: 11.5, background: '#ea580c', color: '#fff' }}
                           >
                             امانی
                           </span>
@@ -307,7 +307,7 @@ export function AccountDetailPage({
                       <span className="unit">{unitLabel}</span>
                     </div>
                     {isNegative ? (
-                      <div style={{ fontSize: 10, color: '#ef4444', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                      <div style={{ fontSize: 11.5, color: '#ef4444', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                         <span>⚠️</span>
                         <span>موجودی منفی</span>
                       </div>

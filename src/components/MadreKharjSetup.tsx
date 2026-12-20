@@ -86,7 +86,7 @@ export function PotLedgerList({
                 {inbound ? '+' : '−'}
                 {formatMoney(row.amount)}
               </div>
-              <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
+              <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
                 مانده {formatMoney(row.runningBalance)}
               </div>
             </div>

@@ -375,7 +375,7 @@ export function UnifiedShareSheet({
                     </span>
                     <span
                       style={{
-                        fontSize: 10,
+                        fontSize: 11.5,
                         padding: '2px 8px',
                         borderRadius: 6,
                         background: 'rgba(16, 185, 129, 0.16)',
@@ -450,7 +450,7 @@ export function UnifiedShareSheet({
                           background: 'var(--hy-teal, #0ea5e9)',
                           color: '#fff',
                           border: '1.5px solid #fff',
-                          fontSize: 10,
+                          fontSize: 11.5,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -698,7 +698,7 @@ export function UnifiedShareSheet({
                       </div>
                       <div
                         style={{
-                          fontSize: 10,
+                          fontSize: 11.5,
                           color: 'var(--hy-text-tertiary)',
                           fontFamily: 'monospace',
                           marginTop: 1,

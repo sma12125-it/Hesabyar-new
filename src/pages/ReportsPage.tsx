@@ -632,7 +632,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
               {formatCompactMoney(totalBudgetSpent)}
               <span style={{ fontSize: 11, fontWeight: 500, opacity: 0.7 }}> / {formatCompactMoney(totalBudgetLimit)}</span>
             </div>
-            <div style={{ fontSize: 10, color: 'var(--hy-teal)', marginTop: 2 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--hy-teal)', marginTop: 2 }}>
               {totalBudgetLimit > 0
                 ? `${toFaDigits(Math.round((totalBudgetSpent / totalBudgetLimit) * 100))}% مصرف شده`
                 : 'بدون سقف تعیین‌شده'}
@@ -644,7 +644,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
             <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4, color: 'var(--hy-income)' }}>
               {formatCompactMoney(totalSavedGoals)}
             </div>
-            <div style={{ fontSize: 10, opacity: 0.8, marginTop: 2 }}>
+            <div style={{ fontSize: 11.5, opacity: 0.8, marginTop: 2 }}>
               از کل هدف {formatCompactMoney(totalTargetGoals)}
             </div>
           </div>
@@ -757,7 +757,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                             pointerEvents: 'none',
                           }}
                         >
-                          <span style={{ fontSize: 10, color: 'var(--hy-text-secondary)' }}>کل مخارج</span>
+                          <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>کل مخارج</span>
                           <span style={{ fontSize: 12, fontWeight: 800, marginTop: 2 }}>{formatCompactMoney(totalExp)}</span>
                         </div>
                       </div>
@@ -775,7 +775,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <span style={{ fontWeight: 700 }}>{formatMoney(bar.amount)}</span>
-                                <span style={{ fontSize: 10, opacity: 0.6 }}>({toFaDigits(percent)}٪)</span>
+                                <span style={{ fontSize: 11.5, opacity: 0.6 }}>({toFaDigits(percent)}٪)</span>
                               </div>
                             </div>
                           )
@@ -1124,7 +1124,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                             <span style={{ fontSize: 16 }}>{marketEmoji(goal.market)}</span>
                             <span style={{ fontWeight: 800, fontSize: 14 }}>{goal.name}</span>
                             {goal.archived ? (
-                              <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 6, background: 'rgba(255,255,255,0.1)' }}>
+                              <span style={{ fontSize: 11.5, padding: '1px 6px', borderRadius: 6, background: 'rgba(255,255,255,0.1)' }}>
                                 بایگانی
                               </span>
                             ) : null}
@@ -1613,7 +1613,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                           border: `1px solid ${isGain ? 'rgba(16, 185, 129, 0.3)' : isLoss ? 'rgba(239, 68, 68, 0.3)' : 'rgba(255,255,255,0.1)'}`,
                         }}
                       >
-                        <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)' }}>مجموع کل سود / زیان دارایی</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>مجموع کل سود / زیان دارایی</div>
                         <div style={{ fontSize: 16, fontWeight: 900, color: isGain ? '#10b981' : isLoss ? '#ef4444' : 'var(--hy-text)', marginTop: 2 }}>
                           {isGain ? '+' : ''}{formatMoney(totalProfit)}
                           <span style={{ fontSize: 12, fontWeight: 800, marginRight: 6, direction: 'ltr' }}>
@@ -1686,7 +1686,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                     >
                       <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', display: 'flex', justifyContent: 'space-between' }}>
                         <span>سود حاصل از فروش</span>
-                        <span style={{ fontSize: 10, color: isGain ? 'var(--hy-income)' : 'var(--hy-text-secondary)' }}>(قطعی)</span>
+                        <span style={{ fontSize: 11.5, color: isGain ? 'var(--hy-income)' : 'var(--hy-text-secondary)' }}>(قطعی)</span>
                       </div>
                       <div style={{ fontSize: 15, fontWeight: 800, marginTop: 4, color: isGain ? '#10b981' : isLoss ? '#ef4444' : 'var(--hy-text)' }}>
                         {isGain ? '+' : ''}{formatMoney(rp)}
@@ -1713,7 +1713,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                     >
                       <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', display: 'flex', justifyContent: 'space-between' }}>
                         <span>سود مقدار باقیمانده</span>
-                        <span style={{ fontSize: 10, color: isGain ? 'var(--hy-income)' : isLoss ? '#ef4444' : 'var(--hy-text-secondary)', direction: 'ltr' }}>
+                        <span style={{ fontSize: 11.5, color: isGain ? 'var(--hy-income)' : isLoss ? '#ef4444' : 'var(--hy-text-secondary)', direction: 'ltr' }}>
                           ({isGain ? '+' : isLoss ? '-' : ''}{toFaDigits(Math.abs(Number(roi)))}٪)
                         </span>
                       </div>
@@ -1874,7 +1874,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                                     سود حاصل از فروش: {tx.realizedProfit >= 0 ? '+' : ''}{formatMoney(tx.realizedProfit)}
                                   </span>
                                   {tx.avgCostAtSale ? (
-                                    <span style={{ fontSize: 10, opacity: 0.8, marginRight: 4 }}>
+                                    <span style={{ fontSize: 11.5, opacity: 0.8, marginRight: 4 }}>
                                       (مبنای میانگین: {formatMoney(tx.avgCostAtSale)})
                                     </span>
                                   ) : null}
@@ -2044,7 +2044,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                             ) : null}
                             <span
                               style={{
-                                fontSize: 10,
+                                fontSize: 11.5,
                                 padding: '2px 6px',
                                 borderRadius: 6,
                                 background: 'rgba(255,255,255,0.08)',
@@ -2073,8 +2073,8 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                               <span style={{ direction: 'ltr', fontWeight: 900 }}>
                                 {isLoss ? `-${toFaDigits(roiStr)}%` : isGain ? `+${toFaDigits(roiStr)}%` : '۰٪'}
                               </span>
-                              {isLoss && <span style={{ fontSize: 10, color: '#ef4444' }}>(کاهش)</span>}
-                              {isGain && <span style={{ fontSize: 10, color: '#10b981' }}>(افزایش)</span>}
+                              {isLoss && <span style={{ fontSize: 11.5, color: '#ef4444' }}>(کاهش)</span>}
+                              {isGain && <span style={{ fontSize: 11.5, color: '#10b981' }}>(افزایش)</span>}
                             </span>
                           </div>
 
@@ -2173,19 +2173,19 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                         }}
                       >
                         <div>
-                          <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)' }}>بهای کل خرید</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>بهای کل خرید</div>
                           <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2 }}>
                             {formatCompactMoney(asset.purchaseAmount)}
                           </div>
                         </div>
                         <div>
-                          <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)' }}>ارزش روز کل</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>ارزش روز کل</div>
                           <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2, color: 'var(--hy-accent)' }}>
                             {formatCompactMoney(asset.currentValue)}
                           </div>
                         </div>
                         <div>
-                          <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)' }}>اختلاف با بهای خرید</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>اختلاف با بهای خرید</div>
                           <div
                             style={{
                               fontSize: 13,
@@ -2228,7 +2228,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                         <button
                           className="cat-mini"
                           type="button"
-                          style={{ fontSize: 10, padding: '2px 6px' }}
+                          style={{ fontSize: 11.5, padding: '2px 6px' }}
                           onClick={() => {
                             setShowEditInvCat(!showEditInvCat)
                             setShowAddInvCat(false)
@@ -2241,7 +2241,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                         <button
                           className="cat-mini"
                           type="button"
-                          style={{ fontSize: 10, padding: '2px 6px' }}
+                          style={{ fontSize: 11.5, padding: '2px 6px' }}
                           onClick={() => {
                             setShowAddInvCat(!showAddInvCat)
                             setShowEditInvCat(false)
@@ -2359,7 +2359,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                         {invInscode ? (
                           <span
                             style={{
-                              fontSize: 10,
+                              fontSize: 11.5,
                               padding: '2px 8px',
                               borderRadius: 10,
                               background: 'rgba(37, 99, 235, 0.15)',
@@ -2429,7 +2429,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
 
                       {/* Quick Chips for Immediate Pick */}
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
-                        <span style={{ fontSize: 10, color: 'var(--hy-text-secondary)', fontWeight: 600 }}>
+                        <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', fontWeight: 600 }}>
                           نمادهای پرکاربرد:
                         </span>
                         {(invMarket === 'gold'
@@ -2468,7 +2468,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                               void handleTseLookup(chip.symbol, chip.inscode)
                             }}
                             style={{
-                              fontSize: 10,
+                              fontSize: 11.5,
                               padding: '2px 8px',
                               borderRadius: 8,
                               background:
@@ -2550,7 +2550,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                           }
                         }}
                       />
-                      <span style={{ fontSize: 10, color: 'var(--hy-text-secondary)', display: 'block', marginTop: 2 }}>
+                      <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', display: 'block', marginTop: 2 }}>
                         (قیمت واحد در زمان خرید)
                       </span>
                     </div>
@@ -2576,7 +2576,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                           }
                         }}
                       />
-                      <span style={{ fontSize: 10, color: 'var(--hy-text-secondary)', display: 'block', marginTop: 2 }}>
+                      <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', display: 'block', marginTop: 2 }}>
                         (قیمت لحظه‌ای روز بازار)
                       </span>
                     </div>
@@ -2592,7 +2592,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                         value={invBuyPrice}
                         onChange={(e) => setInvBuyPrice(formatSeparatedNumber(e.target.value))}
                       />
-                      <span style={{ fontSize: 10, color: 'var(--hy-text-secondary)', display: 'block', marginTop: 2 }}>
+                      <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', display: 'block', marginTop: 2 }}>
                         (تعداد × بهای خرید هر واحد)
                       </span>
                     </div>
@@ -2609,7 +2609,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                       value={invCurrentValue}
                       onChange={(e) => setInvCurrentValue(formatSeparatedNumber(e.target.value))}
                     />
-                    <span style={{ fontSize: 10, color: 'var(--hy-text-secondary)', display: 'block', marginTop: 2 }}>
+                    <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', display: 'block', marginTop: 2 }}>
                       (تعداد × ارزش روز هر واحد — بر اساس قیمت لحظه‌ای)
                     </span>
                   </div>
@@ -2769,7 +2769,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                       onClick={() => void loadAllTseInstruments()}
                       disabled={isTseLoadingCatalog}
                       style={{
-                        fontSize: 10,
+                        fontSize: 11.5,
                         padding: '3px 8px',
                         borderRadius: 8,
                         border: '1px solid rgba(255,255,255,0.15)',
@@ -2925,7 +2925,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                               </div>
                               <div
                                 style={{
-                                  fontSize: 10,
+                                  fontSize: 11.5,
                                   color: 'var(--hy-text-secondary)',
                                   display: 'flex',
                                   gap: 6,
@@ -2948,7 +2948,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                             {change !== 0 && (
                               <div
                                 style={{
-                                  fontSize: 10,
+                                  fontSize: 11.5,
                                   fontWeight: 700,
                                   color: isPositive ? 'var(--hy-income)' : isZero ? 'var(--hy-text-secondary)' : 'var(--hy-expense)',
                                   direction: 'ltr',
@@ -3015,7 +3015,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                       onChange={(e) => setTxDate(e.target.value)}
                       placeholder="YYYY-MM-DD"
                     />
-                    <span style={{ fontSize: 10, color: 'var(--hy-text-secondary)', display: 'block', marginTop: 2 }}>
+                    <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', display: 'block', marginTop: 2 }}>
                       تاریخ شمسی: {formatPersianDateFull(txDate) || 'امروز'}
                     </span>
                   </div>
@@ -3033,7 +3033,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                         onChange={(e) => setTxQuantity(formatSeparatedNumber(e.target.value))}
                       />
                       {txType === 'sell' && (
-                        <span style={{ fontSize: 10, color: 'var(--hy-text-secondary)', display: 'block', marginTop: 2 }}>
+                        <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', display: 'block', marginTop: 2 }}>
                           موجودی فعلی: {toFaDigits(selectedAsset.quantity || 0)} واحد
                         </span>
                       )}

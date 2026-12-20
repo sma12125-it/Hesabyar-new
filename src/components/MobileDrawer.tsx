@@ -106,7 +106,7 @@ export function MobileDrawer() {
               style={{
                 display: 'inline-block',
                 marginTop: 4,
-                fontSize: 10,
+                fontSize: 11.5,
                 fontWeight: 700,
                 padding: '1px 6px',
                 borderRadius: 6,

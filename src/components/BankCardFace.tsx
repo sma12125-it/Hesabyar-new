@@ -37,7 +37,7 @@ export function BankCardFace({ card, revealed = false }: { card: BankCard; revea
           <span>{card.bankName}</span>
           <span
             style={{
-              fontSize: 10,
+              fontSize: 11.5,
               padding: '1px 6px',
               borderRadius: 6,
               background: 'rgba(255, 255, 255, 0.2)',

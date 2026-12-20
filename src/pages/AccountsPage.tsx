@@ -344,7 +344,7 @@ export function AccountsPage({
             </div>
             <span
               style={{
-                fontSize: 10,
+                fontSize: 11.5,
                 padding: '2px 8px',
                 borderRadius: 6,
                 background: 'rgba(16, 185, 129, 0.2)',
@@ -816,7 +816,7 @@ export function AccountsPage({
                           cursor: idx === 0 ? 'default' : 'pointer',
                           display: 'grid',
                           placeItems: 'center',
-                          fontSize: 10,
+                          fontSize: 11.5,
                         }}
                         title="انتقال به بالا"
                       >
@@ -839,7 +839,7 @@ export function AccountsPage({
                           cursor: idx === currentTabAccounts.length - 1 ? 'default' : 'pointer',
                           display: 'grid',
                           placeItems: 'center',
-                          fontSize: 10,
+                          fontSize: 11.5,
                         }}
                         title="انتقال به پایین"
                       >

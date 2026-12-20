@@ -20,7 +20,7 @@ function percent(part: number, whole: number) {
 }
 
 type CashflowPeriod = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'sixMonths' | 'yearly' | 'custom'
-type ObligationChartMode = 'monthly' | 'paid' | 'remaining'
+type ObligationChartMode = 'monthly' | 'overall'
 
 type DashboardSectionId =
   | 'kpis'
@@ -472,6 +472,11 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
 
       case 'installmentsChart': {
         const sel = obligationOverview.selectedMonthPoint
+        const totalAll = obligationOverview.allInstallmentsTotal
+        const paidAll = obligationOverview.allInstallmentsPaid
+        const remainingAll = obligationOverview.allInstallmentsRemaining
+        const paidPct = totalAll > 0 ? Math.min(100, Math.round((paidAll / totalAll) * 100)) : 0
+        const remPct = totalAll > 0 ? Math.max(0, 100 - paidPct) : 0
         const stepMonth = (delta: number) => {
           const next = stepJalaliMonth(chartYear, chartMonth, delta)
           setChartYear(next.year)
@@ -481,151 +486,174 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
           <section className="home-card lg">
             <header style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }}>
               <div>
-                <h2>🗓️ اقساط و بدهی‌های ماهانه</h2>
+                <h2>{chartMode === 'monthly' ? 'اقساط و بدهی‌های ماهانه' : 'وضعیت کلی اقساط'}</h2>
                 <p>
-                  {sel.label} {toFaDigits(chartYear)} · مجموع سررسید ماه: <b>{displayMoney(sel.dueTotal)}</b>
+                  {chartMode === 'monthly' ? (
+                    <>
+                      {sel.label} {toFaDigits(chartYear)} · مجموع سررسید ماه: <b className="tabular-nums">{displayMoney(sel.dueTotal)}</b>
+                    </>
+                  ) : (
+                    'خلاصه کل برنامه‌های اقساطی بدون تفکیک ماه'
+                  )}
                 </p>
               </div>
 
-              {/* Month / Year selector */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="cat-mini"
-                  onClick={() => stepMonth(-1)}
-                  title="ماه قبل"
-                  aria-label="ماه قبل"
-                  style={{ padding: '4px 9px' }}
-                >
-                  ‹
-                </button>
-                <select
-                  className="cat-mini"
-                  aria-label="انتخاب ماه"
-                  value={chartMonth}
-                  onChange={(e) => setChartMonth(Number(e.target.value))}
-                  style={{ fontSize: 11.5, padding: '4px 8px' }}
-                >
-                  {JALALI_MONTHS.map((name, idx) => (
-                    <option key={idx + 1} value={idx + 1}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="cat-mini"
-                  aria-label="انتخاب سال"
-                  value={chartYear}
-                  onChange={(e) => setChartYear(Number(e.target.value))}
-                  style={{ fontSize: 11.5, padding: '4px 8px' }}
-                >
-                  {yearOptions.map((y) => (
-                    <option key={y} value={y}>
-                      {toFaDigits(y)}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="cat-mini"
-                  onClick={() => stepMonth(1)}
-                  title="ماه بعد"
-                  aria-label="ماه بعد"
-                  style={{ padding: '4px 9px' }}
-                >
-                  ›
-                </button>
-                {(chartYear !== currentJalaliYear || chartMonth !== currentJalaliMonth) ? (
+              {/* Month / Year selector — shown ONLY in monthly tab */}
+              {chartMode === 'monthly' ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className="cat-mini"
-                    onClick={() => {
-                      setChartYear(currentJalaliYear)
-                      setChartMonth(currentJalaliMonth)
-                    }}
-                    style={{ fontSize: 11, padding: '4px 9px' }}
+                    onClick={() => stepMonth(-1)}
+                    title="ماه قبل"
+                    aria-label="ماه قبل"
+                    style={{ padding: '4px 9px' }}
                   >
-                    ماه جاری
+                    ‹
                   </button>
-                ) : null}
-              </div>
+                  <select
+                    className="cat-mini"
+                    aria-label="انتخاب ماه"
+                    value={chartMonth}
+                    onChange={(e) => setChartMonth(Number(e.target.value))}
+                    style={{ padding: '4px 8px' }}
+                  >
+                    {JALALI_MONTHS.map((name, idx) => (
+                      <option key={idx + 1} value={idx + 1}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="cat-mini"
+                    aria-label="انتخاب سال"
+                    value={chartYear}
+                    onChange={(e) => setChartYear(Number(e.target.value))}
+                    style={{ padding: '4px 8px' }}
+                  >
+                    {yearOptions.map((y) => (
+                      <option key={y} value={y}>
+                        {toFaDigits(y)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="cat-mini"
+                    onClick={() => stepMonth(1)}
+                    title="ماه بعد"
+                    aria-label="ماه بعد"
+                    style={{ padding: '4px 9px' }}
+                  >
+                    ›
+                  </button>
+                  {(chartYear !== currentJalaliYear || chartMonth !== currentJalaliMonth) ? (
+                    <button
+                      type="button"
+                      className="cat-mini"
+                      onClick={() => {
+                        setChartYear(currentJalaliYear)
+                        setChartMonth(currentJalaliMonth)
+                      }}
+                      style={{ padding: '4px 10px' }}
+                    >
+                      ماه جاری
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </header>
 
-            {/* Mode Switcher */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '10px 0 12px' }}>
-              {(
-                [
-                  { id: 'monthly', label: 'مجموع ماهیانه اقساط و بدهی‌ها' },
-                  { id: 'paid', label: 'میزان پرداختی کل اقساط' },
-                  { id: 'remaining', label: 'مانده کلیه اقساط' },
-                ] as const
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`cat-mini${chartMode === m.id ? ' active' : ''}`}
-                  onClick={() => setChartMode(m.id)}
-                  style={{ fontSize: 11.5, padding: '5px 11px', whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.35 }}
-                >
-                  {m.label}
-                </button>
-              ))}
+            {/* 2-Tab Mode Switcher */}
+            <div className="ob-tabs" role="tablist" aria-label="حالت نمایش نمودار اقساط">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={chartMode === 'monthly'}
+                className={`ob-tab-btn${chartMode === 'monthly' ? ' active' : ''}`}
+                onClick={() => setChartMode('monthly')}
+              >
+                مجموع ماهیانه اقساط و بدهی‌ها
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={chartMode === 'overall'}
+                className={`ob-tab-btn${chartMode === 'overall' ? ' active' : ''}`}
+                onClick={() => setChartMode('overall')}
+              >
+                مجموع کل، پرداختی و مانده اقساط
+              </button>
             </div>
 
-            {/* Summary KPI Strip */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
-                gap: 8,
-                marginBottom: 12,
-              }}
-            >
-              <div style={{ padding: '8px 10px', borderRadius: 12, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)' }}>
-                <div style={{ fontSize: 10.5, color: 'var(--hy-text-secondary)' }}>
-                  مجموع اقساط {sel.label}
+            {chartMode === 'monthly' ? (
+              <>
+                <div className="ob-kpi-grid">
+                  <div className="ob-kpi-card">
+                    <span className="ob-kpi-label">مجموع اقساط {sel.label}</span>
+                    <strong className="ob-kpi-value">{displayMoney(sel.dueTotal)}</strong>
+                  </div>
+                  <div className="ob-kpi-card is-paid">
+                    <span className="ob-kpi-label">پرداخت‌شده {sel.label}</span>
+                    <strong className="ob-kpi-value">{displayMoney(sel.paidTotal)}</strong>
+                  </div>
+                  <div className="ob-kpi-card is-remaining">
+                    <span className="ob-kpi-label">مانده {sel.label}</span>
+                    <strong className="ob-kpi-value">{displayMoney(sel.remainingTotal)}</strong>
+                  </div>
                 </div>
-                <strong style={{ fontSize: 13.5, display: 'block', marginTop: 2 }}>
-                  {displayMoney(sel.dueTotal)}
-                </strong>
-              </div>
-              <div style={{ padding: '8px 10px', borderRadius: 12, background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.25)' }}>
-                <div style={{ fontSize: 10.5, color: 'var(--hy-text-secondary)' }}>
-                  {chartMode === 'paid' ? 'پرداخت‌شده کل اقساط' : `پرداخت‌شده ${sel.label}`}
-                </div>
-                <strong style={{ fontSize: 13.5, color: 'var(--hy-income)', display: 'block', marginTop: 2 }}>
-                  {displayMoney(chartMode === 'paid' ? obligationOverview.allInstallmentsPaid : sel.paidTotal)}
-                </strong>
-              </div>
-              <div style={{ padding: '8px 10px', borderRadius: 12, background: 'rgba(239,68,68,0.09)', border: '1px solid rgba(239,68,68,0.24)' }}>
-                <div style={{ fontSize: 10.5, color: 'var(--hy-text-secondary)' }}>
-                  {chartMode === 'remaining' ? 'مانده کلیه اقساط' : `مانده ${sel.label}`}
-                </div>
-                <strong style={{ fontSize: 13.5, color: 'var(--hy-expense)', display: 'block', marginTop: 2 }}>
-                  {displayMoney(chartMode === 'remaining' ? obligationOverview.allInstallmentsRemaining : sel.remainingTotal)}
-                </strong>
-              </div>
-            </div>
 
-            <InstallmentsMonthlyBarChart
-              points={obligationOverview.points}
-              selectedMonth={chartMonth}
-              mode={chartMode}
-              onSelectMonth={(m) => setChartMonth(m)}
-            />
+                <InstallmentsMonthlyBarChart
+                  points={obligationOverview.points}
+                  selectedMonth={chartMonth}
+                  onSelectMonth={(m) => setChartMonth(m)}
+                />
 
-            <div className="home-legend" style={{ marginTop: 6, flexWrap: 'wrap' }}>
-              {chartMode === 'monthly' ? (
-                <>
+                <div className="home-legend" style={{ marginTop: 8, flexWrap: 'wrap' }}>
                   <span><i className="dot income" />پرداخت‌شده</span>
                   <span><i className="dot expense" />مانده ماه</span>
-                </>
-              ) : chartMode === 'paid' ? (
-                <span><i className="dot income" />پرداختی اقساط در هر ماه</span>
-              ) : (
-                <span><i className="dot expense" />مانده اقساط و بدهی در هر ماه</span>
-              )}
-            </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="ob-kpi-grid">
+                  <div className="ob-kpi-card">
+                    <span className="ob-kpi-label">مجموع کل اقساط</span>
+                    <strong className="ob-kpi-value">{displayMoney(totalAll)}</strong>
+                  </div>
+                  <div className="ob-kpi-card is-paid">
+                    <span className="ob-kpi-label">میزان پرداختی کل اقساط</span>
+                    <strong className="ob-kpi-value">{displayMoney(paidAll)}</strong>
+                  </div>
+                  <div className="ob-kpi-card is-remaining">
+                    <span className="ob-kpi-label">مانده کلیه اقساط</span>
+                    <strong className="ob-kpi-value">{displayMoney(remainingAll)}</strong>
+                  </div>
+                </div>
+
+                <div className="ob-overall-panel">
+                  <OverallProgressRing ratio={paidPct} />
+                  <div className="ob-overall-meta">
+                    <div className="ob-overall-meta-head">
+                      <span>درصد تسویه کل اقساط</span>
+                      <strong>{toFaDigits(paidPct)}٪</strong>
+                    </div>
+                    <div
+                      className="ob-stacked-bar"
+                      role="img"
+                      aria-label={`${toFaDigits(paidPct)} درصد پرداخت شده و ${toFaDigits(remPct)} درصد مانده`}
+                    >
+                      <span className="seg-paid" style={{ width: `${paidPct}%` }} />
+                      <span className="seg-remaining" style={{ width: `${remPct}%` }} />
+                    </div>
+                    <div className="home-legend" style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>
+                      <span><i className="dot income" />پرداخت‌شده ({toFaDigits(paidPct)}٪)</span>
+                      <span><i className="dot expense" />مانده ({toFaDigits(remPct)}٪)</span>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
           </section>
         )
       }
@@ -658,7 +686,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                   <span>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <strong>{item.title}</strong>
-                      <span className={`badge ${item.badgeClass}`} style={{ fontSize: 10 }}>
+                      <span className={`badge ${item.badgeClass}`}>
                         {item.badge}
                       </span>
                     </span>
@@ -723,7 +751,6 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                       type="button"
                       className={`cat-mini${cashflowPeriod === p.id ? ' active' : ''}`}
                       onClick={() => setCashflowPeriod(p.id)}
-                      style={{ fontSize: 11 }}
                     >
                       {p.label}
                     </button>
@@ -732,13 +759,13 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
               </header>
 
               {cashflowPeriod === 'custom' ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0', fontSize: 11, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0', fontSize: 12, flexWrap: 'wrap' }}>
                   <span>از ماه:</span>
                   <select
                     className="cat-mini"
                     value={customStart}
                     onChange={(e) => setCustomStart(Number(e.target.value))}
-                    style={{ fontSize: 11, padding: '3px 6px' }}
+                    style={{ padding: '4px 8px' }}
                   >
                     {JALALI_MONTHS.map((m, idx) => (
                       <option key={idx + 1} value={idx + 1}>
@@ -751,7 +778,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                     className="cat-mini"
                     value={customEnd}
                     onChange={(e) => setCustomEnd(Number(e.target.value))}
-                    style={{ fontSize: 11, padding: '3px 6px' }}
+                    style={{ padding: '4px 8px' }}
                   >
                     {JALALI_MONTHS.map((m, idx) => (
                       <option key={idx + 1} value={idx + 1}>
@@ -860,43 +887,58 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
 
   return (
     <div className="home-board">
-      {/* Privacy, Customize & Currency Controls Row */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 2 }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+      {/* Privacy, Customize (Icon-Only) & Currency Controls Row */}
+      <div className="home-toolbar-row">
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           <button
             type="button"
-            className="cat-mini"
+            className={`home-toolbar-icon${!hideAmounts ? ' active' : ''}`}
             onClick={() => setHideAmounts((v) => !v)}
-            title="حفظ حریم خصوصی"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12 }}
+            title={hideAmounts ? 'نمایش مبالغ' : 'مخفی‌سازی مبالغ'}
+            aria-label={hideAmounts ? 'نمایش مبالغ' : 'مخفی‌سازی مبالغ'}
+            aria-pressed={hideAmounts}
           >
-            <span>{hideAmounts ? '👁️' : '🙈'}</span>
-            <span>{hideAmounts ? 'نمایش مبالغ' : 'مخفی‌سازی'}</span>
+            {hideAmounts ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                <line x1="2" x2="22" y1="2" y2="22" />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            )}
           </button>
 
           <button
             type="button"
-            className={`cat-mini${customizeOpen ? ' active' : ''}`}
+            className={`home-toolbar-icon${customizeOpen ? ' active' : ''}`}
             onClick={() => setCustomizeOpen((v) => !v)}
-            title="شخصی‌سازی و جابه‌جایی بخش‌های داشبورد"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12 }}
+            title={customizeOpen ? 'بستن شخصی‌سازی داشبورد' : 'شخصی‌سازی داشبورد'}
+            aria-label={customizeOpen ? 'بستن شخصی‌سازی داشبورد' : 'شخصی‌سازی داشبورد'}
+            aria-expanded={customizeOpen}
           >
-            <span>⚙️</span>
-            <span>{customizeOpen ? 'بستن شخصی‌سازی' : 'شخصی‌سازی داشبورد'}</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
           </button>
         </div>
 
-        <div style={{ display: 'inline-flex', gap: 4 }}>
+        <div className="home-unit-seg" role="group" aria-label="واحد پول">
           <button
             type="button"
-            className={`cat-mini${currencyUnit === 'IRT' ? ' active' : ''}`}
+            className={currencyUnit === 'IRT' ? 'active' : undefined}
             onClick={() => void setCurrencyUnit('IRT')}
           >
             تومان
           </button>
           <button
             type="button"
-            className={`cat-mini${currencyUnit === 'IRR' ? ' active' : ''}`}
+            className={currencyUnit === 'IRR' ? 'active' : undefined}
             onClick={() => void setCurrencyUnit('IRR')}
           >
             ریال
@@ -913,12 +955,12 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <div>
-              <h2 style={{ margin: 0, fontSize: 14 }}>🧩 چیدمان و نمایش بخش‌ها</h2>
-              <p style={{ margin: '2px 0 0', fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>
+              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>چیدمان و نمایش بخش‌ها</h2>
+              <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--hy-text-secondary)' }}>
                 بخش‌ها را با کشیدن و رها کردن یا دکمه‌های بالا/پایین جابه‌جا کنید.
               </p>
             </div>
-            <button type="button" className="cat-mini" onClick={resetLayout} style={{ fontSize: 11 }}>
+            <button type="button" className="cat-mini" onClick={resetLayout}>
               بازگردانی پیش‌فرض
             </button>
           </div>
@@ -942,16 +984,16 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 8,
-                    padding: '8px 10px',
+                    padding: '9px 12px',
                     borderRadius: 12,
-                    background: draggedId === id ? 'rgba(13, 148, 136, 0.16)' : 'rgba(255,255,255,0.06)',
-                    border: '1px solid rgba(255,255,255,0.14)',
-                    opacity: isHidden ? 0.6 : 1,
+                    background: draggedId === id ? 'rgba(13, 148, 136, 0.14)' : 'var(--hy-input-bg, rgba(148,163,184,0.08))',
+                    border: '1px solid var(--hy-border-color, rgba(148,163,184,0.22))',
+                    opacity: isHidden ? 0.62 : 1,
                     cursor: 'grab',
                   }}
                 >
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', flex: 1, minWidth: 0, fontSize: 12.5 }}>
-                    <span aria-hidden="true" style={{ opacity: 0.65, fontSize: 14 }}>⋮⋮</span>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', flex: 1, minWidth: 0, fontSize: 13 }}>
+                    <span aria-hidden="true" style={{ opacity: 0.6, fontSize: 14 }}>⋮⋮</span>
                     <input
                       type="checkbox"
                       checked={!isHidden}
@@ -967,7 +1009,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                       disabled={idx === 0}
                       onClick={() => moveSection(id, -1)}
                       aria-label={`انتقال ${SECTION_LABELS[id]} به بالا`}
-                      style={{ padding: '2px 8px', fontSize: 11 }}
+                      style={{ minWidth: 30, padding: '2px 8px' }}
                     >
                       ▲
                     </button>
@@ -977,7 +1019,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                       disabled={idx === layout.order.length - 1}
                       onClick={() => moveSection(id, 1)}
                       aria-label={`انتقال ${SECTION_LABELS[id]} به پایین`}
-                      style={{ padding: '2px 8px', fontSize: 11 }}
+                      style={{ minWidth: 30, padding: '2px 8px' }}
                     >
                       ▼
                     </button>
@@ -1019,25 +1061,43 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   )
 }
 
+function OverallProgressRing({ ratio }: { ratio: number }) {
+  const r = 38
+  const c = 2 * Math.PI * r
+  const clamped = Math.min(100, Math.max(0, ratio))
+  const filled = (clamped / 100) * c
+  return (
+    <svg className="ob-overall-ring" viewBox="0 0 100 100" role="img" aria-label={`${toFaDigits(clamped)} درصد پرداخت شده`}>
+      <circle cx="50" cy="50" r={r} fill="none" stroke="var(--hy-expense)" strokeOpacity="0.22" strokeWidth="11" />
+      <circle
+        cx="50"
+        cy="50"
+        r={r}
+        fill="none"
+        stroke="var(--hy-income)"
+        strokeWidth="11"
+        strokeLinecap="round"
+        strokeDasharray={`${filled} ${c - filled}`}
+        transform="rotate(-90 50 50)"
+      />
+      <text x="50" y="56" textAnchor="middle">{toFaDigits(clamped)}٪</text>
+    </svg>
+  )
+}
+
 function InstallmentsMonthlyBarChart({
   points,
   selectedMonth,
-  mode,
   onSelectMonth,
 }: {
   points: MonthlyObligationPoint[]
   selectedMonth: number
-  mode: ObligationChartMode
   onSelectMonth: (month: number) => void
 }) {
-  const values = points.map((pt) => {
-    if (mode === 'paid') return pt.paidTotal
-    if (mode === 'remaining') return pt.remainingTotal
-    return pt.dueTotal
-  })
+  const values = points.map((pt) => pt.dueTotal)
   const maxVal = Math.max(1, ...values)
   const width = 480
-  const height = 160
+  const height = 162
   const padX = 16
   const top = 16
   const base = 122
@@ -1050,7 +1110,7 @@ function InstallmentsMonthlyBarChart({
       <svg
         className="home-chart"
         viewBox={`0 0 ${width} ${height}`}
-        style={{ minWidth: 380, width: '100%', height: 160, display: 'block' }}
+        style={{ minWidth: 380, width: '100%', height: 162, display: 'block' }}
         role="img"
         aria-label="نمودار ماهانه اقساط و بدهی‌ها"
       >
@@ -1066,7 +1126,7 @@ function InstallmentsMonthlyBarChart({
           const isSelected = pt.month === selectedMonth
           const barTotal = values[idx] ?? 0
           const totalH = (barTotal / maxVal) * (base - top)
-          const paidH = mode === 'monthly' && pt.dueTotal > 0 ? (pt.paidTotal / maxVal) * (base - top) : 0
+          const paidH = pt.dueTotal > 0 ? (pt.paidTotal / maxVal) * (base - top) : 0
           const remH = Math.max(0, totalH - paidH)
 
           return (
@@ -1080,65 +1140,43 @@ function InstallmentsMonthlyBarChart({
                   x={cx - slotW / 2 + 2}
                   y={top - 6}
                   width={slotW - 4}
-                  height={base - top + 34}
+                  height={base - top + 36}
                   rx={8}
                   fill="rgba(13, 148, 136, 0.12)"
                 />
               ) : null}
 
-              {mode === 'monthly' ? (
-                <>
-                  {paidH > 0 ? (
-                    <rect
-                      x={x}
-                      y={base - paidH}
-                      width={barW}
-                      height={paidH}
-                      rx={3}
-                      fill="var(--hy-income)"
-                      opacity={isSelected ? 1 : 0.72}
-                    />
-                  ) : null}
-                  {remH > 0 ? (
-                    <rect
-                      x={x}
-                      y={base - paidH - remH}
-                      width={barW}
-                      height={remH}
-                      rx={3}
-                      fill="var(--hy-expense)"
-                      opacity={isSelected ? 1 : 0.72}
-                    />
-                  ) : null}
-                  {totalH === 0 ? (
-                    <rect x={x} y={base - 2} width={barW} height={2} rx={1} fill="rgba(148, 163, 184, 0.35)" />
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <rect
-                    x={x}
-                    y={totalH > 0 ? base - totalH : base - 2}
-                    width={barW}
-                    height={totalH > 0 ? totalH : 2}
-                    rx={3}
-                    fill={
-                      totalH === 0
-                        ? 'rgba(148, 163, 184, 0.35)'
-                        : mode === 'paid'
-                          ? 'var(--hy-income)'
-                          : 'var(--hy-expense)'
-                    }
-                    opacity={isSelected ? 1 : 0.72}
-                  />
-                </>
-              )}
+              {paidH > 0 ? (
+                <rect
+                  x={x}
+                  y={base - paidH}
+                  width={barW}
+                  height={paidH}
+                  rx={3}
+                  fill="var(--hy-income)"
+                  opacity={isSelected ? 1 : 0.74}
+                />
+              ) : null}
+              {remH > 0 ? (
+                <rect
+                  x={x}
+                  y={base - paidH - remH}
+                  width={barW}
+                  height={remH}
+                  rx={3}
+                  fill="var(--hy-expense)"
+                  opacity={isSelected ? 1 : 0.74}
+                />
+              ) : null}
+              {totalH === 0 ? (
+                <rect x={x} y={base - 2} width={barW} height={2} rx={1} fill="rgba(148, 163, 184, 0.38)" />
+              ) : null}
 
               <text
                 x={cx}
-                y="142"
+                y="144"
                 textAnchor="middle"
-                fontSize="10"
+                fontSize="11"
                 fontWeight={isSelected ? 800 : 500}
                 fill={isSelected ? 'var(--hy-teal)' : 'currentColor'}
               >
@@ -1213,7 +1251,7 @@ function CashflowChart({
           <g key={index}>
             <circle cx={xAt(index)} cy={yAt(point.income)} r="3.2" className="point income" />
             <circle cx={xAt(index)} cy={yAt(point.expense)} r="3.2" className="point expense" />
-            <text x={xAt(index)} y="136" textAnchor="middle" fontSize="10">{point.label}</text>
+            <text x={xAt(index)} y="138" textAnchor="middle" fontSize="11">{point.label}</text>
           </g>
         ))}
       </svg>

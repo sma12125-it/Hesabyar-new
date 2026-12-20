@@ -942,15 +942,18 @@ html {
 
 .home-head h1 {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--hy-text-xl, 22px);
+  font-weight: 800;
   line-height: 1.25;
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
 .home-head p {
   margin: 4px 0 0;
   color: var(--hy-text-secondary);
-  font-size: 13px;
+  font-size: var(--hy-text-xs, 12px);
+  line-height: 1.45;
 }
 
 .home-head-icons,
@@ -963,6 +966,7 @@ html {
 .home-head-actions {
   flex: 1 0 100%;
   justify-content: flex-start;
+  flex-wrap: wrap;
 }
 
 .home-pill {
@@ -985,6 +989,124 @@ html {
   border: var(--glass-border);
 }
 
+/* Crisp icon-only action buttons (Dashboard quick actions & toolbar) */
+.home-action-icon {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  border-radius: var(--hy-radius-md, 14px);
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.16s ease, box-shadow 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.home-action-icon:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.12);
+}
+
+.home-action-icon:active {
+  transform: translateY(0) scale(0.96);
+}
+
+.home-action-icon.income {
+  background: var(--hy-income);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25);
+}
+
+.home-action-icon.expense {
+  background: var(--hy-expense);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.25);
+}
+
+.home-action-icon.ghost {
+  background: rgba(255, 255, 255, 0.58);
+  color: var(--hy-text);
+  border-color: var(--hy-border-color, rgba(15, 23, 42, 0.14));
+}
+
+.home-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+
+.home-toolbar-icon {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 12px;
+  border: 1px solid var(--hy-border-color, rgba(15, 23, 42, 0.14));
+  background: rgba(255, 255, 255, 0.52);
+  color: var(--hy-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.15s ease, border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.home-toolbar-icon:hover {
+  color: var(--hy-text);
+  border-color: var(--hy-teal);
+}
+
+.home-toolbar-icon:active {
+  transform: scale(0.95);
+}
+
+.home-toolbar-icon.active {
+  background: var(--hy-accent);
+  border-color: var(--hy-accent);
+  color: var(--hy-on-accent, #fff);
+}
+
+/* Unit compact toggle beside icon buttons */
+.home-unit-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  border: 1px solid var(--hy-border-color, rgba(15, 23, 42, 0.12));
+  background: var(--hy-input-bg, rgba(255, 255, 255, 0.35));
+}
+
+.home-unit-seg button {
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--hy-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.home-unit-seg button.active {
+  background: var(--hy-accent);
+  color: var(--hy-on-accent, #fff);
+  font-weight: 700;
+}
+
 .home-board {
   display: flex;
   flex-direction: column;
@@ -1001,8 +1123,8 @@ html {
 
 .home-kpi,
 .home-card {
-  border-radius: 22px;
-  padding: 14px;
+  border-radius: var(--hy-radius-lg, 20px);
+  padding: 16px;
 }
 
 .home-kpi span,
@@ -1013,13 +1135,17 @@ html {
 .home-budget-lines span {
   color: var(--hy-text-secondary);
   font-size: 12px;
+  line-height: 1.45;
 }
 
 .home-kpi strong {
   display: block;
   margin: 8px 0 4px;
-  font-size: 22px;
-  letter-spacing: -0.03em;
+  font-size: clamp(18px, 4.4vw, 22px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
 }
 
 .home-kpi small.up,
@@ -1029,36 +1155,40 @@ html {
 .home-txs b.down,
 .home-kpi strong.down { color: var(--hy-expense); }
 
-.home-kpi small { display: block; font-size: 11px; line-height: 1.4; }
+.home-kpi small { display: block; font-size: 11.5px; line-height: 1.45; color: var(--hy-text-tertiary); }
 
 .home-card header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
 .home-card h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--hy-text-md, 15.5px);
+  font-weight: 700;
+  line-height: 1.35;
 }
 
-.home-card header p { margin: 2px 0 0; }
+.home-card header p { margin: 3px 0 0; }
 
 .home-chip {
   border: 0;
   border-radius: 999px;
-  padding: 4px 10px;
+  padding: 5px 12px;
   background: rgba(13, 148, 136, 0.12);
   color: var(--hy-teal-deep);
   font: inherit;
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .home-chart { width: 100%; height: 168px; }
-.home-chart .grid { stroke: rgba(15, 23, 42, 0.08); stroke-width: 1; }
+.home-chart .grid { stroke: var(--hy-chart-grid, rgba(15, 23, 42, 0.08)); stroke-width: 1; }
 .home-chart .line { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
 .home-chart .line.income,
 .home-chart .point.income { stroke: var(--hy-income); }
@@ -1067,8 +1197,8 @@ html {
 .home-chart .point.expense { stroke: #d97706; }
 .home-chart .point.expense { fill: #d97706; }
 .home-chart text,
-.home-donut text { font-family: inherit; }
-.home-chart text { font-size: 9px; fill: var(--hy-text-tertiary); }
+.home-donut text { font-family: inherit; font-variant-numeric: tabular-nums; }
+.home-chart text { font-size: 11px; fill: var(--hy-text-tertiary); }
 
 .home-legend {
   display: flex;
@@ -3811,3 +3941,244 @@ button.cat-mini.active {
   font-weight: 800;
 }
 
+/* ════════════════════════════════════════════════════════════════════════════
+   HESABYAR DESIGN STANDARD — Global Typography, Tabular Figures, Focus & Tables
+   ════════════════════════════════════════════════════════════════════════════ */
+.home-kpi strong,
+.home-budget-lines strong,
+.home-cat strong,
+.home-dues b,
+.home-txs b,
+.plan-amount,
+.inst-amt,
+.budget-spent,
+.balance-hero .amount,
+.ob-kpi-value,
+.tabular-nums,
+table td,
+table th {
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: var(--hy-focus-ring);
+}
+
+/* Consistent readable table alignment across Reports, Ledger, Installments & Dong */
+table {
+  border-collapse: collapse;
+  line-height: var(--hy-leading-normal, 1.55);
+}
+
+table th {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--hy-text-secondary);
+  vertical-align: middle;
+}
+
+table td {
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+/* Consistent readable badge sizing & crisp Persian text */
+.badge {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+/* Compact inline buttons & selects consistency */
+button.cat-mini,
+select.cat-mini {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  border-radius: 10px;
+}
+
+.home-insight p {
+  font-size: 13.5px;
+  line-height: var(--hy-leading-relaxed, 1.75);
+}
+
+/* ── Installments & Debts 2-tab chart standard ── */
+.ob-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin: 10px 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--hy-border-color, rgba(15, 23, 42, 0.12));
+  background: var(--hy-input-bg, rgba(148, 163, 184, 0.1));
+}
+
+.ob-tab-btn {
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--hy-text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ob-tab-btn.active {
+  background: var(--hy-accent);
+  color: var(--hy-on-accent, #fff);
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(13, 148, 136, 0.24);
+}
+
+.ob-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.ob-kpi-card {
+  padding: 10px 12px;
+  border-radius: var(--hy-radius-md, 14px);
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.2));
+  background: rgba(148, 163, 184, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ob-kpi-card.is-paid {
+  background: rgba(22, 163, 74, 0.09);
+  border-color: rgba(22, 163, 74, 0.24);
+}
+
+.ob-kpi-card.is-remaining {
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.22);
+}
+
+.ob-kpi-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--hy-text-secondary);
+  line-height: 1.35;
+}
+
+.ob-kpi-value {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--hy-text);
+  line-height: 1.3;
+}
+
+.ob-kpi-card.is-paid .ob-kpi-value { color: var(--hy-income); }
+.ob-kpi-card.is-remaining .ob-kpi-value { color: var(--hy-expense); }
+
+.ob-overall-panel {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  border-radius: var(--hy-radius-md, 14px);
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.18));
+  background: rgba(148, 163, 184, 0.06);
+  flex-wrap: wrap;
+}
+
+.ob-overall-ring {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  margin-inline: auto;
+}
+
+.ob-overall-ring text {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  font-size: 20px;
+  font-weight: 800;
+  fill: var(--hy-text);
+}
+
+.ob-overall-meta {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ob-overall-meta-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--hy-text-secondary);
+}
+
+.ob-overall-meta-head strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--hy-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ob-stacked-bar {
+  width: 100%;
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+  background: var(--hy-track, rgba(148, 163, 184, 0.22));
+}
+
+.ob-stacked-bar .seg-paid {
+  height: 100%;
+  background: var(--hy-income);
+  transition: width 0.35s ease;
+}
+
+.ob-stacked-bar .seg-remaining {
+  height: 100%;
+  background: var(--hy-expense);
+  opacity: 0.85;
+  transition: width 0.35s ease;
+}
+
+@media (max-width: 420px) {
+  .ob-tab-btn {
+    font-size: 11.5px;
+    padding: 6px 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-action-icon,
+  .home-toolbar-icon,
+  .ob-tab-btn,
+  .ob-stacked-bar .seg-paid,
+  .ob-stacked-bar .seg-remaining {
+    transition: none !important;
+  }
+}

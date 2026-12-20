@@ -456,7 +456,7 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
                                   <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--hy-teal)' }}>
                                     {formatMoney(linkedAccount.balance, false)}
                                   </div>
-                                  <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)' }}>{unitLabel}</div>
+                                  <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>{unitLabel}</div>
                                 </div>
                               ) : null}
                               <span style={{ color: 'var(--hy-text-secondary)', display: 'inline-flex' }}>
@@ -926,7 +926,7 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
                             <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--hy-teal)' }}>
                               {formatMoney(acc.balance, false)}
                             </div>
-                            <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)' }}>{unitLabel}</div>
+                            <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>{unitLabel}</div>
                           </div>
 
                           {acc.accountNumber ? (

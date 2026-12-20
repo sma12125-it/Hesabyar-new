@@ -83,8 +83,8 @@ html[data-theme='dark'] {
   --wall-base: #080c14;
   --wall-base-alt: #0e1422;
   --hy-text: #f8fafc;
-  --hy-text-secondary: #94a3b8;
-  --hy-text-tertiary: #64748b;
+  --hy-text-secondary: #a8b5c7;
+  --hy-text-tertiary: #8898ad;
   --hy-text-on-glass: #f8fafc;
   --hy-teal: #10b981;
   --hy-teal-deep: #059669;
@@ -314,7 +314,7 @@ html[data-theme='minimal-paper'] {
   --wall-base-alt: #ffffff;
   --hy-text: #0f172a;
   --hy-text-secondary: #475569;
-  --hy-text-tertiary: #94a3b8;
+  --hy-text-tertiary: #64748b;
   --hy-text-on-glass: #0f172a;
   --hy-teal: #0f766e;
   --hy-teal-deep: #115e59;
@@ -1146,8 +1146,8 @@ html[data-theme='classic-navy'] {
   --wall-base: #081024;
   --wall-base-alt: #101c38;
   --hy-text: #f1f5f9;
-  --hy-text-secondary: #94a3b8;
-  --hy-text-tertiary: #64748b;
+  --hy-text-secondary: #a6b7cc;
+  --hy-text-tertiary: #8598b3;
   --hy-text-on-glass: #f1f5f9;
   --hy-teal: #38bdf8;
   --hy-teal-deep: #0284c7;
@@ -1530,6 +1530,25 @@ button.cta-confirm {
 .seg-btn.active {
   background: var(--hy-accent) !important;
   color: var(--hy-on-accent) !important;
+}
+
+html:not([data-theme='glass']) .home-action-icon.ghost,
+html:not([data-theme='glass']) .home-toolbar-icon {
+  background: var(--glass-chrome);
+  border-color: var(--hy-border-color);
+  color: var(--hy-text);
+}
+
+html:not([data-theme='glass']) .home-action-icon.ghost:hover,
+html:not([data-theme='glass']) .home-toolbar-icon:hover {
+  border-color: var(--hy-accent);
+  color: var(--hy-accent);
+}
+
+html:not([data-theme='glass']) .home-toolbar-icon.active {
+  background: var(--hy-accent);
+  border-color: var(--hy-accent);
+  color: var(--hy-on-accent);
 }
 
 /* ════════════════════════════════════════════════════════════════════════════

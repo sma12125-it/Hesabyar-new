@@ -430,7 +430,7 @@ export function ProfilePage({ onScroll }: { onScroll: (compact: boolean) => void
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ color: 'var(--hy-income)' }}>✅</span>
                   <strong style={{ fontSize: 13.5 }}>نسخه پایه و رایگان</strong>
-                  <span style={{ fontSize: 10.5, padding: '1px 7px', borderRadius: 6, background: 'var(--hy-hover)' }}>
+                  <span style={{ fontSize: 11.5, padding: '1px 7px', borderRadius: 6, background: 'var(--hy-hover)' }}>
                     دائمی و آفلاین
                   </span>
                 </div>
@@ -474,7 +474,7 @@ export function ProfilePage({ onScroll }: { onScroll: (compact: boolean) => void
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ color: '#38bdf8' }}>🛡️</span>
                   <strong style={{ fontSize: 13.5 }}>پلن برنزی (پیشرفته)</strong>
-                  <span style={{ fontSize: 10.5, padding: '1px 7px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.14)', color: '#38bdf8' }}>
+                  <span style={{ fontSize: 11.5, padding: '1px 7px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.14)', color: '#38bdf8' }}>
                     محبوب کاربران
                   </span>
                 </div>
@@ -518,7 +518,7 @@ export function ProfilePage({ onScroll }: { onScroll: (compact: boolean) => void
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ color: '#facc15' }}>👑</span>
                   <strong style={{ fontSize: 13.5 }}>پلن طلایی VIP (نامحدود)</strong>
-                  <span style={{ fontSize: 10.5, padding: '1px 7px', borderRadius: 6, background: 'rgba(234, 179, 8, 0.16)', color: '#facc15', fontWeight: 700 }}>
+                  <span style={{ fontSize: 11.5, padding: '1px 7px', borderRadius: 6, background: 'rgba(234, 179, 8, 0.16)', color: '#facc15', fontWeight: 700 }}>
                     ویژه حرفه‌ای‌ها
                   </span>
                 </div>

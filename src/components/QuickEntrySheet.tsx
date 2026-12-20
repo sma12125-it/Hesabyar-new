@@ -327,9 +327,9 @@ export function QuickEntrySheet({
                 <div className="flabel">{kind === 'income' ? 'به جیب' : 'از جیب'}</div>
                 <div className="fvalue" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span>{selectedPocket?.name ?? 'جیب اصلی'}</span>
-                  {selectedPocket?.isMain ? <span className="badge" style={{ fontSize: 10 }}>اصلی</span> : null}
+                  {selectedPocket?.isMain ? <span className="badge" style={{ fontSize: 11.5 }}>اصلی</span> : null}
                   {!selectedPocket?.isOwn ? (
-                    <span className="badge" style={{ fontSize: 10, background: '#ea580c', color: '#fff' }}>
+                    <span className="badge" style={{ fontSize: 11.5, background: '#ea580c', color: '#fff' }}>
                       امانی
                     </span>
                   ) : null}

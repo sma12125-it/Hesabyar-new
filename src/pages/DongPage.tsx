@@ -541,7 +541,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                 <span>👤 {m}</span>
                                 <button
                                   type="button"
-                                  style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 10, opacity: 0.8 }}
+                                  style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 11.5, opacity: 0.8 }}
                                   title="ویرایش نام"
                                   onClick={() => {
                                     setEditingMemberIdx(idx)
@@ -553,7 +553,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                 {dongMembers.length > 1 ? (
                                   <button
                                     type="button"
-                                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 10, opacity: 0.7 }}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 11.5, opacity: 0.7 }}
                                     title="حذف فرد"
                                     onClick={() => setDongMembers(dongMembers.filter((_, i) => i !== idx))}
                                   >
@@ -821,7 +821,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                     border: '1px solid rgba(255, 255, 255, 0.08)',
                   }}
                 >
-                  <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)', marginBottom: 2 }}>مجموع مخارج کل</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginBottom: 2 }}>مجموع مخارج کل</div>
                   <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--hy-text)' }}>
                     {formatMoney(dongSummary.totalCost)}
                   </div>
@@ -841,7 +841,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                   }}
                   title="مدیریت اعضا"
                 >
-                  <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)', marginBottom: 2 }}>تعداد افراد حاضر</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginBottom: 2 }}>تعداد افراد حاضر</div>
                   <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--hy-accent)' }}>
                     {toFaDigits(selectedDongEvent.participants.length)} نفر
                   </div>
@@ -861,7 +861,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                   }}
                   title="مدیریت گروه‌ها"
                 >
-                  <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)', marginBottom: 2 }}>گروه‌های تعریف‌شده</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginBottom: 2 }}>گروه‌های تعریف‌شده</div>
                   <div style={{ fontSize: 15, fontWeight: 900, color: '#38bdf8' }}>
                     {selectedDongEvent.groups && selectedDongEvent.groups.length > 0
                       ? `${toFaDigits(selectedDongEvent.groups.length)} گروه`
@@ -877,7 +877,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                     border: '1px solid rgba(255, 255, 255, 0.08)',
                   }}
                 >
-                  <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)', marginBottom: 2 }}>تعداد تراکنش‌های تسویه</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginBottom: 2 }}>تعداد تراکنش‌های تسویه</div>
                   <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--hy-income)' }}>
                     {toFaDigits(activeDongTransfers.length)} پرداخت
                   </div>
@@ -897,7 +897,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                   }}
                   title="تعیین مادرخرج"
                 >
-                  <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)', marginBottom: 2 }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginBottom: 2 }}>
                     {dongSummary.potActive ? 'موجودی مادرخرج' : 'مادرخرج (اختیاری)'}
                   </div>
                   <div
@@ -961,7 +961,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                           <button
                             type="button"
                             className="cat-mini"
-                            style={{ marginTop: 6, fontSize: 10.5, padding: '2px 8px' }}
+                            style={{ marginTop: 6, fontSize: 11.5, padding: '2px 8px' }}
                             onClick={() => setPreviewReceipt({ title: req.expense.title, url: req.expense.receiptPhoto! })}
                           >
                             🧾 مشاهده فیش پیوست‌شده
@@ -1163,7 +1163,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                 <span style={{ fontWeight: 800, fontSize: 14 }}>گروه {gb.name}</span>
                                 <span
                                   style={{
-                                    fontSize: 10,
+                                    fontSize: 11.5,
                                     padding: '1px 6px',
                                     borderRadius: 6,
                                     background: 'rgba(37, 99, 235, 0.2)',
@@ -1176,7 +1176,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                               </div>
                               <span
                                 style={{
-                                  fontSize: 10,
+                                  fontSize: 11.5,
                                   fontWeight: 700,
                                   padding: '2px 8px',
                                   borderRadius: 6,
@@ -1226,7 +1226,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                 marginTop: 8,
                                 paddingTop: 6,
                                 borderTop: '1px dashed rgba(255, 255, 255, 0.08)',
-                                fontSize: 10,
+                                fontSize: 11.5,
                                 color: 'var(--hy-accent)',
                                 display: 'flex',
                                 justifyContent: 'space-between',
@@ -1280,7 +1280,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                           تراز: {mCreditor ? '+' : ''}{formatMoney(mb.net)}
                                         </span>
                                       </div>
-                                      <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--hy-text-secondary)', fontSize: 10 }}>
+                                      <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--hy-text-secondary)', fontSize: 11.5 }}>
                                         <span>پرداخت: {formatMoney(mb.paid)}</span>
                                         <span>سهم: {formatMoney(mb.share)}</span>
                                       </div>
@@ -1327,7 +1327,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                   <span style={{ fontWeight: 800, fontSize: 13 }}>{b.name}</span>
                                   <span
                                     style={{
-                                      fontSize: 10,
+                                      fontSize: 11.5,
                                       fontWeight: 700,
                                       padding: '1px 6px',
                                       borderRadius: 6,
@@ -1405,7 +1405,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                               <span style={{ fontWeight: 800, fontSize: 13 }}>{b.name}</span>
                               <span
                                 style={{
-                                  fontSize: 10,
+                                  fontSize: 11.5,
                                   fontWeight: 700,
                                   padding: '1px 6px',
                                   borderRadius: 6,
@@ -1575,11 +1575,11 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             {formatMoney(tr.amount)}
                           </span>
                           {tr.settled ? (
-                            <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--hy-income)', background: 'rgba(16, 185, 129, 0.2)', padding: '1px 6px', borderRadius: 6 }}>
+                            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--hy-income)', background: 'rgba(16, 185, 129, 0.2)', padding: '1px 6px', borderRadius: 6 }}>
                               (پرداخت شده)
                             </span>
                           ) : (
-                            <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--hy-expense)', background: 'rgba(239, 68, 68, 0.15)', padding: '1px 6px', borderRadius: 6 }}>
+                            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--hy-expense)', background: 'rgba(239, 68, 68, 0.15)', padding: '1px 6px', borderRadius: 6 }}>
                               (در انتظار پرداخت)
                             </span>
                           )}
@@ -1719,7 +1719,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                           <button
                             type="button"
                             className="cat-mini"
-                            style={{ fontSize: 10, padding: '2px 8px' }}
+                            style={{ fontSize: 11.5, padding: '2px 8px' }}
                             onClick={() => {
                               const allIds = selectedDongEvent.participants.map((p) => p.id)
                               const current = newExpSplits.length > 0 ? newExpSplits : allIds
@@ -1739,7 +1739,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                         {/* Quick Group Select Shortcuts if Groups Exist */}
                         {selectedDongEvent.groups && selectedDongEvent.groups.length > 0 && (
                           <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: 10, color: 'var(--hy-text-secondary)', fontWeight: 700 }}>
+                            <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', fontWeight: 700 }}>
                               انتخاب سریع بر اساس گروه:
                             </span>
                             {selectedDongEvent.groups.map((g) => {
@@ -1752,7 +1752,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                   type="button"
                                   className="cat-mini"
                                   style={{
-                                    fontSize: 10,
+                                    fontSize: 11.5,
                                     padding: '2px 8px',
                                     borderRadius: 8,
                                     background: allGroupInSplits ? 'rgba(37, 99, 235, 0.25)' : 'rgba(255, 255, 255, 0.05)',
@@ -1885,7 +1885,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                 <button
                                   type="button"
                                   className="cat-mini"
-                                  style={{ fontSize: 10, padding: '1px 8px' }}
+                                  style={{ fontSize: 11.5, padding: '1px 8px' }}
                                   onClick={resetCustomAmountsToEqual}
                                   title="توزیع مجدد مبلغ کل به طور مساوی"
                                 >
@@ -1915,9 +1915,9 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                       <span style={{ fontSize: 12, fontWeight: 700 }}>{p.name}:</span>
                                       {isManuallySet ? (
-                                        <span style={{ fontSize: 10, color: 'var(--hy-accent)' }}>(دستی)</span>
+                                        <span style={{ fontSize: 11.5, color: 'var(--hy-accent)' }}>(دستی)</span>
                                       ) : (
-                                        <span style={{ fontSize: 10, color: 'var(--hy-text-secondary)' }}>(توزیع خودکار)</span>
+                                        <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>(توزیع خودکار)</span>
                                       )}
                                     </div>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, maxWidth: 190 }}>
@@ -1929,7 +1929,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                         value={newExpCustomAmounts[p.id] ?? ''}
                                         onChange={(e) => handleUserCustomAmountChange(p.id, e.target.value)}
                                       />
-                                      <span style={{ fontSize: 10, opacity: 0.7 }}>{unitLabel}</span>
+                                      <span style={{ fontSize: 11.5, opacity: 0.7 }}>{unitLabel}</span>
                                     </div>
                                   </div>
                                 )
@@ -2059,7 +2059,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             </button>
                           </div>
                         ) : (
-                          <div style={{ fontSize: 10.5, color: 'var(--hy-text-secondary)' }}>
+                          <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>
                             فرمت‌های مجاز: JPG، PNG یا WebP (حداکثر ۱۰ مگابایت، فشرده‌سازی خودکار)
                           </div>
                         )}
@@ -2305,7 +2305,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             <span style={{ fontSize: 12, fontWeight: 800, color: '#facc15' }}>
                               👑 مدیر و تصمیم‌گیرنده رویداد:
                             </span>
-                            <span style={{ fontSize: 10, color: 'var(--hy-text-secondary)' }}>
+                            <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>
                               مدیریت رویداد بر عهده ۱ نفر است
                             </span>
                           </div>
@@ -2333,7 +2333,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             </select>
                           </div>
                           {selectedDongEvent.shareRole === 'member' && (
-                            <div style={{ fontSize: 10, color: 'var(--hy-text-secondary)', marginTop: 4 }}>
+                            <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 4 }}>
                               تنها مدیر رویداد اجازه واگذاری مدیریت و تغییر ساختار گروه را دارد.
                             </div>
                           )}
@@ -2473,7 +2473,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                           <span
                                             key={g.id}
                                             style={{
-                                              fontSize: 10,
+                                              fontSize: 11.5,
                                               padding: '1px 6px',
                                               borderRadius: 6,
                                               background: 'rgba(37, 99, 235, 0.2)',
@@ -2500,7 +2500,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                           ✏️ ویرایش
                                         </button>
                                         {lockedByPot ? (
-                                          <span style={{ fontSize: 10, color: 'var(--hy-text-secondary)' }}>در مادرخرج است</span>
+                                          <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>در مادرخرج است</span>
                                         ) : null}
                                         {selectedDongEvent.participants.length > 1 && !isReferencedInExpenses ? (
                                           <button
@@ -2637,7 +2637,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                 <button
                                   type="button"
                                   className="cat-mini"
-                                  style={{ fontSize: 10, padding: '2px 8px' }}
+                                  style={{ fontSize: 11.5, padding: '2px 8px' }}
                                   onClick={() => {
                                     if (groupSelectedMemberIds.length === selectedDongEvent.participants.length) {
                                       setGroupSelectedMemberIds([])
@@ -2775,7 +2775,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                         <span style={{ fontWeight: 800, fontSize: 14 }}>👥 {g.name}</span>
                                         <span
                                           style={{
-                                            fontSize: 10,
+                                            fontSize: 11.5,
                                             padding: '1px 6px',
                                             borderRadius: 6,
                                             background: 'rgba(37, 99, 235, 0.2)',
@@ -2935,7 +2935,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                     <span style={{ fontWeight: 800, fontSize: 14 }}>{exp.title}</span>
                                     <span
                                       style={{
-                                        fontSize: 10,
+                                        fontSize: 11.5,
                                         padding: '1px 6px',
                                         borderRadius: 6,
                                         background: exp.splitMode === 'custom' ? 'rgba(56, 189, 248, 0.15)' : 'rgba(15, 118, 110, 0.15)',
@@ -3055,7 +3055,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                   ) : (
                                     <span
                                       style={{
-                                        fontSize: 10,
+                                        fontSize: 11.5,
                                         padding: '4px 8px',
                                         borderRadius: 8,
                                         background: 'rgba(255, 255, 255, 0.05)',

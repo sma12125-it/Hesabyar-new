@@ -40,26 +40,6 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
           </div>
           <div className="home-head-icons" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
             <CloudLamp />
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={onQuickCards}
-              title="کیف کارت سریع (Alt+C)"
-              aria-label="کیف کارت سریع"
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: '50%',
-                border: 'none',
-                background: 'var(--hy-input-bg, rgba(255, 255, 255, 0.08))',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 18,
-              }}
-            >
-              💳
-            </button>
             <Link
               to="/transactions/pending"
               className="icon-btn"
@@ -75,10 +55,13 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
                 alignItems: 'center',
                 justifyContent: 'center',
                 textDecoration: 'none',
-                fontSize: 18,
+                color: 'var(--hy-text)',
               }}
             >
-              <span>📩</span>
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2" />
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+              </svg>
               {pending.length > 0 ? (
                 <span
                   style={{
@@ -91,10 +74,11 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
                     borderRadius: 99,
                     background: 'var(--hy-expense)',
                     color: '#fff',
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: 800,
                     display: 'grid',
                     placeItems: 'center',
+                    fontVariantNumeric: 'tabular-nums',
                   }}
                 >
                   {toFaDigits(pending.length)}
@@ -105,21 +89,69 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
           </div>
         </div>
 
-        <div className="home-head-actions">
-          <button className="home-pill income" type="button" onClick={() => onQuickEntry('income')}>
-            + درآمد
+        <div className="home-head-actions" role="toolbar" aria-label="اقدامات سریع داشبورد">
+          <button
+            className="home-action-icon income"
+            type="button"
+            onClick={() => onQuickEntry('income')}
+            title="ثبت درآمد"
+            aria-label="ثبت درآمد"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
           </button>
-          <button className="home-pill expense" type="button" onClick={() => onQuickEntry('expense')}>
-            − هزینه
+          <button
+            className="home-action-icon expense"
+            type="button"
+            onClick={() => onQuickEntry('expense')}
+            title="ثبت هزینه"
+            aria-label="ثبت هزینه"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 12h14" />
+            </svg>
           </button>
-          <button className="home-pill ghost" type="button" onClick={onTransfer}>
-            ⇄ انتقال
+          <button
+            className="home-action-icon ghost"
+            type="button"
+            onClick={onTransfer}
+            title="انتقال وجه"
+            aria-label="انتقال وجه"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m17 3 4 4-4 4" />
+              <path d="M21 7H3" />
+              <path d="m7 21-4-4 4-4" />
+              <path d="M3 17h18" />
+            </svg>
           </button>
-          <button className="home-pill ghost" type="button" onClick={onQuickCards}>
-            💳 کارت‌ها
+          <button
+            className="home-action-icon ghost"
+            type="button"
+            onClick={onQuickCards}
+            title="کیف کارت‌ها (Alt+C)"
+            aria-label="کارت‌ها"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="2" y="5" width="20" height="14" rx="2" />
+              <path d="M2 10h20" />
+            </svg>
           </button>
-          <button className="home-pill ghost" type="button" onClick={() => onAll('')}>
-            📄 دفتر کل
+          <button
+            className="home-action-icon ghost"
+            type="button"
+            onClick={() => onAll('')}
+            title="دفتر کل تراکنش‌ها"
+            aria-label="دفتر کل"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <path d="M14 2v6h6" />
+              <path d="M8 13h8" />
+              <path d="M8 17h5" />
+            </svg>
           </button>
         </div>
       </div>

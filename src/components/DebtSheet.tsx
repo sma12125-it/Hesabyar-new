@@ -482,7 +482,7 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
                                 {formatPersianDateFull(item.dueDate)}
                               </span>
                               {isOverdue ? (
-                                <span className="badge overdue" style={{ fontSize: 9.5 }}>معوق</span>
+                                <span className="badge overdue" style={{ fontSize: 11 }}>معوق</span>
                               ) : null}
                             </div>
                             <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 2 }}>

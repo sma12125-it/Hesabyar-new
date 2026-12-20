@@ -136,7 +136,7 @@ export function SharedAssetDetailSheet({
                 <h1 style={{ fontSize: 16, margin: 0, fontWeight: 800 }}>{title}</h1>
                 <span
                   style={{
-                    fontSize: 10,
+                    fontSize: 11.5,
                     padding: '2px 8px',
                     borderRadius: 6,
                     background: 'rgba(16, 185, 129, 0.16)',
@@ -219,7 +219,7 @@ export function SharedAssetDetailSheet({
                       type="button"
                       className="cat-mini"
                       onClick={() => copyText(account.accountNumber, 'شماره حساب')}
-                      style={{ padding: '2px 6px', fontSize: 10 }}
+                      style={{ padding: '2px 6px', fontSize: 11.5 }}
                     >
                       کپی
                     </button>
@@ -264,7 +264,7 @@ export function SharedAssetDetailSheet({
                       type="button"
                       className="cat-mini"
                       onClick={() => copyText(card.pan, 'شماره کارت')}
-                      style={{ padding: '2px 6px', fontSize: 10 }}
+                      style={{ padding: '2px 6px', fontSize: 11.5 }}
                     >
                       کپی
                     </button>
@@ -282,7 +282,7 @@ export function SharedAssetDetailSheet({
                       type="button"
                       className="cat-mini"
                       onClick={() => copyText(card.sheba, 'شماره شبا')}
-                      style={{ padding: '2px 6px', fontSize: 10 }}
+                      style={{ padding: '2px 6px', fontSize: 11.5 }}
                     >
                       کپی
                     </button>

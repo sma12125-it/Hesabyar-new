@@ -43,7 +43,7 @@ export function DongMemberShare({ event, participant }: { event: DongEvent; part
       >
         <span>👑</span>
         <span>شما (سازنده رویداد)</span>
-        <span style={{ fontSize: 10, opacity: 0.75, fontWeight: 500 }}>· نیازی به اتصال شناسه نیست</span>
+        <span style={{ fontSize: 11.5, opacity: 0.75, fontWeight: 500 }}>· نیازی به اتصال شناسه نیست</span>
       </div>
     )
   }

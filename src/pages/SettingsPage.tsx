@@ -861,7 +861,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                     <button
                       type="button"
                       className="home-pill ghost"
-                      style={{ padding: '3px 9px', fontSize: 10.5, height: 26 }}
+                      style={{ padding: '3px 9px', fontSize: 11.5, height: 26 }}
                       onClick={() => {
                         const idToCopy = session?.userId ? (session.userId.length > 16 ? session.userId.slice(0, 12) : session.userId) : getStableUserId()
                         if (idToCopy && navigator.clipboard) {
@@ -892,7 +892,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                       <button
                         type="button"
                         className="home-pill ghost"
-                        style={{ padding: '3px 9px', fontSize: 10.5, height: 26 }}
+                        style={{ padding: '3px 9px', fontSize: 11.5, height: 26 }}
                         onClick={() => {
                           if (userProfile.handle && navigator.clipboard) {
                             navigator.clipboard.writeText(`@${userProfile.handle}`)
@@ -917,7 +917,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                     )}
                   </div>
 
-                  <p style={{ fontSize: 10.5, color: 'var(--hy-text-tertiary)', marginTop: 8, margin: 0, lineHeight: 1.6 }}>
+                  <p style={{ fontSize: 11.5, color: 'var(--hy-text-tertiary)', marginTop: 8, margin: 0, lineHeight: 1.6 }}>
                     می‌توانید هر یک از دو مورد فوق (User ID یا شناسه کاربری پروفایل) را در اختیار دیگران قرار دهید تا حساب یا کارت خود را مستقیماً با شما به اشتراک بگذارند.
                   </p>
                 </div>

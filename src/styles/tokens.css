@@ -13,11 +13,35 @@
   --wall-base: #FAFBFC;
   --wall-base-alt: #F7F8FA;
 
-  /* Text */
+  /* Hesabyar Design Standard — Typography, Spacing, Radii & Focus */
+  --hy-font-sans: 'Vazirmatn', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --hy-text-xs: 0.72rem;    /* ~11.5px — metadata, axis ticks, captions */
+  --hy-text-sm: 0.8125rem;  /* 13px — secondary labels, controls */
+  --hy-text-base: 0.875rem; /* 14px — body copy, list titles */
+  --hy-text-md: 0.975rem;   /* ~15.6px — card headings */
+  --hy-text-lg: 1.125rem;   /* 18px — section headings */
+  --hy-text-xl: 1.375rem;   /* 22px — page titles & primary KPIs */
+  --hy-text-2xl: 1.625rem;  /* 26px — desktop hero title */
+  --hy-leading-tight: 1.3;
+  --hy-leading-normal: 1.55;
+  --hy-leading-relaxed: 1.75;
+  --hy-space-1: 4px;
+  --hy-space-2: 8px;
+  --hy-space-3: 12px;
+  --hy-space-4: 16px;
+  --hy-space-5: 20px;
+  --hy-space-6: 24px;
+  --hy-radius-sm: 10px;
+  --hy-radius-md: 14px;
+  --hy-radius-lg: 20px;
+  --hy-radius-xl: 24px;
+  --hy-focus-ring: 0 0 0 3px rgba(13, 148, 136, 0.34);
+
+  /* Text — legible hierarchy tuned for Persian script */
   --hy-text: rgba(15, 23, 42, 0.94);
-  --hy-text-secondary: rgba(51, 65, 85, 0.72);
-  --hy-text-tertiary: rgba(100, 116, 139, 0.62);
-  --hy-text-on-glass: rgba(15, 23, 42, 0.90);
+  --hy-text-secondary: rgba(30, 41, 59, 0.80);
+  --hy-text-tertiary: rgba(71, 85, 105, 0.76);
+  --hy-text-on-glass: rgba(15, 23, 42, 0.92);
   /* Aliases used by inline styles. They track the active theme. */
   --hy-subtext: var(--hy-text-secondary);
   --hy-muted: var(--hy-text-tertiary);

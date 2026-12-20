@@ -60,7 +60,7 @@ export function ThemeGallery() {
                       <span
                         className="theme-badge"
                         style={{
-                          fontSize: 10,
+                          fontSize: 11.5,
                           padding: '2px 6px',
                           borderRadius: 6,
                           background: isSelected ? 'var(--hy-accent)' : 'rgba(125, 125, 125, 0.2)',
@@ -109,7 +109,7 @@ export function ThemeGallery() {
             >
               <div
                 style={{
-                  fontSize: 10,
+                  fontSize: 11.5,
                   fontWeight: 700,
                   color: p.text,
                   opacity: 0.9,
@@ -127,7 +127,7 @@ export function ThemeGallery() {
                   background: p.card,
                   border: `1px solid ${p.border}`,
                   color: p.text,
-                  fontSize: 10,
+                  fontSize: 11.5,
                   fontWeight: 600,
                 }}
               >
@@ -141,7 +141,7 @@ export function ThemeGallery() {
                   borderRadius: 6,
                   background: p.accent,
                   color: theme.id === 'emerald-gold' ? '#041a12' : theme.id === 'neobrutal' ? '#ffffff' : '#ffffff',
-                  fontSize: 10,
+                  fontSize: 11.5,
                   fontWeight: 800,
                 }}
               >
@@ -150,7 +150,7 @@ export function ThemeGallery() {
 
               <div
                 style={{
-                  fontSize: 10,
+                  fontSize: 11.5,
                   marginRight: 'auto',
                   color: p.text,
                   opacity: 0.75,

@@ -554,7 +554,7 @@ export function InstallmentsPage({
             </div>
             <span
               style={{
-                fontSize: 10,
+                fontSize: 11.5,
                 padding: '2px 8px',
                 borderRadius: 6,
                 background: 'rgba(16, 185, 129, 0.2)',
@@ -917,7 +917,7 @@ export function InstallmentsPage({
                               cursor: idx === 0 ? 'default' : 'pointer',
                               display: 'grid',
                               placeItems: 'center',
-                              fontSize: 10,
+                              fontSize: 11.5,
                             }}
                             title="انتقال برنامه به بالا"
                           >
@@ -940,7 +940,7 @@ export function InstallmentsPage({
                               cursor: idx === arr.length - 1 ? 'default' : 'pointer',
                               display: 'grid',
                               placeItems: 'center',
-                              fontSize: 10,
+                              fontSize: 11.5,
                             }}
                             title="انتقال برنامه به پایین"
                           >
@@ -1150,7 +1150,7 @@ export function InstallmentsPage({
                             cursor: idx === 0 ? 'default' : 'pointer',
                             display: 'grid',
                             placeItems: 'center',
-                            fontSize: 10,
+                            fontSize: 11.5,
                           }}
                           title="انتقال بدهی / طلب به بالا"
                         >
@@ -1173,7 +1173,7 @@ export function InstallmentsPage({
                             cursor: idx === arr.length - 1 ? 'default' : 'pointer',
                             display: 'grid',
                             placeItems: 'center',
-                            fontSize: 10,
+                            fontSize: 11.5,
                           }}
                           title="انتقال بدهی / طلب به پایین"
                         >
@@ -1218,7 +1218,7 @@ export function InstallmentsPage({
                                 {isShared ? (
                                   <span
                                     style={{
-                                      fontSize: 10,
+                                      fontSize: 11.5,
                                       padding: '2px 7px',
                                       borderRadius: 6,
                                       background: 'rgba(16, 185, 129, 0.16)',
@@ -1292,7 +1292,7 @@ export function InstallmentsPage({
                                         type="button"
                                         className="cat-mini"
                                         style={{
-                                          fontSize: 10.5,
+                                          fontSize: 11.5,
                                           padding: '3px 9px',
                                           fontWeight: 700,
                                           background: paid ? 'rgba(16, 185, 129, 0.2)' : 'var(--hy-accent)',
@@ -1309,7 +1309,7 @@ export function InstallmentsPage({
                                         {paid ? '✓ پرداخت شد' : 'ثبت پرداخت'}
                                       </button>
                                     ) : (
-                                      <span style={{ fontSize: 10.5, fontWeight: 700, color: paid ? 'var(--hy-income)' : 'var(--hy-text-secondary)' }}>
+                                      <span style={{ fontSize: 11.5, fontWeight: 700, color: paid ? 'var(--hy-income)' : 'var(--hy-text-secondary)' }}>
                                         {paid ? '✓ پرداخت شده' : 'در انتظار'}
                                       </span>
                                     )}
@@ -1598,7 +1598,7 @@ export function InstallmentsPage({
                             cursor: idx === 0 ? 'default' : 'pointer',
                             display: 'grid',
                             placeItems: 'center',
-                            fontSize: 10,
+                            fontSize: 11.5,
                           }}
                           title="انتقال چک به بالا"
                         >
@@ -1621,7 +1621,7 @@ export function InstallmentsPage({
                             cursor: idx === arr.length - 1 ? 'default' : 'pointer',
                             display: 'grid',
                             placeItems: 'center',
-                            fontSize: 10,
+                            fontSize: 11.5,
                           }}
                           title="انتقال چک به پایین"
                         >
@@ -1666,7 +1666,7 @@ export function InstallmentsPage({
                                 {isShared ? (
                                   <span
                                     style={{
-                                      fontSize: 10,
+                                      fontSize: 11.5,
                                       padding: '2px 7px',
                                       borderRadius: 6,
                                       background: 'rgba(16, 185, 129, 0.16)',
@@ -1857,7 +1857,7 @@ export function PlanCard({
               {isShared ? (
                 <span
                   style={{
-                    fontSize: 10,
+                    fontSize: 11.5,
                     padding: '2px 7px',
                     borderRadius: 6,
                     background: 'rgba(16, 185, 129, 0.16)',

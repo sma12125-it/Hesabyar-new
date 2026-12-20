@@ -99,7 +99,7 @@ export const TxRow = memo(function TxRow({
               <span
                 className="badge"
                 style={{
-                  fontSize: 10,
+                  fontSize: 11.5,
                   padding: '1px 6px',
                   background: pocket.isOwn ? 'rgba(15, 118, 110, 0.15)' : 'rgba(234, 88, 12, 0.2)',
                   color: pocket.isOwn ? 'var(--hy-accent)' : '#ea580c',
@@ -118,7 +118,7 @@ export const TxRow = memo(function TxRow({
                 <span
                   key={t}
                   style={{
-                    fontSize: 10,
+                    fontSize: 11.5,
                     color: 'var(--hy-accent)',
                     background: 'rgba(15, 118, 110, 0.1)',
                     borderRadius: 6,
@@ -168,7 +168,7 @@ export const AccountRow = memo(function AccountRow({
             <span
               className="badge"
               style={{
-                fontSize: 10,
+                fontSize: 11.5,
                 background: 'rgba(15, 118, 110, 0.15)',
                 color: 'var(--hy-accent)',
                 fontWeight: 700,
