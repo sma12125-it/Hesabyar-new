@@ -2,7 +2,7 @@ import * as db from '../db/db'
 import { toWesternDigits } from './money'
 import { loadSession } from './sync'
 import { displayNameOf, HANDLE_PATTERN, type UserProfile } from './profile'
-import type { Cheque, DebtLoan, InstallmentItem, InstallmentPlan, ShareAssetKind } from '../types'
+import type { Cheque, DebtInstallmentItem, DebtLoan, InstallmentItem, InstallmentPlan, ShareAssetKind } from '../types'
 
 export type { ShareAssetKind }
 
@@ -48,6 +48,10 @@ export interface IncomingSharedAsset {
     note?: string
     settledAt?: string
     repaidAmount?: number
+    repaymentMode?: 'lump-sum' | 'installment'
+    installmentCount?: number
+    installmentStartDate?: string
+    installments?: DebtInstallmentItem[]
     // Cheque details
     sayadId?: string
     clearedAt?: string
@@ -148,6 +152,17 @@ export function serializeDebtShareDetails(debt: DebtLoan): Record<string, unknow
     status: debt.status,
     settledAt: debt.settledAt,
     repaidAmount: debt.repaidAmount,
+    repaymentMode: debt.repaymentMode ?? (debt.installments?.length ? 'installment' : 'lump-sum'),
+    installmentCount: debt.installmentCount,
+    installmentStartDate: debt.installmentStartDate,
+    installments: debt.installments?.map((it) => ({
+      id: it.id,
+      index: it.index,
+      dueDate: it.dueDate,
+      amount: it.amount,
+      status: it.status,
+      paidAt: it.paidAt,
+    })),
     updatedAt: debt.updatedAt,
   }
 }

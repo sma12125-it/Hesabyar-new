@@ -658,8 +658,22 @@ export function syncServerDongState(input: {
     }
   }
 
+  const SAFE_RECEIPT_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/
+  const sanitizeExpenses = (expenses: DongEvent['expenses']) =>
+    Array.isArray(expenses)
+      ? expenses.map((exp) => {
+          if (!exp?.receiptPhoto) return exp
+          const ok =
+            typeof exp.receiptPhoto === 'string' &&
+            exp.receiptPhoto.length <= 1_600_000 &&
+            SAFE_RECEIPT_RE.test(exp.receiptPhoto)
+          return ok ? exp : { ...exp, receiptPhoto: undefined }
+        })
+      : []
+
   const incoming: DongEvent = {
     ...input.event,
+    expenses: sanitizeExpenses(input.event.expenses),
     remoteId: cleanRemoteId,
     shareRole: input.event.shareRole ?? (input.isOwnerVerified ? 'owner' : 'member'),
   }

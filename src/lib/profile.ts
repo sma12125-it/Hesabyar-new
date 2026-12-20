@@ -510,6 +510,7 @@ function expenseSig(item: DongExpenseItem): string {
     splitMode: item.splitMode ?? 'equal',
     customShares: item.customShares ?? null,
     date: item.date ?? '',
+    receiptPhoto: item.receiptPhoto ?? '',
   })
 }
 

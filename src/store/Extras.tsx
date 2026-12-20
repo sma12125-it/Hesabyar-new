@@ -37,6 +37,7 @@ import {
   serializeDebtShareDetails,
   syncSharedAssetState,
 } from '../lib/userShare'
+import { debtRepaidTotal } from '../lib/debts'
 import type { BankCard, Budget, Cheque, ChequeStatus, CurrencyUnit, DebtLoan, DongEvent, InvestmentAsset, InvestmentTransaction, ReminderSettings, SavingsGoal } from '../types'
 
 interface VaultBlob {
@@ -110,6 +111,7 @@ interface ExtrasValue {
   deleteDebt: (id: string) => Promise<void>
   settleDebt: (id: string, accountId?: string) => Promise<void>
   unsettleDebt: (id: string) => Promise<void>
+  toggleDebtInstallment: (debtId: string, installmentId: string, paid: boolean) => Promise<DebtLoan | undefined>
   upsertSharedDebt: (debt: DebtLoan) => Promise<void>
   removeSharedDebt: (shareIdOrId: string) => Promise<void>
   setReminders: (next: ReminderSettings) => Promise<void>
@@ -1250,7 +1252,22 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
     let updatedItem: DebtLoan | undefined
     const next = current.map((d) => {
       if (d.id !== id) return d
-      updatedItem = { ...d, status: 'settled' as const, settledAt: today, accountId: accountId || d.accountId, updatedAt: now }
+      const nextInstallments = d.installments?.length
+        ? d.installments.map((it) => ({
+            ...it,
+            status: 'paid' as const,
+            paidAt: it.paidAt ?? today,
+          }))
+        : undefined
+      updatedItem = {
+        ...d,
+        status: 'settled' as const,
+        settledAt: today,
+        repaidAmount: d.amount,
+        installments: nextInstallments,
+        accountId: accountId || d.accountId,
+        updatedAt: now,
+      }
       return updatedItem
     })
     debtsRef.current = next
@@ -1275,7 +1292,21 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
     let updatedItem: DebtLoan | undefined
     const next = current.map((d) => {
       if (d.id !== id) return d
-      updatedItem = { ...d, status: 'active' as const, settledAt: undefined, updatedAt: now }
+      const nextInstallments = d.installments?.length
+        ? d.installments.map((it) => ({
+            ...it,
+            status: 'pending' as const,
+            paidAt: undefined,
+          }))
+        : undefined
+      updatedItem = {
+        ...d,
+        status: 'active' as const,
+        settledAt: undefined,
+        repaidAmount: nextInstallments ? 0 : undefined,
+        installments: nextInstallments,
+        updatedAt: now,
+      }
       return updatedItem
     })
     debtsRef.current = next
@@ -1291,6 +1322,52 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
         serializeDebtShareDetails(updatedItem),
       )
     }
+  }, [])
+
+  const toggleDebtInstallment = useCallback(async (debtId: string, installmentId: string, paid: boolean): Promise<DebtLoan | undefined> => {
+    const current = debtsRef.current
+    const now = Date.now()
+    const today = new Date(now).toISOString().slice(0, 10)
+    const myId = getStableUserId()
+    let updatedItem: DebtLoan | undefined
+    const next = current.map((d) => {
+      if (d.id !== debtId || !d.installments?.length) return d
+      const nextInstallments = d.installments.map((it) =>
+        it.id === installmentId
+          ? {
+              ...it,
+              status: paid ? ('paid' as const) : ('pending' as const),
+              paidAt: paid ? today : undefined,
+            }
+          : it,
+      )
+      const allPaid = nextInstallments.every((it) => it.status === 'paid')
+      const draft: DebtLoan = {
+        ...d,
+        installments: nextInstallments,
+        status: allPaid ? 'settled' : 'active',
+        settledAt: allPaid ? d.settledAt ?? today : undefined,
+        updatedAt: now,
+      }
+      draft.repaidAmount = debtRepaidTotal(draft)
+      updatedItem = draft
+      return draft
+    })
+    if (!updatedItem) return undefined
+    debtsRef.current = next
+    setDebts(next)
+    await db.setKv('debts', next)
+    const { notifyLocalChange } = await import('../lib/sync')
+    notifyLocalChange()
+    if (!isIncomingSharedAsset(updatedItem, myId)) {
+      void syncSharedAssetState(
+        'debt',
+        updatedItem.id,
+        `${updatedItem.direction === 'borrowed' ? 'بدهی به' : 'طلب از'} ${updatedItem.party}`.trim(),
+        serializeDebtShareDetails(updatedItem),
+      )
+    }
+    return updatedItem
   }, [])
 
   const upsertSharedDebt = useCallback(async (debt: DebtLoan) => {
@@ -1779,6 +1856,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       deleteDebt,
       settleDebt,
       unsettleDebt,
+      toggleDebtInstallment,
       upsertSharedDebt,
       removeSharedDebt,
       setReminders: async (next) => {
@@ -1941,6 +2019,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       setCurrencyUnit,
       settleDebt,
       unsettleDebt,
+      toggleDebtInstallment,
       upsertSharedCheque,
       removeSharedCheque,
       upsertSharedDebt,

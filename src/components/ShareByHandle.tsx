@@ -265,10 +265,15 @@ function AssetFacts({
   }
   if (kind === 'debt') {
     const amount = Number(payload.amount ?? 0)
+    const isInst = payload.repaymentMode === 'installment' || Array.isArray(payload.installments)
+    const instCount = Array.isArray(payload.installments)
+      ? payload.installments.length
+      : Number(payload.installmentCount ?? 0)
     return (
       <dl>
         <div><dt>طرف حساب</dt><dd>{text(payload.party) || '—'}</dd></div>
         <div><dt>مبلغ</dt><dd>{Number.isFinite(amount) ? formatMoney(amount) : '—'}</dd></div>
+        <div><dt>بازپرداخت</dt><dd>{isInst && instCount > 0 ? `اقساطی (${toFaDigits(instCount)} قسط)` : 'یکجا'}</dd></div>
         <div><dt>وضعیت</dt><dd>{payload.status === 'settled' ? 'تسویه‌شده' : 'جاری'}</dd></div>
         <div><dt>سررسید</dt><dd>{text(payload.dueDate) || '—'}</dd></div>
       </dl>

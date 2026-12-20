@@ -11,6 +11,7 @@ import {
   type SharePayload,
   type SharedLedger,
 } from '../lib/share'
+import { debtInstallmentsSig, normalizeDebtInstallments } from '../lib/debts'
 import { fetchIncomingShares, getStableUserId, type IncomingSharedAsset } from '../lib/userShare'
 import { useExtras } from '../store/Extras'
 import { readLiveStore, useStore } from '../store/Store'
@@ -78,6 +79,11 @@ function buildSharedInstallment(share: IncomingSharedAsset, existingPlan: Instal
 
 function buildSharedDebt(share: IncomingSharedAsset, existingDebt: DebtLoan | undefined, myId: string): DebtLoan {
   const details = share.assetDetails ?? {}
+  const installments = normalizeDebtInstallments(details.installments)
+  const repaymentMode =
+    details.repaymentMode === 'installment' || (installments && installments.length > 0)
+      ? 'installment'
+      : 'lump-sum'
   return {
     id: existingDebt?.id ?? `shared_debt_${share.id}`,
     direction: details.direction === 'lent' ? 'lent' : 'borrowed',
@@ -88,6 +94,10 @@ function buildSharedDebt(share: IncomingSharedAsset, existingDebt: DebtLoan | un
     status: details.status === 'settled' ? 'settled' : 'active',
     settledAt: typeof details.settledAt === 'string' ? details.settledAt : undefined,
     repaidAmount: typeof details.repaidAmount === 'number' ? details.repaidAmount : undefined,
+    repaymentMode,
+    installmentCount: typeof details.installmentCount === 'number' ? details.installmentCount : installments?.length,
+    installmentStartDate: typeof details.installmentStartDate === 'string' ? details.installmentStartDate : undefined,
+    installments,
     createdAt: existingDebt?.createdAt ?? (Date.parse(share.sharedAt) || Date.now()),
     updatedAt: typeof details.updatedAt === 'number' ? details.updatedAt : (Date.parse(share.updatedAt || share.sharedAt) || Date.now()),
     shareId: share.id,
@@ -246,7 +256,10 @@ export function SharedSync() {
                 existingDebt.settledAt !== built.settledAt ||
                 existingDebt.dueDate !== built.dueDate ||
                 existingDebt.note !== built.note ||
-                existingDebt.direction !== built.direction
+                existingDebt.direction !== built.direction ||
+                existingDebt.repaymentMode !== built.repaymentMode ||
+                existingDebt.repaidAmount !== built.repaidAmount ||
+                debtInstallmentsSig(existingDebt.installments) !== debtInstallmentsSig(built.installments)
               ) {
                 await currentExtras.upsertSharedDebt(built)
               }

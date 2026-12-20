@@ -807,8 +807,8 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
 
           {/* Budget Limits Section: ALWAYS SHOW REGISTERED LIST FIRST */}
           <section className="lg report-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+              <div style={{ minWidth: 0 }}>
                 <h2>سقف بودجه ماهانه دسته‌ها</h2>
                 <p className="sheet-sub" style={{ margin: 0 }}>
                   برای هر دسته‌بندی سقف تعیین کنید تا مخارج از کنترل خارج نشود.
@@ -817,7 +817,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
               <button
                 className="cta-confirm"
                 type="button"
-                style={{ height: 36, fontSize: 12, padding: '0 14px', whiteSpace: 'nowrap' }}
+                style={{ marginTop: 0, minHeight: 38, height: 'auto', fontSize: 12.5, padding: '6px 14px', whiteSpace: 'nowrap' }}
                 onClick={() => {
                   setBudgetLimitInput('')
                   setIsCreateBudgetOpen(true)
@@ -1048,13 +1048,13 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
       {activeTab === 'goals' && (
         <div>
           {/* Header row with + New Goal button */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div className="seg" style={{ margin: 0, padding: 2 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+            <div className="seg" style={{ margin: 0, padding: 2, flexWrap: 'wrap' }}>
               <button
                 className={`seg-btn${goalsTab === 'active' ? ' active' : ''}`}
                 type="button"
                 onClick={() => setGoalsTab('active')}
-                style={{ fontSize: 12, padding: '4px 14px' }}
+                style={{ fontSize: 12, padding: '6px 14px', whiteSpace: 'nowrap' }}
               >
                 🎯 اهداف فعال ({toFaDigits(activeGoalsList.length)})
               </button>
@@ -1062,7 +1062,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                 className={`seg-btn${goalsTab === 'archived' ? ' active' : ''}`}
                 type="button"
                 onClick={() => setGoalsTab('archived')}
-                style={{ fontSize: 12, padding: '4px 14px' }}
+                style={{ fontSize: 12, padding: '6px 14px', whiteSpace: 'nowrap' }}
               >
                 📦 بایگانی شده ({toFaDigits(archivedGoalsList.length)})
               </button>
@@ -1071,7 +1071,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
             <button
               className="cta-confirm"
               type="button"
-              style={{ height: 36, fontSize: 12, padding: '0 14px' }}
+              style={{ marginTop: 0, minHeight: 38, height: 'auto', fontSize: 12.5, padding: '6px 14px', whiteSpace: 'nowrap' }}
               onClick={() => {
                 setGoalName('')
                 setGoalTarget('')
@@ -1916,9 +1916,9 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
           ) : (
             <div>
               {/* Top action row */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
             {/* Filter buttons: ONLY existing markets in user portfolio + all */}
-            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
+            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, minWidth: 0, flex: '1 1 220px' }}>
               <button
                 className={`cat-mini${invMarketFilter === 'all' ? ' active' : ''}`}
                 type="button"
@@ -1941,7 +1941,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
               })}
             </div>
 
-            <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+            <div style={{ display: 'flex', gap: 6, flexShrink: 0, flexWrap: 'wrap', alignItems: 'center' }}>
               <button
                 className="cat-mini"
                 type="button"
@@ -1955,7 +1955,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
               <button
                 className="cta-confirm"
                 type="button"
-                style={{ height: 36, fontSize: 12, padding: '0 14px' }}
+                style={{ marginTop: 0, minHeight: 38, height: 'auto', fontSize: 12.5, padding: '6px 14px', whiteSpace: 'nowrap' }}
                 onClick={() => {
                   setEditingInv(null)
                   setInvName('')

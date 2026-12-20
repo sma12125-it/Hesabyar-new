@@ -724,12 +724,17 @@ html, body {
   border: none;
   background: transparent;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
-  padding: 11px 0;
+  padding: 10px 10px;
+  line-height: 1.35;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   color: var(--hy-text-secondary);
   border-radius: var(--radius-pill);
-  cursor: default;
+  cursor: pointer;
 }
 .seg-btn.active {
   color: var(--hy-expense);
@@ -835,14 +840,22 @@ html, body {
 /* Confirm CTA — round layered glass button */
 .cta-confirm {
   margin-top: 18px;
-  height: 54px;
+  min-height: 48px;
+  height: auto;
+  padding: 10px 20px;
+  line-height: 1.4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
   border-radius: var(--radius-pill);
   border: 0.5px solid rgba(255, 255, 255, 0.55);
   font-family: inherit;
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
   color: #fff;
-  cursor: default;
+  cursor: pointer;
   position: relative;
   z-index: 2;
   overflow: hidden;

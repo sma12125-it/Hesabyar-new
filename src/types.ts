@@ -339,6 +339,8 @@ export interface DongExpenseItem {
   createdById?: string
   /** Member / user display name who created this expense */
   createdByName?: string
+  /** Optional compressed receipt image data URL (image/jpeg|png|webp base64) */
+  receiptPhoto?: string
 }
 
 /** A دونگ participant linked to another Hesabyar user by handle. */
@@ -452,6 +454,17 @@ export interface Cheque {
 
 export type DebtLoanDirection = 'borrowed' | 'lent'
 export type DebtLoanStatus = 'active' | 'settled'
+export type DebtRepaymentMode = 'lump-sum' | 'installment'
+
+export interface DebtInstallmentItem {
+  id: string
+  index: number
+  dueDate: string
+  amount: number
+  status: 'pending' | 'paid'
+  paidAt?: string
+  transactionId?: string
+}
 
 export interface DebtLoan {
   id: string
@@ -468,6 +481,10 @@ export interface DebtLoan {
   updatedAt?: number
   pocketId?: string
   repaidAmount?: number
+  repaymentMode?: DebtRepaymentMode
+  installmentCount?: number
+  installmentStartDate?: string
+  installments?: DebtInstallmentItem[]
   shareId?: string
   isShared?: boolean
   ownerDisplayName?: string

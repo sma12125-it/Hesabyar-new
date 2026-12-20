@@ -15,6 +15,7 @@ import {
 import { isDongGuest } from '../lib/profile'
 import { toFaDigits, digitsOnly, formatSeparatedNumber } from '../lib/money'
 import { notifyUser } from '../lib/sync'
+import { isSafeReceiptImageUrl, processReceiptImageFile } from '../lib/receipts'
 import { createId } from '../lib/ids'
 import { todayIso } from '../lib/iso'
 import { useExtras } from '../store/Extras'
@@ -108,6 +109,27 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
   const [newExpSplitMode, setNewExpSplitMode] = useState<'equal' | 'custom'>('equal')
   const [newExpCustomAmounts, setNewExpCustomAmounts] = useState<Record<string, string>>({})
   const [manualEditedIds, setManualEditedIds] = useState<Set<string>>(new Set())
+  const [newExpReceipt, setNewExpReceipt] = useState<string | undefined>(undefined)
+  const [newExpReceiptBusy, setNewExpReceiptBusy] = useState(false)
+  const [newExpReceiptError, setNewExpReceiptError] = useState<string | null>(null)
+  const [previewReceipt, setPreviewReceipt] = useState<{ title: string; url: string } | null>(null)
+
+  const handleDongReceiptChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setNewExpReceiptError(null)
+    setNewExpReceiptBusy(true)
+    try {
+      const compressed = await processReceiptImageFile(file)
+      setNewExpReceipt(compressed)
+      notifyUser('تصویر فیش با موفقیت پیوست شد')
+    } catch (err) {
+      setNewExpReceiptError(err instanceof Error ? err.message : 'خطا در بارگذاری فیش')
+    } finally {
+      setNewExpReceiptBusy(false)
+    }
+  }
 
   // Automatic balanced distribution for "تقسیم دستی"
   const recalculateManualDistribution = (
@@ -278,14 +300,14 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
           {/* If NO event is selected: ONLY display list of events and "+ New Event" button */}
           {!selectedDongEvent ? (
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
                 {/* Active vs Settled Events Filter */}
-                <div className="seg" style={{ margin: 0, padding: 2 }}>
+                <div className="seg" style={{ margin: 0, padding: 2, flexWrap: 'wrap' }}>
                   <button
                     className={`seg-btn${dongFilter === 'active' ? ' active' : ''}`}
                     type="button"
                     onClick={() => setDongFilter('active')}
-                    style={{ fontSize: 12, padding: '4px 14px' }}
+                    style={{ fontSize: 12, padding: '6px 14px', whiteSpace: 'nowrap' }}
                   >
                     👥 رویدادهای فعال ({toFaDigits(dongEvents.filter((d) => !d.settled).length)})
                   </button>
@@ -293,7 +315,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                     className={`seg-btn${dongFilter === 'settled' ? ' active' : ''}`}
                     type="button"
                     onClick={() => setDongFilter('settled')}
-                    style={{ fontSize: 12, padding: '4px 14px' }}
+                    style={{ fontSize: 12, padding: '6px 14px', whiteSpace: 'nowrap' }}
                   >
                     ✓ تسویه شده ({toFaDigits(dongEvents.filter((d) => d.settled).length)})
                   </button>
@@ -302,7 +324,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                 <button
                   className="cta-confirm"
                   type="button"
-                  style={{ height: 36, fontSize: 12, padding: '0 14px' }}
+                  style={{ marginTop: 0, minHeight: 38, height: 'auto', fontSize: 12.5, padding: '6px 14px', whiteSpace: 'nowrap' }}
                   onClick={() => {
                     setDongTitle('')
                     setDongMembers(['من'])
@@ -698,6 +720,8 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                     setNewExpSplitMode('equal')
                     setNewExpCustomAmounts({})
                     setManualEditedIds(new Set())
+                    setNewExpReceipt(undefined)
+                    setNewExpReceiptError(null)
                     setIsDongExpenseModalOpen(true)
                   }}
                 >
@@ -933,6 +957,16 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                         <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
                           پیشنهاد از: <b>{req.proposedByName}</b> · پرداخت‌کننده: {dongPayerLabel(selectedDongEvent, req.expense.paidById)}
                         </div>
+                        {isSafeReceiptImageUrl(req.expense.receiptPhoto) ? (
+                          <button
+                            type="button"
+                            className="cat-mini"
+                            style={{ marginTop: 6, fontSize: 10.5, padding: '2px 8px' }}
+                            onClick={() => setPreviewReceipt({ title: req.expense.title, url: req.expense.receiptPhoto! })}
+                          >
+                            🧾 مشاهده فیش پیوست‌شده
+                          </button>
+                        ) : null}
                       </div>
 
                       {selectedDongEvent.shareRole === 'member' ? (
@@ -1027,7 +1061,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                 <button
                   type="button"
                   className="cta-confirm"
-                  style={{ height: 38, fontSize: 13, padding: '0 16px', display: 'flex', alignItems: 'center', gap: 6 }}
+                  style={{ marginTop: 0, minHeight: 40, height: 'auto', fontSize: 13, padding: '8px 16px', whiteSpace: 'nowrap' }}
                   onClick={(e) => {
                     e.stopPropagation()
                     setIsExpenseListModalOpen(true)
@@ -1611,6 +1645,8 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                     setNewExpCustomAmounts({})
                     setManualEditedIds(new Set())
                     setNewExpSplitMode('equal')
+                    setNewExpReceipt(undefined)
+                    setNewExpReceiptError(null)
                   }}
                   defaultWidth={540}
                   defaultHeight={640}
@@ -1938,6 +1974,97 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                         </div>
                       </div>
 
+                      {/* Receipt / Invoice Upload (Camera, Gallery or File) */}
+                      <div
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: 14,
+                          background: 'rgba(0, 0, 0, 0.2)',
+                          border: '1px solid rgba(255, 255, 255, 0.1)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--hy-text)' }}>
+                            🧾 پیوست فیش یا رسید (اختیاری)
+                          </span>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <label
+                              className="cat-mini"
+                              style={{ cursor: newExpReceiptBusy ? 'wait' : 'pointer', fontSize: 11, margin: 0, padding: '4px 10px' }}
+                            >
+                              📷 دوربین
+                              <input
+                                type="file"
+                                accept="image/*"
+                                capture="environment"
+                                disabled={newExpReceiptBusy}
+                                onChange={(e) => void handleDongReceiptChange(e)}
+                                style={{ display: 'none' }}
+                              />
+                            </label>
+                            <label
+                              className="cat-mini"
+                              style={{ cursor: newExpReceiptBusy ? 'wait' : 'pointer', fontSize: 11, margin: 0, padding: '4px 10px' }}
+                            >
+                              🖼️ گالری / فایل
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                disabled={newExpReceiptBusy}
+                                onChange={(e) => void handleDongReceiptChange(e)}
+                                style={{ display: 'none' }}
+                              />
+                            </label>
+                          </div>
+                        </div>
+
+                        {newExpReceiptBusy ? (
+                          <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>در حال پردازش و فشرده‌سازی تصویر…</div>
+                        ) : null}
+
+                        {newExpReceiptError ? (
+                          <div style={{ fontSize: 11, color: 'var(--hy-expense)', fontWeight: 600 }}>{newExpReceiptError}</div>
+                        ) : null}
+
+                        {isSafeReceiptImageUrl(newExpReceipt) ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => setPreviewReceipt({ title: newExpTitle || 'فیش هزینه', url: newExpReceipt })}
+                              style={{ padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', lineHeight: 0 }}
+                              title="بزرگ‌نمایی فیش"
+                            >
+                              <img
+                                src={newExpReceipt}
+                                alt="پیش‌نمایش فیش"
+                                style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 10, border: '1px solid rgba(255,255,255,0.35)' }}
+                              />
+                            </button>
+                            <div style={{ flex: 1, minWidth: 120, fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>
+                              فیش پیوست شد. برای مشاهده کامل روی تصویر بزنید.
+                            </div>
+                            <button
+                              type="button"
+                              className="cat-mini danger"
+                              style={{ fontSize: 11, padding: '4px 10px' }}
+                              onClick={() => {
+                                setNewExpReceipt(undefined)
+                                setNewExpReceiptError(null)
+                              }}
+                            >
+                              حذف فیش
+                            </button>
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: 10.5, color: 'var(--hy-text-secondary)' }}>
+                            فرمت‌های مجاز: JPG، PNG یا WebP (حداکثر ۱۰ مگابایت، فشرده‌سازی خودکار)
+                          </div>
+                        )}
+                      </div>
+
                       <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
                         <button
                           className="cta-confirm"
@@ -1998,6 +2125,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                 date: todayIso(),
                                 createdById: currentUserId,
                                 createdByName: currentUserName,
+                                receiptPhoto: isSafeReceiptImageUrl(newExpReceipt) ? newExpReceipt : undefined,
                               }
                               const pending: DongPendingApproval = {
                                 id: createId('papp'),
@@ -2020,6 +2148,8 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                               setNewExpCustomAmounts({})
                               setManualEditedIds(new Set())
                               setNewExpSplitMode('equal')
+                              setNewExpReceipt(undefined)
+                              setNewExpReceiptError(null)
                               return
                             }
 
@@ -2041,6 +2171,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                   splitAmongIds: targetSplits,
                                   splitMode: newExpSplitMode,
                                   customShares,
+                                  receiptPhoto: isSafeReceiptImageUrl(newExpReceipt) ? newExpReceipt : undefined,
                                 }
                               }
                               notifyUser('خرج ویرایش و اصلاح شد')
@@ -2057,6 +2188,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                 date: todayIso(),
                                 createdById: currentUserId,
                                 createdByName: currentUserName,
+                                receiptPhoto: isSafeReceiptImageUrl(newExpReceipt) ? newExpReceipt : undefined,
                               }
                               updatedExpenses.push(newItem)
                               notifyUser('خرج ثبت شد و دونگ‌ها محاسبه شدند')
@@ -2075,6 +2207,8 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             setNewExpCustomAmounts({})
                             setManualEditedIds(new Set())
                             setNewExpSplitMode('equal')
+                            setNewExpReceipt(undefined)
+                            setNewExpReceiptError(null)
                           }}
                         >
                           {editingExpId ? 'ذخیره تغییرات خرج' : 'ثبت خرج در رویداد'}
@@ -2088,6 +2222,8 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             setEditingExpId(null)
                             setNewExpTitle('')
                             setNewExpAmount('')
+                            setNewExpReceipt(undefined)
+                            setNewExpReceiptError(null)
                           }}
                         >
                           انصراف
@@ -2739,18 +2875,18 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                   defaultHeight={580}
                 >
                   <div className="sheet-body-scroll" style={{ padding: '6px 0 20px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', marginBottom: 12, gap: 10 }}>
                       <input
                         className="field-input"
                         placeholder="جستجو در عناوین مخارج..."
                         value={expenseSearchQuery}
                         onChange={(e) => setExpenseSearchQuery(e.target.value)}
-                        style={{ flex: 1, height: 36, fontSize: 12 }}
+                        style={{ flex: '1 1 180px', minWidth: 0, height: 38, fontSize: 12 }}
                       />
                       <button
                         type="button"
                         className="cta-confirm"
-                        style={{ height: 36, fontSize: 12, padding: '0 14px', whiteSpace: 'nowrap' }}
+                        style={{ marginTop: 0, minHeight: 38, height: 'auto', fontSize: 12, padding: '6px 14px', whiteSpace: 'nowrap' }}
                         onClick={() => {
                           setEditingExpId(null)
                           setNewExpTitle('')
@@ -2760,6 +2896,8 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                           setNewExpSplitMode('equal')
                           setNewExpCustomAmounts({})
                           setManualEditedIds(new Set())
+                          setNewExpReceipt(undefined)
+                          setNewExpReceiptError(null)
                           setIsDongExpenseModalOpen(true)
                         }}
                       >
@@ -2834,10 +2972,21 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                   </div>
                                 </div>
 
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                                   <span style={{ fontWeight: 800, fontSize: 14, color: 'var(--hy-text)', whiteSpace: 'nowrap' }}>
                                     {formatMoney(exp.amount)}
                                   </span>
+                                  {isSafeReceiptImageUrl(exp.receiptPhoto) ? (
+                                    <button
+                                      className="cat-mini"
+                                      type="button"
+                                      title="مشاهده تصویر فیش"
+                                      onClick={() => setPreviewReceipt({ title: exp.title, url: exp.receiptPhoto! })}
+                                      style={{ fontSize: 11, padding: '4px 8px', whiteSpace: 'nowrap' }}
+                                    >
+                                      🧾 فیش
+                                    </button>
+                                  ) : null}
                                   {canUserEditExpense(exp) ? (
                                     <>
                                       <button
@@ -2862,6 +3011,8 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                             setNewExpCustomAmounts({})
                                             setManualEditedIds(new Set())
                                           }
+                                          setNewExpReceipt(isSafeReceiptImageUrl(exp.receiptPhoto) ? exp.receiptPhoto : undefined)
+                                          setNewExpReceiptError(null)
                                           setIsDongExpenseModalOpen(true)
                                         }}
                                       >
@@ -2926,6 +3077,41 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                   </div>
                 </WindowPopup>
               )}
+
+              {/* Receipt Image Lightbox Preview */}
+              {previewReceipt && isSafeReceiptImageUrl(previewReceipt.url) ? (
+                <WindowPopup
+                  title={`فیش: ${previewReceipt.title}`}
+                  subtitle="پیش‌نمایش تصویر رسید"
+                  icon="🧾"
+                  isOpen={true}
+                  onClose={() => setPreviewReceipt(null)}
+                  defaultWidth={520}
+                  defaultHeight={560}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center', padding: '8px 0' }}>
+                    <img
+                      src={previewReceipt.url}
+                      alt={`فیش ${previewReceipt.title}`}
+                      style={{
+                        maxWidth: '100%',
+                        maxHeight: '65vh',
+                        objectFit: 'contain',
+                        borderRadius: 12,
+                        border: '1px solid rgba(255,255,255,0.2)',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="cat-mini"
+                      onClick={() => setPreviewReceipt(null)}
+                      style={{ padding: '6px 18px' }}
+                    >
+                      بستن
+                    </button>
+                  </div>
+                </WindowPopup>
+              ) : null}
             </div>
           )}
         </div>

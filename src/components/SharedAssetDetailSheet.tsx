@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { formatPersianDateFull } from '../lib/dates'
+import { debtPaidCount, debtRemainingAmount, isDebtInstallmentMode } from '../lib/debts'
 import { paidCount, remainingAmount } from '../lib/installments'
 import { todayIso } from '../lib/iso'
 import { toFaDigits } from '../lib/money'
@@ -379,6 +380,45 @@ export function SharedAssetDetailSheet({
                   <span style={{ fontSize: 12, color: 'var(--hy-text-secondary)' }}>موعد سررسید</span>
                   <span style={{ fontSize: 12 }}>{formatPersianDateFull(debt.dueDate)}</span>
                 </div>
+              ) : null}
+              {isDebtInstallmentMode(debt) && debt.installments?.length ? (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 12, color: 'var(--hy-text-secondary)' }}>نحوه بازپرداخت</span>
+                    <span style={{ fontSize: 12, fontWeight: 700 }}>
+                      اقساطی ({toFaDigits(debtPaidCount(debt))} از {toFaDigits(debt.installments.length)} قسط)
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 12, color: 'var(--hy-text-secondary)' }}>مانده قابل پرداخت</span>
+                    <span style={{ fontSize: 13, fontWeight: 800 }}>
+                      {formatMoney(debtRemainingAmount(debt))}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                    {debt.installments.map((it) => (
+                      <div
+                        key={it.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '6px 10px',
+                          borderRadius: 10,
+                          background: it.status === 'paid' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255, 255, 255, 0.05)',
+                          fontSize: 11.5,
+                        }}
+                      >
+                        <span>
+                          قسط {toFaDigits(it.index)} · {formatPersianDateFull(it.dueDate)}
+                        </span>
+                        <span style={{ fontWeight: 700, color: it.status === 'paid' ? 'var(--hy-income)' : 'var(--hy-text)' }}>
+                          {it.status === 'paid' ? '✓ پرداخت شده' : formatMoney(it.amount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </>
               ) : null}
               {debt.note ? (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>

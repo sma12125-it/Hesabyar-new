@@ -3,6 +3,14 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { dueReminderLines, notifyReminders } from '../lib/reminders'
 import { useExtras } from '../store/Extras'
 import { formatPersianDateFull } from '../lib/dates'
+import {
+  debtNextDueDate,
+  debtPaidCount,
+  debtRemainingAmount,
+  debtRepaidTotal,
+  isDebtInstallmentMode,
+  normalizeDebtInstallments,
+} from '../lib/debts'
 import { nextPayableItem, overdueCount, paidCount, planBadge } from '../lib/installments'
 import { todayIso } from '../lib/iso'
 import { toFaDigits } from '../lib/money'
@@ -57,6 +65,7 @@ export function InstallmentsPage({
     saveCheque,
     deleteDebt,
     unsettleDebt,
+    toggleDebtInstallment,
     upsertSharedCheque,
     upsertSharedDebt,
   } = useExtras()
@@ -135,6 +144,7 @@ export function InstallmentsPage({
   const [debtSheetOpen, setDebtSheetOpen] = useState(false)
   const [editingDebt, setEditingDebt] = useState<DebtLoan | undefined>(undefined)
   const [debtFilter, setDebtFilter] = useState<'all' | 'borrowed' | 'lent' | 'settled'>('all')
+  const [expandedDebtIds, setExpandedDebtIds] = useState<Set<string>>(() => new Set())
   const [planFilter, setPlanFilter] = useState<'all' | 'fixed' | 'loans'>('all')
 
   // Sorting for Installments (Request 14)
@@ -644,6 +654,7 @@ export function InstallmentsPage({
                           })
                           setActiveTab('plans')
                         } else if (share.assetKind === 'debt') {
+                          const normalizedInstallments = normalizeDebtInstallments(details.installments)
                           await upsertSharedDebt({
                             id: `shared_debt_${share.id}`,
                             direction: details.direction === 'lent' ? 'lent' : 'borrowed',
@@ -654,6 +665,19 @@ export function InstallmentsPage({
                             status: details.status === 'settled' ? 'settled' : 'active',
                             settledAt: typeof details.settledAt === 'string' ? details.settledAt : undefined,
                             repaidAmount: typeof details.repaidAmount === 'number' ? details.repaidAmount : undefined,
+                            repaymentMode:
+                              details.repaymentMode === 'installment' || Boolean(normalizedInstallments?.length)
+                                ? 'installment'
+                                : 'lump-sum',
+                            installmentCount:
+                              typeof details.installmentCount === 'number'
+                                ? details.installmentCount
+                                : normalizedInstallments?.length,
+                            installmentStartDate:
+                              typeof details.installmentStartDate === 'string'
+                                ? details.installmentStartDate
+                                : undefined,
+                            installments: normalizedInstallments,
                             createdAt: Date.parse(share.sharedAt) || Date.now(),
                             updatedAt: Date.now(),
                             shareId: share.id,
@@ -1087,8 +1111,15 @@ export function InstallmentsPage({
           ) : (
             <div className="plan-list">
               {sortedDebts.map((d, idx, arr) => {
-                const isOverdue = d.status === 'active' && d.dueDate && d.dueDate < today
+                const nextDue = debtNextDueDate(d)
+                const isOverdue = d.status === 'active' && Boolean(nextDue && nextDue < today)
                 const isShared = isIncomingSharedAsset(d, myUserId)
+                const isInstallmentDebt = isDebtInstallmentMode(d) && Boolean(d.installments?.length)
+                const paidInst = isInstallmentDebt ? debtPaidCount(d) : 0
+                const totalInst = isInstallmentDebt ? d.installments!.length : 0
+                const remainingInst = isInstallmentDebt ? debtRemainingAmount(d) : d.amount
+                const progressPct = d.amount > 0 ? Math.min(100, Math.round((debtRepaidTotal(d) / d.amount) * 100)) : 0
+                const isExpanded = expandedDebtIds.has(d.id)
                 return (
                   <div
                     key={d.id}
@@ -1202,9 +1233,11 @@ export function InstallmentsPage({
                               <div className="plan-meta">
                                 {d.status === 'settled'
                                   ? `تسویه شده در تاریخ ${d.settledAt ? formatPersianDateFull(d.settledAt) : 'نامشخص'}`
-                                  : d.dueDate
-                                    ? `موعد سررسید بازپرداخت: ${formatPersianDateFull(d.dueDate)}`
-                                    : 'بدون موعد بازپرداخت مشخص'}
+                                  : isInstallmentDebt
+                                    ? `اقساطی · ${toFaDigits(paidInst)} از ${toFaDigits(totalInst)} قسط پرداخت شده${nextDue ? ` · قسط بعدی: ${formatPersianDateFull(nextDue)}` : ''}`
+                                    : d.dueDate
+                                      ? `موعد سررسید بازپرداخت: ${formatPersianDateFull(d.dueDate)}`
+                                      : 'بدون موعد بازپرداخت مشخص'}
                               </div>
                             </div>
                             <div className="plan-right">
@@ -1212,17 +1245,100 @@ export function InstallmentsPage({
                                 {d.status === 'settled' ? 'تسویه شده' : isOverdue ? 'سررسید گذشته' : 'جاری'}
                               </span>
                               <div className={`plan-amount ${d.direction === 'borrowed' ? 'down' : 'up'}`}>
-                                {formatMoney(d.amount)}
+                                {formatMoney(isInstallmentDebt && d.status === 'active' ? remainingInst : d.amount)}
                               </div>
                             </div>
                           </div>
+                          {isInstallmentDebt ? (
+                            <div style={{ marginTop: 8 }}>
+                              <div className="progress-track" style={{ height: 5 }}>
+                                <div className="progress-fill" style={{ width: `${progressPct}%` }} />
+                              </div>
+                            </div>
+                          ) : null}
                           {d.note ? (
                             <div style={{ fontSize: 12, color: 'var(--hy-text-secondary)', marginTop: 6 }}>
                               شرح: {d.note}
                             </div>
                           ) : null}
 
+                          {isInstallmentDebt && isExpanded && d.installments ? (
+                            <div
+                              style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {d.installments.map((item) => {
+                                const paid = item.status === 'paid'
+                                const itemOverdue = !paid && item.dueDate < today
+                                return (
+                                  <div
+                                    key={item.id}
+                                    style={{
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      gap: 8,
+                                      padding: '7px 10px',
+                                      borderRadius: 10,
+                                      background: paid ? 'rgba(16, 185, 129, 0.12)' : itemOverdue ? 'rgba(239, 68, 68, 0.1)' : 'rgba(255, 255, 255, 0.05)',
+                                      fontSize: 11.5,
+                                    }}
+                                  >
+                                    <div>
+                                      <b>قسط {toFaDigits(item.index)}</b> · {formatPersianDateFull(item.dueDate)} · {formatMoney(item.amount)}
+                                    </div>
+                                    {!isShared ? (
+                                      <button
+                                        type="button"
+                                        className="cat-mini"
+                                        style={{
+                                          fontSize: 10.5,
+                                          padding: '3px 9px',
+                                          fontWeight: 700,
+                                          background: paid ? 'rgba(16, 185, 129, 0.2)' : 'var(--hy-accent)',
+                                          color: paid ? 'var(--hy-income)' : '#fff',
+                                        }}
+                                        onClick={() => {
+                                          void toggleDebtInstallment(d.id, item.id, !paid).then((updated) => {
+                                            if (updated?.status === 'settled') {
+                                              notifyUser('تمام اقساط پرداخت شد و بدهی / طلب تسویه گردید')
+                                            }
+                                          })
+                                        }}
+                                      >
+                                        {paid ? '✓ پرداخت شد' : 'ثبت پرداخت'}
+                                      </button>
+                                    ) : (
+                                      <span style={{ fontSize: 10.5, fontWeight: 700, color: paid ? 'var(--hy-income)' : 'var(--hy-text-secondary)' }}>
+                                        {paid ? '✓ پرداخت شده' : 'در انتظار'}
+                                      </span>
+                                    )}
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          ) : null}
+
                           <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              {isInstallmentDebt ? (
+                                <button
+                                  type="button"
+                                  className="cat-mini"
+                                  style={{ fontSize: 11, padding: '4px 10px' }}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setExpandedDebtIds((prev) => {
+                                      const next = new Set(prev)
+                                      if (next.has(d.id)) next.delete(d.id)
+                                      else next.add(d.id)
+                                      return next
+                                    })
+                                  }}
+                                >
+                                  {isExpanded ? '▲ بستن اقساط' : `▼ مشاهده اقساط (${toFaDigits(paidInst)}/${toFaDigits(totalInst)})`}
+                                </button>
+                              ) : null}
                             {isShared ? (
                               <button
                                 type="button"
@@ -1257,6 +1373,10 @@ export function InstallmentsPage({
                                           note: d.note,
                                           settledAt: d.settledAt,
                                           repaidAmount: d.repaidAmount,
+                                          repaymentMode: d.repaymentMode,
+                                          installmentCount: d.installmentCount,
+                                          installmentStartDate: d.installmentStartDate,
+                                          installments: d.installments,
                                           details: serializeDebtShareDetails(d),
                                         },
                                       },
@@ -1267,6 +1387,7 @@ export function InstallmentsPage({
                                 🤝 اشتراک
                               </button>
                             )}
+                            </div>
 
                             {/* Quick Revert to Active for Settled Debts */}
                             {d.status === 'settled' && !isShared ? (
