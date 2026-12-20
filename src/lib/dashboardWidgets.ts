@@ -178,6 +178,18 @@ export function addWidgetToDashboard(order: DashboardWidgetId[], id: DashboardWi
   return [...order, id]
 }
 
+export function insertWidgetAt(
+  order: DashboardWidgetId[],
+  id: DashboardWidgetId,
+  index: number,
+): DashboardWidgetId[] {
+  const without = order.filter((item) => item !== id)
+  const clamped = Math.max(0, Math.min(without.length, index))
+  const next = [...without]
+  next.splice(clamped, 0, id)
+  return next
+}
+
 export function removeWidgetFromDashboard(order: DashboardWidgetId[], id: DashboardWidgetId): DashboardWidgetId[] {
   return order.filter((item) => item !== id)
 }

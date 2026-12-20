@@ -1561,6 +1561,11 @@ html:not([data-theme='glass']) .wg-sheet {
   border-color: var(--hy-border-color);
 }
 
+html:not([data-theme='glass']) .wg-floating-ghost {
+  background: var(--wall-base-alt);
+  border-color: var(--hy-accent);
+}
+
 /* ════════════════════════════════════════════════════════════════════════════
    SURFACES THE PER-THEME BLOCKS NEVER LISTED
    Glass keeps its own materials. Every other theme paints the remaining

@@ -4,6 +4,7 @@ import {
   DEFAULT_WIDGET_ORDER,
   LEGACY_DASHBOARD_LAYOUT_KEY,
   addWidgetToDashboard,
+  insertWidgetAt,
   loadDashboardWidgets,
   moveWidgetByStep,
   removeWidgetFromDashboard,
@@ -54,10 +55,14 @@ describe('dashboardWidgets', () => {
     expect(loadDashboardWidgets(storage)).toEqual(['recent', 'budget'])
   })
 
-  it('adds, removes, reorders, and steps widgets cleanly', () => {
+  it('adds, removes, reorders, inserts, and steps widgets cleanly', () => {
     const base = ['kpis', 'budget', 'recent'] as const
     expect(addWidgetToDashboard([...base], 'cashflow')).toEqual(['kpis', 'budget', 'recent', 'cashflow'])
     expect(addWidgetToDashboard([...base], 'budget')).toEqual(['kpis', 'budget', 'recent'])
+    expect(insertWidgetAt([...base], 'cashflow', 0)).toEqual(['cashflow', 'kpis', 'budget', 'recent'])
+    expect(insertWidgetAt([...base], 'cashflow', 1)).toEqual(['kpis', 'cashflow', 'budget', 'recent'])
+    expect(insertWidgetAt([...base], 'cashflow', 99)).toEqual(['kpis', 'budget', 'recent', 'cashflow'])
+    expect(insertWidgetAt([...base], 'recent', 0)).toEqual(['recent', 'kpis', 'budget'])
     expect(removeWidgetFromDashboard([...base], 'budget')).toEqual(['kpis', 'recent'])
     expect(reorderWidgets([...base], 'recent', 'kpis')).toEqual(['recent', 'kpis', 'budget'])
     expect(moveWidgetByStep([...base], 'budget', -1)).toEqual(['budget', 'kpis', 'recent'])

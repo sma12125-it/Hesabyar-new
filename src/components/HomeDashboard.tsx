@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { JALALI_MONTHS, isoToJalali } from '../lib/jalaali'
 import { buildInstallmentDebtOverview, stepJalaliMonth, type MonthlyObligationPoint } from '../lib/dashboardChart'
@@ -6,6 +7,7 @@ import {
   DEFAULT_WIDGET_ORDER,
   WIDGET_META_MAP,
   addWidgetToDashboard,
+  insertWidgetAt,
   loadDashboardWidgets,
   moveWidgetByStep,
   removeWidgetFromDashboard,
@@ -24,7 +26,7 @@ import { useUiActions } from './UiActions'
 import { useExtras } from '../store/Extras'
 import { useSmsDrafts } from '../lib/sms/useSmsDrafts'
 import { useStore } from '../store/Store'
-import { WidgetGallerySheet } from './WidgetGallerySheet'
+import { WidgetGallerySheet, WidgetMiniPreview } from './WidgetGallerySheet'
 
 function percent(part: number, whole: number) {
   if (whole <= 0) return 0
@@ -48,17 +50,34 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const [dragOffsetY, setDragOffsetY] = useState(0)
   const [removingId, setRemovingId] = useState<DashboardWidgetId | null>(null)
   const [enteringId, setEnteringId] = useState<DashboardWidgetId | null>(null)
+  const [floatingAdd, setFloatingAdd] = useState<{
+    id: DashboardWidgetId
+    pointerId: number
+    x: number
+    y: number
+    insertIndex: number
+  } | null>(null)
 
   const widgetRefs = useRef<Partial<Record<DashboardWidgetId, HTMLDivElement | null>>>({})
   const prevRectsRef = useRef<Map<DashboardWidgetId, number>>(new Map())
   const dragStateRef = useRef<{
     id: DashboardWidgetId
+    startX: number
     startY: number
     lastY: number
     pointerId: number
     active: boolean
     holdTimer: number | null
   } | null>(null)
+  const floatingAddRef = useRef<{
+    id: DashboardWidgetId
+    pointerId: number
+    x: number
+    y: number
+    insertIndex: number
+  } | null>(null)
+  const autoScrollRafRef = useRef<number | null>(null)
+  const autoScrollSpeedRef = useRef<number>(0)
   const orderRef = useRef<DashboardWidgetId[]>(widgetOrder)
   const editModeRef = useRef<boolean>(editMode)
   orderRef.current = widgetOrder
@@ -76,6 +95,71 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const [chartYear, setChartYear] = useState<number>(currentJalaliYear)
   const [chartMonth, setChartMonth] = useState<number>(currentJalaliMonth)
   const [chartMode, setChartMode] = useState<ObligationChartMode>('monthly')
+
+  const getScrollContainer = useCallback(() => {
+    return document.querySelector<HTMLElement>('.app-scroll.page-home')
+  }, [])
+
+  const stopAutoScroll = useCallback(() => {
+    autoScrollSpeedRef.current = 0
+    if (autoScrollRafRef.current !== null) {
+      window.cancelAnimationFrame(autoScrollRafRef.current)
+      autoScrollRafRef.current = null
+    }
+  }, [])
+
+  const updateAutoScroll = useCallback((clientY: number) => {
+    const scroller = getScrollContainer()
+    if (!scroller) {
+      stopAutoScroll()
+      return
+    }
+    const rect = scroller.getBoundingClientRect()
+    const zone = 82
+    let speed = 0
+    if (clientY < rect.top + zone) {
+      const ratio = Math.min(1, (rect.top + zone - clientY) / zone)
+      speed = -Math.round(4 + ratio * 12)
+    } else if (clientY > rect.bottom - zone) {
+      const ratio = Math.min(1, (clientY - (rect.bottom - zone)) / zone)
+      speed = Math.round(4 + ratio * 12)
+    }
+    autoScrollSpeedRef.current = speed
+    if (speed !== 0 && autoScrollRafRef.current === null) {
+      const tick = () => {
+        const s = autoScrollSpeedRef.current
+        const el = getScrollContainer()
+        if (s === 0 || !el) {
+          autoScrollRafRef.current = null
+          return
+        }
+        el.scrollTop += s
+        // Keep active existing-widget drag aligned while scrolling
+        if (dragStateRef.current?.active) {
+          dragStateRef.current.startY -= s
+          setDragOffsetY(dragStateRef.current.lastY - dragStateRef.current.startY)
+        }
+        autoScrollRafRef.current = window.requestAnimationFrame(tick)
+      }
+      autoScrollRafRef.current = window.requestAnimationFrame(tick)
+    } else if (speed === 0) {
+      stopAutoScroll()
+    }
+  }, [getScrollContainer, stopAutoScroll])
+
+  const computeInsertIndex = useCallback((clientY: number) => {
+    const currentOrder = orderRef.current
+    if (currentOrder.length === 0) return 0
+    for (let i = 0; i < currentOrder.length; i++) {
+      const id = currentOrder[i]!
+      const el = widgetRefs.current[id]
+      if (!el) continue
+      const rect = el.getBoundingClientRect()
+      const mid = rect.top + rect.height / 2
+      if (clientY < mid) return i
+    }
+    return currentOrder.length
+  }, [])
 
   const captureRects = useCallback(() => {
     const map = new Map<DashboardWidgetId, number>()
@@ -127,16 +211,39 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
     dragStateRef.current = null
     setDraggingId(null)
     setDragOffsetY(0)
-  }, [])
+    stopAutoScroll()
+  }, [stopAutoScroll])
 
+  const cancelFloatingAdd = useCallback(() => {
+    floatingAddRef.current = null
+    setFloatingAdd(null)
+    stopAutoScroll()
+  }, [stopAutoScroll])
+
+  // Window pointer tracking for BOTH existing-widget reorder drag and floating gallery placement
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
+      // 1) Floating new widget dragged from WidgetGallerySheet
+      const fl = floatingAddRef.current
+      if (fl && e.pointerId === fl.pointerId) {
+        e.preventDefault()
+        updateAutoScroll(e.clientY)
+        const insertIndex = computeInsertIndex(e.clientY)
+        const nextFl = { ...fl, x: e.clientX, y: e.clientY, insertIndex }
+        floatingAddRef.current = nextFl
+        setFloatingAdd(nextFl)
+        return
+      }
+
+      // 2) Existing widget reorder drag
       const st = dragStateRef.current
       if (!st || e.pointerId !== st.pointerId) return
+      const dx = e.clientX - st.startX
       const dy = e.clientY - st.startY
 
       if (!st.active) {
-        if (Math.abs(dy) > 10) {
+        if (Math.hypot(dx, dy) > 8) {
+          // User is scrolling vertically/horizontally — cancel hold timer so scroll works natively
           cleanupDrag()
         }
         return
@@ -145,6 +252,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
       e.preventDefault()
       st.lastY = e.clientY
       setDragOffsetY(dy)
+      updateAutoScroll(e.clientY)
 
       // Check vertical midpoint crossover against sibling widgets
       const draggedEl = widgetRefs.current[st.id]
@@ -165,7 +273,6 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
         const shouldSwap = (i < fromIdx && draggedCenterY < mid) || (i > fromIdx && draggedCenterY > mid)
         if (shouldSwap) {
           const nextOrder = reorderWidgets(currentOrder, st.id, targetId)
-          // Compensate startY so the lifted card stays glued under the finger after DOM swap
           const prevDraggedTop = draggedRect.top
           captureRects()
           setWidgetOrder(nextOrder)
@@ -184,30 +291,70 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
     }
 
     const onUp = (e: PointerEvent) => {
+      const fl = floatingAddRef.current
+      if (fl && e.pointerId === fl.pointerId) {
+        const finalIndex = computeInsertIndex(e.clientY)
+        const next = insertWidgetAt(orderRef.current, fl.id, finalIndex)
+        floatingAddRef.current = null
+        setFloatingAdd(null)
+        stopAutoScroll()
+        updateOrder(next)
+        setEnteringId(fl.id)
+        try {
+          navigator.vibrate?.(16)
+        } catch {
+          // ignore
+        }
+        window.setTimeout(() => {
+          setEnteringId((cur) => (cur === fl.id ? null : cur))
+        }, 560)
+        return
+      }
+
       const st = dragStateRef.current
       if (!st || e.pointerId !== st.pointerId) return
       cleanupDrag()
     }
 
+    const onCancel = (e: PointerEvent) => {
+      const fl = floatingAddRef.current
+      if (fl && e.pointerId === fl.pointerId) {
+        cancelFloatingAdd()
+        return
+      }
+      const st = dragStateRef.current
+      if (!st || e.pointerId !== st.pointerId) return
+      cleanupDrag()
+    }
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && floatingAddRef.current) {
+        cancelFloatingAdd()
+      }
+    }
+
     window.addEventListener('pointermove', onMove, { passive: false })
     window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('keydown', onKey)
       cleanupDrag()
+      cancelFloatingAdd()
     }
-  }, [captureRects, cleanupDrag])
+  }, [cancelFloatingAdd, captureRects, cleanupDrag, computeInsertIndex, stopAutoScroll, updateAutoScroll, updateOrder])
 
   const startWidgetPointerDown = (e: ReactPointerEvent<HTMLDivElement>, id: DashboardWidgetId) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     const target = e.target as HTMLElement | null
     if (target?.closest('.widget-remove-btn')) return
-    if (removingId) return
+    if (removingId || floatingAddRef.current) return
 
     const alreadyEditing = editModeRef.current
-    const holdDelay = alreadyEditing ? 130 : 450
+    const holdDelay = alreadyEditing ? 260 : 450
 
     if (dragStateRef.current?.holdTimer) {
       window.clearTimeout(dragStateRef.current.holdTimer)
@@ -215,6 +362,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
 
     const state = {
       id,
+      startX: e.clientX,
       startY: e.clientY,
       lastY: e.clientY,
       pointerId: e.pointerId,
@@ -234,6 +382,15 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
     }
     dragStateRef.current = state
   }
+
+  const handleStartFloatingAdd = useCallback((id: DashboardWidgetId, pointerId: number, clientX: number, clientY: number) => {
+    setGalleryOpen(false)
+    setEditMode(true)
+    const insertIndex = computeInsertIndex(clientY)
+    const state = { id, pointerId, x: clientX, y: clientY, insertIndex }
+    floatingAddRef.current = state
+    setFloatingAdd(state)
+  }, [computeInsertIndex])
 
   const handleWidgetKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>, id: DashboardWidgetId) => {
     if (!editMode) return
@@ -263,7 +420,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
     }, 220)
   }
 
-  const handleAddWidget = (id: DashboardWidgetId) => {
+  const handleAddWidgetEnd = (id: DashboardWidgetId) => {
     if (orderRef.current.includes(id)) return
     const next = addWidgetToDashboard(orderRef.current, id)
     updateOrder(next)
@@ -1132,7 +1289,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
       ) : null}
 
       {/* Ordered Widgets Canvas */}
-      {widgetOrder.length === 0 ? (
+      {widgetOrder.length === 0 && !floatingAdd ? (
         <section className="home-card lg widget-empty-state">
           <h2>هیچ ویجتی روی داشبورد نیست</h2>
           <p>ویجت‌های دلخواه خود را از گالری اضافه کنید یا چیدمان پیش‌فرض را برگردانید.</p>
@@ -1146,7 +1303,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
           </div>
         </section>
       ) : (
-        <div className={`widget-stack${editMode ? ' is-editing' : ''}${draggingId ? ' has-dragging' : ''}`}>
+        <div className={`widget-stack${editMode ? ' is-editing' : ''}${draggingId || floatingAdd ? ' has-dragging' : ''}`}>
           {widgetOrder.map((id, idx) => {
             const content = renderWidget(id)
             if (!content) return null
@@ -1154,59 +1311,90 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
             const isRemoving = removingId === id
             const isEntering = enteringId === id
             const label = WIDGET_META_MAP[id]?.title ?? id
+            const showDropBefore = floatingAdd !== null && floatingAdd.insertIndex === idx
             return (
-              <div
-                key={id}
-                ref={(el) => {
-                  widgetRefs.current[id] = el
-                }}
-                tabIndex={editMode ? 0 : undefined}
-                aria-label={editMode ? `ویجت ${label} — برای جابه‌جایی نگه دارید و بکشید` : undefined}
-                onPointerDown={(e) => startWidgetPointerDown(e, id)}
-                onKeyDown={(e) => handleWidgetKeyDown(e, id)}
-                className={[
-                  'widget-slot',
-                  editMode ? 'editing' : '',
-                  isDragging ? 'dragging' : '',
-                  isRemoving ? 'removing' : '',
-                  isEntering ? 'entering' : '',
-                  `jiggle-phase-${idx % 3}`,
-                ].filter(Boolean).join(' ')}
-                style={isDragging ? { transform: `translate3d(0, ${dragOffsetY}px, 0) scale(1.032)` } : undefined}
-              >
-                {editMode ? (
-                  <button
-                    type="button"
-                    className="widget-remove-btn"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handleRemoveWidget(id)
-                    }}
-                    title={`حذف ویجت ${label}`}
-                    aria-label={`حذف ویجت ${label}`}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-                      <path d="M5 12h14" />
-                    </svg>
-                  </button>
+              <div key={id} className="widget-slot-group">
+                {showDropBefore ? (
+                  <div className="widget-drop-slot" aria-hidden="true">
+                    <span>اینجا رها کنید</span>
+                  </div>
                 ) : null}
 
-                <div className={editMode ? 'widget-inner locked' : 'widget-inner'}>
-                  {content}
+                <div
+                  ref={(el) => {
+                    widgetRefs.current[id] = el
+                  }}
+                  tabIndex={editMode ? 0 : undefined}
+                  aria-label={editMode ? `ویجت ${label} — برای جابه‌جایی نگه دارید و بکشید` : undefined}
+                  onPointerDown={(e) => startWidgetPointerDown(e, id)}
+                  onKeyDown={(e) => handleWidgetKeyDown(e, id)}
+                  className={[
+                    'widget-slot',
+                    editMode ? 'editing' : '',
+                    isDragging ? 'dragging' : '',
+                    isRemoving ? 'removing' : '',
+                    isEntering ? 'entering' : '',
+                    `jiggle-phase-${idx % 3}`,
+                  ].filter(Boolean).join(' ')}
+                  style={isDragging ? { transform: `translate3d(0, ${dragOffsetY}px, 0) scale(1.032)` } : undefined}
+                >
+                  {editMode ? (
+                    <button
+                      type="button"
+                      className="widget-remove-btn"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleRemoveWidget(id)
+                      }}
+                      title={`حذف ویجت ${label}`}
+                      aria-label={`حذف ویجت ${label}`}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                        <path d="M5 12h14" />
+                      </svg>
+                    </button>
+                  ) : null}
+
+                  <div className={editMode ? 'widget-inner locked' : 'widget-inner'}>
+                    {content}
+                  </div>
                 </div>
               </div>
             )
           })}
+
+          {floatingAdd !== null && floatingAdd.insertIndex >= widgetOrder.length ? (
+            <div className="widget-drop-slot" aria-hidden="true">
+              <span>اینجا رها کنید</span>
+            </div>
+          ) : null}
         </div>
       )}
 
       <WidgetGallerySheet
         open={galleryOpen}
         activeIds={widgetOrder}
-        onAdd={handleAddWidget}
+        onAddEnd={handleAddWidgetEnd}
+        onStartFloatingAdd={handleStartFloatingAdd}
         onClose={() => setGalleryOpen(false)}
       />
+
+      {floatingAdd && typeof document !== 'undefined' ? createPortal(
+        <div
+          className="wg-floating-ghost"
+          style={{
+            transform: `translate3d(${floatingAdd.x - 95}px, ${floatingAdd.y - 54}px, 0) scale(1.05)`,
+          }}
+          aria-hidden="true"
+        >
+          <div className="wg-card-preview" style={{ height: 64 }}>
+            <WidgetMiniPreview kind={WIDGET_META_MAP[floatingAdd.id].preview} />
+          </div>
+          <strong className="wg-floating-title">{WIDGET_META_MAP[floatingAdd.id].title}</strong>
+        </div>,
+        document.body,
+      ) : null}
     </div>
   )
 }
