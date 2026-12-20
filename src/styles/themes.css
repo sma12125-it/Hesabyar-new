@@ -1551,6 +1551,16 @@ html:not([data-theme='glass']) .home-toolbar-icon.active {
   color: var(--hy-on-accent);
 }
 
+html:not([data-theme='glass']) .widget-edit-bar {
+  background: color-mix(in srgb, var(--wall-base-alt) 90%, transparent);
+  border-color: var(--hy-border-color);
+}
+
+html:not([data-theme='glass']) .wg-sheet {
+  background: var(--wall-base-alt);
+  border-color: var(--hy-border-color);
+}
+
 /* ════════════════════════════════════════════════════════════════════════════
    SURFACES THE PER-THEME BLOCKS NEVER LISTED
    Glass keeps its own materials. Every other theme paints the remaining

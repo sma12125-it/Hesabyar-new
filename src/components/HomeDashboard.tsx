@@ -1,7 +1,18 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { JALALI_MONTHS, isoToJalali } from '../lib/jalaali'
 import { buildInstallmentDebtOverview, stepJalaliMonth, type MonthlyObligationPoint } from '../lib/dashboardChart'
+import {
+  DEFAULT_WIDGET_ORDER,
+  WIDGET_META_MAP,
+  addWidgetToDashboard,
+  loadDashboardWidgets,
+  moveWidgetByStep,
+  removeWidgetFromDashboard,
+  reorderWidgets,
+  saveDashboardWidgets,
+  type DashboardWidgetId,
+} from '../lib/dashboardWidgets'
 import { debtNextDueDate, debtRemainingAmount, isDebtInstallmentMode } from '../lib/debts'
 import { expenseByCategory, lastJalaliMonths, monthKey, monthTotals, monthlySeries, spentInCategory } from '../lib/reports'
 import { formatPersianDateFull, formatRelativeFromIso } from '../lib/dates'
@@ -13,6 +24,7 @@ import { useUiActions } from './UiActions'
 import { useExtras } from '../store/Extras'
 import { useSmsDrafts } from '../lib/sms/useSmsDrafts'
 import { useStore } from '../store/Store'
+import { WidgetGallerySheet } from './WidgetGallerySheet'
 
 function percent(part: number, whole: number) {
   if (whole <= 0) return 0
@@ -22,74 +34,6 @@ function percent(part: number, whole: number) {
 type CashflowPeriod = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'sixMonths' | 'yearly' | 'custom'
 type ObligationChartMode = 'monthly' | 'overall'
 
-type DashboardSectionId =
-  | 'kpis'
-  | 'insight'
-  | 'obligations'
-  | 'pending'
-  | 'installmentsChart'
-  | 'cashflowAndBudget'
-  | 'categoriesAndRecent'
-
-interface DashboardLayoutState {
-  order: DashboardSectionId[]
-  hidden: DashboardSectionId[]
-}
-
-const DASHBOARD_LAYOUT_KEY = 'hy_dashboard_layout_v1'
-
-const DEFAULT_SECTION_ORDER: DashboardSectionId[] = [
-  'kpis',
-  'insight',
-  'installmentsChart',
-  'obligations',
-  'pending',
-  'cashflowAndBudget',
-  'categoriesAndRecent',
-]
-
-const SECTION_LABELS: Record<DashboardSectionId, string> = {
-  kpis: 'شاخص‌های کلیدی (نقدینگی، اعتبار، سرمایه، تراز)',
-  insight: 'تحلیل سریع وضعیت ماه',
-  installmentsChart: 'نمودار ماهانه اقساط و بدهی‌ها',
-  obligations: 'تعهدات مالی پیش رو',
-  pending: 'تراکنش‌های در انتظار تأیید',
-  cashflowAndBudget: 'جریان نقدی و وضعیت بودجه',
-  categoriesAndRecent: 'ترکیب هزینه‌ها و آخرین تراکنش‌ها',
-}
-
-function loadDashboardLayout(): DashboardLayoutState {
-  try {
-    const raw = localStorage.getItem(DASHBOARD_LAYOUT_KEY)
-    if (!raw) return { order: [...DEFAULT_SECTION_ORDER], hidden: [] }
-    const parsed = JSON.parse(raw) as Partial<DashboardLayoutState>
-    const validSet = new Set<DashboardSectionId>(DEFAULT_SECTION_ORDER)
-    const order: DashboardSectionId[] = []
-    if (Array.isArray(parsed.order)) {
-      for (const id of parsed.order) {
-        if (validSet.has(id as DashboardSectionId) && !order.includes(id as DashboardSectionId)) {
-          order.push(id as DashboardSectionId)
-        }
-      }
-    }
-    for (const id of DEFAULT_SECTION_ORDER) {
-      if (!order.includes(id)) order.push(id)
-    }
-    const hidden = Array.isArray(parsed.hidden)
-      ? parsed.hidden.filter((id): id is DashboardSectionId => validSet.has(id as DashboardSectionId))
-      : []
-    return { order, hidden }
-  } catch {
-    return { order: [...DEFAULT_SECTION_ORDER], hidden: [] }
-  }
-}
-
-function saveDashboardLayout(state: DashboardLayoutState) {
-  try {
-    localStorage.setItem(DASHBOARD_LAYOUT_KEY, JSON.stringify(state))
-  } catch {}
-}
-
 export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const { transactions, accounts, plans, items, customCategories, activeAccounts } = useStore()
   const { budgets, formatMoney, formatCompactMoney, cheques, debts, currencyUnit, setCurrencyUnit } = useExtras()
@@ -97,9 +41,28 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const [showAllObligations, setShowAllObligations] = useState(false)
   const [cashflowPeriod, setCashflowPeriod] = useState<CashflowPeriod>('sixMonths')
   const [customStart, setCustomStart] = useState<number>(1)
-  const [customizeOpen, setCustomizeOpen] = useState(false)
-  const [draggedId, setDraggedId] = useState<DashboardSectionId | null>(null)
-  const [layout, setLayout] = useState<DashboardLayoutState>(() => loadDashboardLayout())
+  const [editMode, setEditMode] = useState(false)
+  const [galleryOpen, setGalleryOpen] = useState(false)
+  const [widgetOrder, setWidgetOrder] = useState<DashboardWidgetId[]>(() => loadDashboardWidgets())
+  const [draggingId, setDraggingId] = useState<DashboardWidgetId | null>(null)
+  const [dragOffsetY, setDragOffsetY] = useState(0)
+  const [removingId, setRemovingId] = useState<DashboardWidgetId | null>(null)
+  const [enteringId, setEnteringId] = useState<DashboardWidgetId | null>(null)
+
+  const widgetRefs = useRef<Partial<Record<DashboardWidgetId, HTMLDivElement | null>>>({})
+  const prevRectsRef = useRef<Map<DashboardWidgetId, number>>(new Map())
+  const dragStateRef = useRef<{
+    id: DashboardWidgetId
+    startY: number
+    lastY: number
+    pointerId: number
+    active: boolean
+    holdTimer: number | null
+  } | null>(null)
+  const orderRef = useRef<DashboardWidgetId[]>(widgetOrder)
+  const editModeRef = useRef<boolean>(editMode)
+  orderRef.current = widgetOrder
+  editModeRef.current = editMode
 
   const actions = useUiActions()
   const navigate = useNavigate()
@@ -114,40 +77,207 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const [chartMonth, setChartMonth] = useState<number>(currentJalaliMonth)
   const [chartMode, setChartMode] = useState<ObligationChartMode>('monthly')
 
-  const updateLayout = (next: DashboardLayoutState) => {
-    setLayout(next)
-    saveDashboardLayout(next)
+  const captureRects = useCallback(() => {
+    const map = new Map<DashboardWidgetId, number>()
+    for (const id of orderRef.current) {
+      const el = widgetRefs.current[id]
+      if (el) map.set(id, el.getBoundingClientRect().top)
+    }
+    prevRectsRef.current = map
+  }, [])
+
+  const updateOrder = useCallback((next: DashboardWidgetId[]) => {
+    captureRects()
+    setWidgetOrder(next)
+    saveDashboardWidgets(next)
+  }, [captureRects])
+
+  // Smooth FLIP spring slide whenever siblings reorder
+  useLayoutEffect(() => {
+    const prev = prevRectsRef.current
+    if (prev.size === 0) return
+    prevRectsRef.current = new Map()
+    const activeDrag = dragStateRef.current?.active ? dragStateRef.current.id : null
+    for (const id of widgetOrder) {
+      if (id === activeDrag) continue
+      const el = widgetRefs.current[id]
+      const prevTop = prev.get(id)
+      if (!el || prevTop === undefined) continue
+      const nextTop = el.getBoundingClientRect().top
+      const delta = prevTop - nextTop
+      if (Math.abs(delta) < 1) continue
+      el.style.transition = 'none'
+      el.style.transform = `translate3d(0, ${delta}px, 0)`
+      void el.offsetHeight
+      el.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+      el.style.transform = 'translate3d(0, 0, 0)'
+      const clear = () => {
+        el.style.transition = ''
+        el.style.transform = ''
+      }
+      el.addEventListener('transitionend', clear, { once: true })
+    }
+  }, [widgetOrder])
+
+  const cleanupDrag = useCallback(() => {
+    const st = dragStateRef.current
+    if (st?.holdTimer !== null && st?.holdTimer !== undefined) {
+      window.clearTimeout(st.holdTimer)
+    }
+    dragStateRef.current = null
+    setDraggingId(null)
+    setDragOffsetY(0)
+  }, [])
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const st = dragStateRef.current
+      if (!st || e.pointerId !== st.pointerId) return
+      const dy = e.clientY - st.startY
+
+      if (!st.active) {
+        if (Math.abs(dy) > 10) {
+          cleanupDrag()
+        }
+        return
+      }
+
+      e.preventDefault()
+      st.lastY = e.clientY
+      setDragOffsetY(dy)
+
+      // Check vertical midpoint crossover against sibling widgets
+      const draggedEl = widgetRefs.current[st.id]
+      if (!draggedEl) return
+      const draggedRect = draggedEl.getBoundingClientRect()
+      const draggedCenterY = draggedRect.top + draggedRect.height / 2
+      const currentOrder = orderRef.current
+      const fromIdx = currentOrder.indexOf(st.id)
+      if (fromIdx < 0) return
+
+      for (let i = 0; i < currentOrder.length; i++) {
+        if (i === fromIdx) continue
+        const targetId = currentOrder[i]!
+        const targetEl = widgetRefs.current[targetId]
+        if (!targetEl) continue
+        const rect = targetEl.getBoundingClientRect()
+        const mid = rect.top + rect.height / 2
+        const shouldSwap = (i < fromIdx && draggedCenterY < mid) || (i > fromIdx && draggedCenterY > mid)
+        if (shouldSwap) {
+          const nextOrder = reorderWidgets(currentOrder, st.id, targetId)
+          // Compensate startY so the lifted card stays glued under the finger after DOM swap
+          const prevDraggedTop = draggedRect.top
+          captureRects()
+          setWidgetOrder(nextOrder)
+          saveDashboardWidgets(nextOrder)
+          requestAnimationFrame(() => {
+            const afterEl = widgetRefs.current[st.id]
+            if (!afterEl || !dragStateRef.current || !dragStateRef.current.active) return
+            const afterTop = afterEl.getBoundingClientRect().top - dy
+            const shift = afterTop - (prevDraggedTop - dy)
+            dragStateRef.current.startY += shift
+            setDragOffsetY(dragStateRef.current.lastY - dragStateRef.current.startY)
+          })
+          break
+        }
+      }
+    }
+
+    const onUp = (e: PointerEvent) => {
+      const st = dragStateRef.current
+      if (!st || e.pointerId !== st.pointerId) return
+      cleanupDrag()
+    }
+
+    window.addEventListener('pointermove', onMove, { passive: false })
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      cleanupDrag()
+    }
+  }, [captureRects, cleanupDrag])
+
+  const startWidgetPointerDown = (e: ReactPointerEvent<HTMLDivElement>, id: DashboardWidgetId) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return
+    const target = e.target as HTMLElement | null
+    if (target?.closest('.widget-remove-btn')) return
+    if (removingId) return
+
+    const alreadyEditing = editModeRef.current
+    const holdDelay = alreadyEditing ? 130 : 450
+
+    if (dragStateRef.current?.holdTimer) {
+      window.clearTimeout(dragStateRef.current.holdTimer)
+    }
+
+    const state = {
+      id,
+      startY: e.clientY,
+      lastY: e.clientY,
+      pointerId: e.pointerId,
+      active: false,
+      holdTimer: window.setTimeout(() => {
+        if (!dragStateRef.current || dragStateRef.current.pointerId !== e.pointerId) return
+        dragStateRef.current.active = true
+        if (!editModeRef.current) setEditMode(true)
+        setDraggingId(id)
+        setDragOffsetY(0)
+        try {
+          navigator.vibrate?.(18)
+        } catch {
+          // ignore unsupported vibrate
+        }
+      }, holdDelay),
+    }
+    dragStateRef.current = state
   }
 
-  const moveSection = (id: DashboardSectionId, dir: -1 | 1) => {
-    const idx = layout.order.indexOf(id)
-    const target = idx + dir
-    if (idx < 0 || target < 0 || target >= layout.order.length) return
-    const order = [...layout.order]
-    const [removed] = order.splice(idx, 1)
-    order.splice(target, 0, removed!)
-    updateLayout({ ...layout, order })
+  const handleWidgetKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>, id: DashboardWidgetId) => {
+    if (!editMode) return
+    if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      updateOrder(moveWidgetByStep(widgetOrder, id, -1))
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      updateOrder(moveWidgetByStep(widgetOrder, id, 1))
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault()
+      handleRemoveWidget(id)
+    }
   }
 
-  const reorderSection = (fromId: DashboardSectionId, toId: DashboardSectionId) => {
-    if (fromId === toId) return
-    const fromIdx = layout.order.indexOf(fromId)
-    const toIdx = layout.order.indexOf(toId)
-    if (fromIdx < 0 || toIdx < 0) return
-    const order = [...layout.order]
-    const [removed] = order.splice(fromIdx, 1)
-    order.splice(toIdx, 0, removed!)
-    updateLayout({ ...layout, order })
+  const handleRemoveWidget = (id: DashboardWidgetId) => {
+    if (removingId) return
+    setRemovingId(id)
+    try {
+      navigator.vibrate?.(12)
+    } catch {
+      // ignore unsupported vibrate
+    }
+    window.setTimeout(() => {
+      updateOrder(removeWidgetFromDashboard(orderRef.current, id))
+      setRemovingId(null)
+    }, 220)
   }
 
-  const toggleSectionVisibility = (id: DashboardSectionId) => {
-    const isHidden = layout.hidden.includes(id)
-    const hidden = isHidden ? layout.hidden.filter((x) => x !== id) : [...layout.hidden, id]
-    updateLayout({ ...layout, hidden })
+  const handleAddWidget = (id: DashboardWidgetId) => {
+    if (orderRef.current.includes(id)) return
+    const next = addWidgetToDashboard(orderRef.current, id)
+    updateOrder(next)
+    setEnteringId(id)
+    window.setTimeout(() => {
+      widgetRefs.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 60)
+    window.setTimeout(() => {
+      setEnteringId((cur) => (cur === id ? null : cur))
+    }, 560)
   }
 
   const resetLayout = () => {
-    updateLayout({ order: [...DEFAULT_SECTION_ORDER], hidden: [] })
+    updateOrder([...DEFAULT_WIDGET_ORDER])
   }
 
   const cashAccounts = useMemo(
@@ -418,7 +548,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
 
   const displayMoney = (amt: number) => (hideAmounts ? '••••••' : formatCompactMoney(amt))
 
-  const renderSection = (id: DashboardSectionId) => {
+  const renderWidget = (id: DashboardWidgetId) => {
     switch (id) {
       case 'kpis':
         return (
@@ -659,12 +789,12 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
       }
 
       case 'obligations':
-        if (obligations.length === 0) return null
+        if (obligations.length === 0 && !editMode) return null
         return (
           <section className="home-card lg">
             <header>
               <div>
-                <h2>⏳ تعهدات مالی پیش رو ({toFaDigits(obligations.length)})</h2>
+                <h2>تعهدات مالی پیش رو ({toFaDigits(obligations.length)})</h2>
                 <p>اقساط نزدیک، چک‌های در جریان و بدهی‌ها</p>
               </div>
               <button
@@ -675,41 +805,46 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                 مدیریت همه
               </button>
             </header>
-
-            <div className="home-dues">
-              {(showAllObligations ? obligations : obligations.slice(0, 3)).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => navigate('/installments')}
-                >
-                  <span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <strong>{item.title}</strong>
-                      <span className={`badge ${item.badgeClass}`}>
-                        {item.badge}
+            {obligations.length === 0 ? (
+              <p className="sheet-sub" style={{ margin: '6px 0 0' }}>در حال حاضر تعهد فعالی ثبت نشده است.</p>
+            ) : (
+              <>
+                <div className="home-dues">
+                  {(showAllObligations ? obligations : obligations.slice(0, 3)).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => navigate('/installments')}
+                    >
+                      <span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <strong>{item.title}</strong>
+                          <span className={`badge ${item.badgeClass}`}>
+                            {item.badge}
+                          </span>
+                        </span>
+                        <small>{item.subtitle}</small>
                       </span>
-                    </span>
-                    <small>{item.subtitle}</small>
-                  </span>
-                  <b style={{ color: item.isOverdue ? 'var(--hy-expense)' : 'var(--hy-text)' }}>
-                    {displayMoney(item.amount)}
-                  </b>
-                </button>
-              ))}
-            </div>
+                      <b style={{ color: item.isOverdue ? 'var(--hy-expense)' : 'var(--hy-text)' }}>
+                        {displayMoney(item.amount)}
+                      </b>
+                    </button>
+                  ))}
+                </div>
 
-            {obligations.length > 3 ? (
-              <div style={{ textAlign: 'center', marginTop: 10 }}>
-                <button
-                  type="button"
-                  className="cat-mini"
-                  onClick={() => setShowAllObligations((v) => !v)}
-                >
-                  {showAllObligations ? '▲ نمایش کمتر' : `▼ مشاهده همه (${toFaDigits(obligations.length)} مورد)`}
-                </button>
-              </div>
-            ) : null}
+                {obligations.length > 3 ? (
+                  <div style={{ textAlign: 'center', marginTop: 10 }}>
+                    <button
+                      type="button"
+                      className="cat-mini"
+                      onClick={() => setShowAllObligations((v) => !v)}
+                    >
+                      {showAllObligations ? '▲ نمایش کمتر' : `▼ مشاهده همه (${toFaDigits(obligations.length)} مورد)`}
+                    </button>
+                  </div>
+                ) : null}
+              </>
+            )}
           </section>
         )
 
@@ -724,163 +859,165 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
           </Link>
         )
 
-      case 'cashflowAndBudget':
+      case 'cashflow':
         return (
-          <div className="home-split">
-            <section className="home-card lg">
-              <header style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' }}>
-                <div>
-                  <h2>جریان نقدی</h2>
-                  <p>درآمد و هزینه بر اساس دوره انتخابی</p>
-                </div>
+          <section className="home-card lg">
+            <header style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' }}>
+              <div>
+                <h2>جریان نقدی</h2>
+                <p>درآمد و هزینه بر اساس دوره انتخابی</p>
+              </div>
 
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  {(
-                    [
-                      { id: 'daily', label: 'روزانه' },
-                      { id: 'weekly', label: 'هفتگی' },
-                      { id: 'monthly', label: 'ماهانه' },
-                      { id: 'quarterly', label: '۳ ماه' },
-                      { id: 'sixMonths', label: '۶ ماه' },
-                      { id: 'yearly', label: 'سالانه' },
-                      { id: 'custom', label: 'بازه دستی' },
-                    ] as const
-                  ).map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={`cat-mini${cashflowPeriod === p.id ? ' active' : ''}`}
-                      onClick={() => setCashflowPeriod(p.id)}
-                    >
-                      {p.label}
-                    </button>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                {(
+                  [
+                    { id: 'daily', label: 'روزانه' },
+                    { id: 'weekly', label: 'هفتگی' },
+                    { id: 'monthly', label: 'ماهانه' },
+                    { id: 'quarterly', label: '۳ ماه' },
+                    { id: 'sixMonths', label: '۶ ماه' },
+                    { id: 'yearly', label: 'سالانه' },
+                    { id: 'custom', label: 'بازه دستی' },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`cat-mini${cashflowPeriod === p.id ? ' active' : ''}`}
+                    onClick={() => setCashflowPeriod(p.id)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </header>
+
+            {cashflowPeriod === 'custom' ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0', fontSize: 12, flexWrap: 'wrap' }}>
+                <span>از ماه:</span>
+                <select
+                  className="cat-mini"
+                  value={customStart}
+                  onChange={(e) => setCustomStart(Number(e.target.value))}
+                  style={{ padding: '4px 8px' }}
+                >
+                  {JALALI_MONTHS.map((m, idx) => (
+                    <option key={idx + 1} value={idx + 1}>
+                      {m}
+                    </option>
                   ))}
-                </div>
-              </header>
-
-              {cashflowPeriod === 'custom' ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0', fontSize: 12, flexWrap: 'wrap' }}>
-                  <span>از ماه:</span>
-                  <select
-                    className="cat-mini"
-                    value={customStart}
-                    onChange={(e) => setCustomStart(Number(e.target.value))}
-                    style={{ padding: '4px 8px' }}
-                  >
-                    {JALALI_MONTHS.map((m, idx) => (
-                      <option key={idx + 1} value={idx + 1}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                  <span>تا ماه:</span>
-                  <select
-                    className="cat-mini"
-                    value={customEnd}
-                    onChange={(e) => setCustomEnd(Number(e.target.value))}
-                    style={{ padding: '4px 8px' }}
-                  >
-                    {JALALI_MONTHS.map((m, idx) => (
-                      <option key={idx + 1} value={idx + 1}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-
-              <CashflowChart series={activeSeries} max={chartMax} />
-              <div className="home-legend">
-                <span><i className="dot income" />درآمد</span>
-                <span><i className="dot expense" />هزینه</span>
+                </select>
+                <span>تا ماه:</span>
+                <select
+                  className="cat-mini"
+                  value={customEnd}
+                  onChange={(e) => setCustomEnd(Number(e.target.value))}
+                  style={{ padding: '4px 8px' }}
+                >
+                  {JALALI_MONTHS.map((m, idx) => (
+                    <option key={idx + 1} value={idx + 1}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
               </div>
-            </section>
+            ) : null}
 
-            <section className="home-card lg">
-              <header>
-                <div>
-                  <h2>وضعیت بودجه</h2>
-                  <p>{usingBudget ? 'تا پایان این ماه' : 'سهم هزینه از درآمد ماه'}</p>
-                </div>
-              </header>
-              <div className="home-donut-wrap">
-                <Donut ratio={ringRatio} />
-                <p>{usingBudget ? 'مصرف بودجه' : totals.income > 0 ? 'مصرف از درآمد' : 'بودجه‌ای تعیین نشده'}</p>
-              </div>
-              <div className="home-budget-lines">
-                <div>
-                  <span>{usingBudget ? 'بودجه ماهانه' : 'درآمد ماه'}</span>
-                  <strong>{formatCompactMoney(ringLimit)}</strong>
-                </div>
-                <div>
-                  <span>باقی‌مانده</span>
-                  <strong>{formatCompactMoney(ringLeft)}</strong>
-                </div>
-              </div>
-            </section>
-          </div>
+            <CashflowChart series={activeSeries} max={chartMax} />
+            <div className="home-legend">
+              <span><i className="dot income" />درآمد</span>
+              <span><i className="dot expense" />هزینه</span>
+            </div>
+          </section>
         )
 
-      case 'categoriesAndRecent':
+      case 'budget':
         return (
-          <div className="home-split even">
-            <section className="home-card lg">
-              <header>
-                <div>
-                  <h2>ترکیب هزینه‌ها</h2>
-                  <p>{jalali ? JALALI_MONTHS[jalali.jm - 1] : 'این ماه'}</p>
-                </div>
-              </header>
-              {bars.length === 0 ? (
-                <p className="sheet-sub">هزینه‌ای در این ماه ثبت نشده.</p>
-              ) : (
-                <div className="home-cats">
-                  {bars.map((bar) => (
-                    <div key={bar.id} className="home-cat">
-                      <span>{bar.name}</span>
-                      <span className="track"><span style={{ width: `${(bar.amount / catMax) * 100}%` }} /></span>
-                      <strong>{formatCompactMoney(bar.amount)}</strong>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
+          <section className="home-card lg">
+            <header>
+              <div>
+                <h2>وضعیت بودجه</h2>
+                <p>{usingBudget ? 'تا پایان این ماه' : 'سهم هزینه از درآمد ماه'}</p>
+              </div>
+            </header>
+            <div className="home-donut-wrap">
+              <Donut ratio={ringRatio} />
+              <p>{usingBudget ? 'مصرف بودجه' : totals.income > 0 ? 'مصرف از درآمد' : 'بودجه‌ای تعیین نشده'}</p>
+            </div>
+            <div className="home-budget-lines">
+              <div>
+                <span>{usingBudget ? 'بودجه ماهانه' : 'درآمد ماه'}</span>
+                <strong>{formatCompactMoney(ringLimit)}</strong>
+              </div>
+              <div>
+                <span>باقی‌مانده</span>
+                <strong>{formatCompactMoney(ringLeft)}</strong>
+              </div>
+            </div>
+          </section>
+        )
 
-            <section className="home-card lg">
-              <header>
-                <div>
-                  <h2>آخرین تراکنش‌ها</h2>
-                </div>
-                {recent.length > 0 ? (
-                  <button className="home-chip" type="button" onClick={onAll}>همه</button>
-                ) : null}
-              </header>
-              {recent.length === 0 ? (
-                <p className="sheet-sub">با دکمه هزینه یا درآمد، اولین تراکنش را ثبت کنید.</p>
-              ) : (
-                <div className="home-txs">
-                  {recent.map((tx) => {
-                    const positive = tx.kind === 'income' || tx.kind === 'transferIn'
-                    return (
-                      <button key={tx.id} type="button" onClick={() => actions?.editTransaction(tx.id)}>
-                        <span>
-                          <strong>{txTitle(tx, accounts, customCategories)}</strong>
-                          <small>
-                            {formatRelativeFromIso(tx.date)}
-                            {tx.source === 'sms' ? ' · پیامک' : ''}
-                          </small>
-                        </span>
-                        <b className={positive ? 'up' : 'down'}>
-                          {positive ? '+' : '−'}
-                          {formatMoney(tx.amount)}
-                        </b>
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
+      case 'categories':
+        return (
+          <section className="home-card lg">
+            <header>
+              <div>
+                <h2>ترکیب هزینه‌ها</h2>
+                <p>{jalali ? JALALI_MONTHS[jalali.jm - 1] : 'این ماه'}</p>
+              </div>
+            </header>
+            {bars.length === 0 ? (
+              <p className="sheet-sub" style={{ margin: '6px 0 0' }}>هزینه‌ای در این ماه ثبت نشده.</p>
+            ) : (
+              <div className="home-cats">
+                {bars.map((bar) => (
+                  <div key={bar.id} className="home-cat">
+                    <span>{bar.name}</span>
+                    <span className="track"><span style={{ width: `${(bar.amount / catMax) * 100}%` }} /></span>
+                    <strong>{formatCompactMoney(bar.amount)}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )
+
+      case 'recent':
+        return (
+          <section className="home-card lg">
+            <header>
+              <div>
+                <h2>آخرین تراکنش‌ها</h2>
+              </div>
+              {recent.length > 0 ? (
+                <button className="home-chip" type="button" onClick={onAll}>همه</button>
+              ) : null}
+            </header>
+            {recent.length === 0 ? (
+              <p className="sheet-sub" style={{ margin: '6px 0 0' }}>با دکمه هزینه یا درآمد، اولین تراکنش را ثبت کنید.</p>
+            ) : (
+              <div className="home-txs">
+                {recent.map((tx) => {
+                  const positive = tx.kind === 'income' || tx.kind === 'transferIn'
+                  return (
+                    <button key={tx.id} type="button" onClick={() => actions?.editTransaction(tx.id)}>
+                      <span>
+                        <strong>{txTitle(tx, accounts, customCategories)}</strong>
+                        <small>
+                          {formatRelativeFromIso(tx.date)}
+                          {tx.source === 'sms' ? ' · پیامک' : ''}
+                        </small>
+                      </span>
+                      <b className={positive ? 'up' : 'down'}>
+                        {positive ? '+' : '−'}
+                        {formatMoney(tx.amount)}
+                      </b>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </section>
         )
     }
   }
@@ -915,16 +1052,27 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
 
           <button
             type="button"
-            className={`home-toolbar-icon${customizeOpen ? ' active' : ''}`}
-            onClick={() => setCustomizeOpen((v) => !v)}
-            title={customizeOpen ? 'بستن شخصی‌سازی داشبورد' : 'شخصی‌سازی داشبورد'}
-            aria-label={customizeOpen ? 'بستن شخصی‌سازی داشبورد' : 'شخصی‌سازی داشبورد'}
-            aria-expanded={customizeOpen}
+            className={`home-toolbar-icon${editMode ? ' active' : ''}`}
+            onClick={() => {
+              setEditMode((v) => {
+                if (v) setGalleryOpen(false)
+                return !v
+              })
+            }}
+            title={editMode ? 'اتمام ویرایش ویجت‌ها' : 'مدیریت و جابه‌جایی ویجت‌ها'}
+            aria-label={editMode ? 'اتمام ویرایش ویجت‌ها' : 'مدیریت و جابه‌جایی ویجت‌ها'}
+            aria-expanded={editMode}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
+            {editMode ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            )}
           </button>
         </div>
 
@@ -946,117 +1094,119 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
         </div>
       </div>
 
-      {/* Dashboard Customization Panel */}
-      {customizeOpen ? (
-        <section
-          className="home-card lg"
-          style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 16px' }}
-          aria-label="تنظیم چیدمان داشبورد"
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>چیدمان و نمایش بخش‌ها</h2>
-              <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--hy-text-secondary)' }}>
-                بخش‌ها را با کشیدن و رها کردن یا دکمه‌های بالا/پایین جابه‌جا کنید.
-              </p>
-            </div>
+      {/* Compact iPhone-style Edit Mode Bar */}
+      {editMode ? (
+        <div className="widget-edit-bar" role="toolbar" aria-label="ویرایش ویجت‌های داشبورد">
+          <button
+            type="button"
+            className="widget-add-trigger"
+            onClick={() => setGalleryOpen(true)}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+            <span>افزودن ویجت</span>
+          </button>
+
+          <span className="widget-edit-hint">
+            برای جابه‌جایی، روی ویجت نگه دارید و بکشید
+          </span>
+
+          <div className="widget-edit-actions">
+            <button type="button" className="cat-mini" onClick={resetLayout}>
+              بازگردانی
+            </button>
+            <button
+              type="button"
+              className="widget-done-btn"
+              onClick={() => {
+                setGalleryOpen(false)
+                setEditMode(false)
+              }}
+            >
+              اتمام
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Ordered Widgets Canvas */}
+      {widgetOrder.length === 0 ? (
+        <section className="home-card lg widget-empty-state">
+          <h2>هیچ ویجتی روی داشبورد نیست</h2>
+          <p>ویجت‌های دلخواه خود را از گالری اضافه کنید یا چیدمان پیش‌فرض را برگردانید.</p>
+          <div className="widget-empty-actions">
+            <button type="button" className="widget-add-trigger" onClick={() => setGalleryOpen(true)}>
+              + افزودن ویجت
+            </button>
             <button type="button" className="cat-mini" onClick={resetLayout}>
               بازگردانی پیش‌فرض
             </button>
           </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {layout.order.map((id, idx) => {
-              const isHidden = layout.hidden.includes(id)
-              return (
-                <div
-                  key={id}
-                  draggable
-                  onDragStart={() => setDraggedId(id)}
-                  onDragEnd={() => setDraggedId(null)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => {
-                    if (draggedId) reorderSection(draggedId, id)
-                    setDraggedId(null)
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    padding: '9px 12px',
-                    borderRadius: 12,
-                    background: draggedId === id ? 'rgba(13, 148, 136, 0.14)' : 'var(--hy-input-bg, rgba(148,163,184,0.08))',
-                    border: '1px solid var(--hy-border-color, rgba(148,163,184,0.22))',
-                    opacity: isHidden ? 0.62 : 1,
-                    cursor: 'grab',
-                  }}
-                >
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', flex: 1, minWidth: 0, fontSize: 13 }}>
-                    <span aria-hidden="true" style={{ opacity: 0.6, fontSize: 14 }}>⋮⋮</span>
-                    <input
-                      type="checkbox"
-                      checked={!isHidden}
-                      onChange={() => toggleSectionVisibility(id)}
-                    />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{SECTION_LABELS[id]}</span>
-                  </label>
-
-                  <div style={{ display: 'inline-flex', gap: 4, flexShrink: 0 }}>
-                    <button
-                      type="button"
-                      className="cat-mini"
-                      disabled={idx === 0}
-                      onClick={() => moveSection(id, -1)}
-                      aria-label={`انتقال ${SECTION_LABELS[id]} به بالا`}
-                      style={{ minWidth: 30, padding: '2px 8px' }}
-                    >
-                      ▲
-                    </button>
-                    <button
-                      type="button"
-                      className="cat-mini"
-                      disabled={idx === layout.order.length - 1}
-                      onClick={() => moveSection(id, 1)}
-                      aria-label={`انتقال ${SECTION_LABELS[id]} به پایین`}
-                      style={{ minWidth: 30, padding: '2px 8px' }}
-                    >
-                      ▼
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
         </section>
-      ) : null}
+      ) : (
+        <div className={`widget-stack${editMode ? ' is-editing' : ''}${draggingId ? ' has-dragging' : ''}`}>
+          {widgetOrder.map((id, idx) => {
+            const content = renderWidget(id)
+            if (!content) return null
+            const isDragging = draggingId === id
+            const isRemoving = removingId === id
+            const isEntering = enteringId === id
+            const label = WIDGET_META_MAP[id]?.title ?? id
+            return (
+              <div
+                key={id}
+                ref={(el) => {
+                  widgetRefs.current[id] = el
+                }}
+                tabIndex={editMode ? 0 : undefined}
+                aria-label={editMode ? `ویجت ${label} — برای جابه‌جایی نگه دارید و بکشید` : undefined}
+                onPointerDown={(e) => startWidgetPointerDown(e, id)}
+                onKeyDown={(e) => handleWidgetKeyDown(e, id)}
+                className={[
+                  'widget-slot',
+                  editMode ? 'editing' : '',
+                  isDragging ? 'dragging' : '',
+                  isRemoving ? 'removing' : '',
+                  isEntering ? 'entering' : '',
+                  `jiggle-phase-${idx % 3}`,
+                ].filter(Boolean).join(' ')}
+                style={isDragging ? { transform: `translate3d(0, ${dragOffsetY}px, 0) scale(1.032)` } : undefined}
+              >
+                {editMode ? (
+                  <button
+                    type="button"
+                    className="widget-remove-btn"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleRemoveWidget(id)
+                    }}
+                    title={`حذف ویجت ${label}`}
+                    aria-label={`حذف ویجت ${label}`}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                      <path d="M5 12h14" />
+                    </svg>
+                  </button>
+                ) : null}
 
-      {/* Ordered Dashboard Sections */}
-      {layout.order.map((id) => {
-        if (layout.hidden.includes(id)) return null
-        const content = renderSection(id)
-        if (!content) return null
-        return (
-          <div
-            key={id}
-            draggable={customizeOpen}
-            onDragStart={() => {
-              if (customizeOpen) setDraggedId(id)
-            }}
-            onDragEnd={() => setDraggedId(null)}
-            onDragOver={(e) => {
-              if (customizeOpen) e.preventDefault()
-            }}
-            onDrop={() => {
-              if (customizeOpen && draggedId) reorderSection(draggedId, id)
-              setDraggedId(null)
-            }}
-            style={customizeOpen ? { outline: '1px dashed rgba(13, 148, 136, 0.45)', borderRadius: 20, padding: 4 } : undefined}
-          >
-            {content}
-          </div>
-        )
-      })}
+                <div className={editMode ? 'widget-inner locked' : 'widget-inner'}>
+                  {content}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      <WidgetGallerySheet
+        open={galleryOpen}
+        activeIds={widgetOrder}
+        onAdd={handleAddWidget}
+        onClose={() => setGalleryOpen(false)}
+      />
     </div>
   )
 }
