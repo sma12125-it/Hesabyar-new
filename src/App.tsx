@@ -42,6 +42,8 @@ import { DebtSheet } from './components/DebtSheet'
 import { DongCreateSheet } from './components/DongCreateSheet'
 import { PendingTransactionsPage } from './pages/PendingTransactionsPage'
 import { ProfilePage } from './pages/ProfilePage'
+import { NotificationsPage } from './pages/NotificationsPage'
+import { NotificationEngine } from './components/NotificationEngine'
 import { ExtrasProvider } from './store/Extras'
 import { StoreProvider, useStore } from './store/Store'
 import type { ShareAssetKind } from './types'
@@ -352,6 +354,7 @@ function Shell() {
       <SharedSync />
       <ProfileSync />
       <SmsBridge />
+      <NotificationEngine />
       <MobileDrawer />
       <UiActionsContext.Provider value={uiActions}>
       <div className="app">
@@ -411,6 +414,7 @@ function Shell() {
           <Route path="/profile" element={<ProfilePage onScroll={onScroll} />} />
           <Route path="/transactions/pending" element={<PendingTransactionsPage onScroll={onScroll} />} />
           <Route path="/pending" element={<PendingTransactionsPage onScroll={onScroll} />} />
+          <Route path="/notifications" element={<NotificationsPage onScroll={onScroll} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
 

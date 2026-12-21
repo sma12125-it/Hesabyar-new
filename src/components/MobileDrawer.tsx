@@ -168,6 +168,15 @@ export function MobileDrawer() {
           </NavLink>
 
           <NavLink
+            to="/notifications"
+            className={({ isActive }) => `drawer-nav-item${isActive ? ' active' : ''}`}
+            onClick={() => setIsOpen(false)}
+          >
+            <span style={{ fontSize: 18 }}>🔔</span>
+            <span>اعلان‌ها و یادآوری</span>
+          </NavLink>
+
+          <NavLink
             to="/settings"
             className={({ isActive }) => `drawer-nav-item${isActive ? ' active' : ''}`}
             onClick={() => setIsOpen(false)}

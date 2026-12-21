@@ -28,12 +28,13 @@ describe('boot resilience', () => {
 
   it('serves navigations network-first and retires old caches', () => {
     const source = readFileSync('public/sw.js', 'utf8')
-    expect(source).toContain("const CACHE = 'hesabyar-v6-offline-native'")
+    expect(source).toContain("const CACHE = 'hesabyar-v7-notifications'")
     expect(source).toContain('skipWaiting')
     expect(source).toContain('clients.claim')
     expect(source).toContain('caches.delete')
     expect(source).toContain("request.mode === 'navigate'")
     expect(source).toContain("cache: 'reload'")
     expect(source).toContain('index.html')
+    expect(source).toContain('notificationclick')
   })
 })

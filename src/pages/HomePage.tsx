@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { Link } from 'react-router-dom'
 import { CloudLamp } from '../components/CloudLamp'
 import { HomeDashboard } from '../components/HomeDashboard'
@@ -7,6 +7,7 @@ import { useSmsDrafts } from '../lib/sms/useSmsDrafts'
 import { isoToJalali, JALALI_MONTHS } from '../lib/jalaali'
 import { todayIso } from '../lib/iso'
 import { toFaDigits } from '../lib/money'
+import { NOTIFICATION_CHANGE_EVENT, loadNotificationCenter, unreadHistoryCount } from '../lib/notificationCenter'
 
 interface HomePageProps {
   onScroll: (compact: boolean) => void
@@ -22,6 +23,13 @@ const PERSIAN_WEEKDAYS = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چ
 
 export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onAll }: HomePageProps) {
   const { pending } = useSmsDrafts()
+  const [unreadNotifs, setUnreadNotifs] = useState(() => unreadHistoryCount(loadNotificationCenter()))
+
+  useEffect(() => {
+    const sync = () => setUnreadNotifs(unreadHistoryCount(loadNotificationCenter()))
+    window.addEventListener(NOTIFICATION_CHANGE_EVENT, sync)
+    return () => window.removeEventListener(NOTIFICATION_CHANGE_EVENT, sync)
+  }, [])
 
   const today = todayIso()
   const jalali = isoToJalali(today)
@@ -82,6 +90,51 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
                   }}
                 >
                   {toFaDigits(pending.length)}
+                </span>
+              ) : null}
+            </Link>
+            <Link
+              to="/notifications"
+              className="icon-btn"
+              title="مرکز اعلان‌ها و یادآوری سررسید"
+              aria-label={unreadNotifs > 0 ? `مرکز اعلان‌ها (${toFaDigits(unreadNotifs)} خوانده‌نشده)` : 'مرکز اعلان‌ها'}
+              style={{
+                position: 'relative',
+                width: 40,
+                height: 40,
+                borderRadius: '50%',
+                background: 'var(--hy-input-bg, rgba(255, 255, 255, 0.08))',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textDecoration: 'none',
+                color: 'var(--hy-text)',
+              }}
+            >
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+              </svg>
+              {unreadNotifs > 0 ? (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: -2,
+                    right: -2,
+                    minWidth: 18,
+                    height: 18,
+                    padding: '0 4px',
+                    borderRadius: 99,
+                    background: 'var(--hy-expense)',
+                    color: '#fff',
+                    fontSize: 11,
+                    fontWeight: 800,
+                    display: 'grid',
+                    placeItems: 'center',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {toFaDigits(unreadNotifs > 99 ? 99 : unreadNotifs)}
                 </span>
               ) : null}
             </Link>

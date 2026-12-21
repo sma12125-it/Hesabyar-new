@@ -749,16 +749,25 @@ export function InstallmentsPage({
               <div className="plan-name">یادآوری قسط</div>
               <div className="plan-meta">{lines[0] ?? 'قسط نزدیکی برای یادآوری نیست'}</div>
             </div>
-            <button
-              className="cat-mini"
-              type="button"
-              onClick={() => {
-                if (!reminders.enabled && typeof Notification !== 'undefined') void Notification.requestPermission()
-                void setReminders({ ...reminders, enabled: !reminders.enabled })
-              }}
-            >
-              {reminders.enabled ? 'روشن' : 'فعال‌سازی'}
-            </button>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <button
+                className="cat-mini"
+                type="button"
+                onClick={() => navigate('/notifications')}
+              >
+                مرکز اعلان‌ها
+              </button>
+              <button
+                className="cat-mini"
+                type="button"
+                onClick={() => {
+                  if (!reminders.enabled && typeof Notification !== 'undefined') void Notification.requestPermission()
+                  void setReminders({ ...reminders, enabled: !reminders.enabled })
+                }}
+              >
+                {reminders.enabled ? 'روشن' : 'فعال‌سازی'}
+              </button>
+            </div>
           </div>
 
           <button className="archive-entry" type="button" onClick={() => navigate('/installments/archive')}>
