@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCategoryMonthlyOverview } from '../lib/dashboardChart'
+import { buildCategoryMonthlyOverview, getCategoryMonthTransactions } from '../lib/dashboardChart'
 import { jalaliToIso } from '../lib/jalaali'
 import type { Transaction } from '../types'
 
@@ -78,5 +78,20 @@ describe('buildCategoryMonthlyOverview', () => {
     expect(empty.monthlyAverage).toBe(0)
     expect(empty.peakMonth).toBeNull()
     expect(empty.deltaPercent).toBeNull()
+  })
+})
+
+describe('getCategoryMonthTransactions', () => {
+  it('returns only matching category and kind for the selected Jalali month sorted newest first', () => {
+    const txs: Transaction[] = [
+      makeTx('old', 'expense', 'food', 100_000, 1405, 2, 5),
+      makeTx('new', 'expense', 'food', 250_000, 1405, 2, 18),
+      makeTx('other-month', 'expense', 'food', 300_000, 1405, 3, 1),
+      makeTx('other-cat', 'expense', 'bills', 400_000, 1405, 2, 20),
+      makeTx('other-kind', 'income', 'food', 500_000, 1405, 2, 21),
+    ]
+
+    const list = getCategoryMonthTransactions(1405, 2, 'food', 'expense', txs)
+    expect(list.map((t) => t.id)).toEqual(['new', 'old'])
   })
 })

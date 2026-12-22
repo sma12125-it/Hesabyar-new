@@ -259,3 +259,23 @@ export function buildCategoryMonthlyOverview(
     peakMonth,
   }
 }
+
+export function getCategoryMonthTransactions(
+  year: number,
+  month: number,
+  categoryId: string,
+  kind: 'expense' | 'income',
+  transactions: Transaction[],
+): Transaction[] {
+  const safeMonth = Math.min(12, Math.max(1, Math.floor(month) || 1))
+  return transactions
+    .filter((tx) => {
+      if (tx.kind !== kind || tx.categoryId !== categoryId) return false
+      const j = isoToJalali(tx.date)
+      return Boolean(j && j.jy === year && j.jm === safeMonth)
+    })
+    .sort((a, b) => {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1
+      return (b.createdAt ?? 0) - (a.createdAt ?? 0)
+    })
+}
