@@ -24,7 +24,7 @@ import {
 } from '../lib/dashboardWidgets'
 import { debtNextDueDate, debtRemainingAmount, isDebtInstallmentMode } from '../lib/debts'
 import { expenseByCategory, lastJalaliMonths, monthKey, monthTotals, monthlySeries, spentInCategory } from '../lib/reports'
-import { formatPersianDateFull, formatRelativeFromIso } from '../lib/dates'
+import { formatPersianDate, formatPersianDateFull, formatRelativeFromIso } from '../lib/dates'
 import { homeInstallmentHints } from '../lib/installments'
 import { todayIso, compareIso } from '../lib/iso'
 import { toFaDigits } from '../lib/money'
@@ -60,7 +60,7 @@ type WidgetSlotMetric = {
 
 export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const { transactions, accounts, plans, items, customCategories, activeAccounts } = useStore()
-  const { budgets, formatMoney, formatCompactMoney, cheques, debts, currencyUnit, setCurrencyUnit } = useExtras()
+  const { budgets, formatMoney, formatCompactMoney, cheques, debts, currencyUnit, setCurrencyUnit, unitLabel } = useExtras()
   const [hideAmounts, setHideAmounts] = useState(true)
   const [showAllObligations, setShowAllObligations] = useState(false)
   const [cashflowPeriod, setCashflowPeriod] = useState<CashflowPeriod>('sixMonths')
@@ -1120,252 +1120,227 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
 
         return (
           <section className={`home-card lg cat-chart-card${catDetailOpen ? ' is-detail-open' : ''}`}>
-            <div className="cat-chart-fold" aria-hidden={catDetailOpen}>
-              <div className="cat-chart-fold-inner">
-                <div className="cat-chart-summary-pane">
-                  <header style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }}>
-                    <div>
-                      <h2>مقایسه ماهانه {category.name}</h2>
-                      <p>
-                        {sel.label} {toFaDigits(catChartYear)} · {toFaDigits(sel.txCount)} تراکنش
-                      </p>
-                    </div>
+            <header style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }}>
+              <div>
+                <h2>مقایسه ماهانه {category.name}</h2>
+                <p>
+                  {sel.label} {toFaDigits(catChartYear)} · {toFaDigits(sel.txCount)} تراکنش
+                </p>
+              </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className="cat-mini"
-                        onClick={() => stepCatMonth(-1)}
-                        title="ماه قبل"
-                        aria-label="ماه قبل"
-                        style={{ padding: '4px 9px' }}
-                      >
-                        ‹
-                      </button>
-                      <select
-                        className="cat-mini"
-                        aria-label="انتخاب ماه دسته‌بندی"
-                        value={catChartMonth}
-                        onChange={(e) => setCatChartMonth(Number(e.target.value))}
-                        style={{ padding: '4px 8px' }}
-                      >
-                        {JALALI_MONTHS.map((name, idx) => (
-                          <option key={idx + 1} value={idx + 1}>
-                            {name}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        className="cat-mini"
-                        aria-label="انتخاب سال دسته‌بندی"
-                        value={catChartYear}
-                        onChange={(e) => setCatChartYear(Number(e.target.value))}
-                        style={{ padding: '4px 8px' }}
-                      >
-                        {yearOptions.map((y) => (
-                          <option key={y} value={y}>
-                            {toFaDigits(y)}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        className="cat-mini"
-                        onClick={() => stepCatMonth(1)}
-                        title="ماه بعد"
-                        aria-label="ماه بعد"
-                        style={{ padding: '4px 9px' }}
-                      >
-                        ›
-                      </button>
-                      {(catChartYear !== currentJalaliYear || catChartMonth !== currentJalaliMonth) ? (
-                        <button
-                          type="button"
-                          className="cat-mini"
-                          onClick={() => {
-                            setCatChartYear(currentJalaliYear)
-                            setCatChartMonth(currentJalaliMonth)
-                          }}
-                          style={{ padding: '4px 10px' }}
-                        >
-                          ماه جاری
-                        </button>
-                      ) : null}
-                    </div>
-                  </header>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="cat-mini"
+                  onClick={() => stepCatMonth(-1)}
+                  title="ماه قبل"
+                  aria-label="ماه قبل"
+                  style={{ padding: '4px 9px' }}
+                >
+                  ‹
+                </button>
+                <select
+                  className="cat-mini"
+                  aria-label="انتخاب ماه دسته‌بندی"
+                  value={catChartMonth}
+                  onChange={(e) => setCatChartMonth(Number(e.target.value))}
+                  style={{ padding: '4px 8px' }}
+                >
+                  {JALALI_MONTHS.map((name, idx) => (
+                    <option key={idx + 1} value={idx + 1}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="cat-mini"
+                  aria-label="انتخاب سال دسته‌بندی"
+                  value={catChartYear}
+                  onChange={(e) => setCatChartYear(Number(e.target.value))}
+                  style={{ padding: '4px 8px' }}
+                >
+                  {yearOptions.map((y) => (
+                    <option key={y} value={y}>
+                      {toFaDigits(y)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="cat-mini"
+                  onClick={() => stepCatMonth(1)}
+                  title="ماه بعد"
+                  aria-label="ماه بعد"
+                  style={{ padding: '4px 9px' }}
+                >
+                  ›
+                </button>
+                {(catChartYear !== currentJalaliYear || catChartMonth !== currentJalaliMonth) ? (
+                  <button
+                    type="button"
+                    className="cat-mini"
+                    onClick={() => {
+                      setCatChartYear(currentJalaliYear)
+                      setCatChartMonth(currentJalaliMonth)
+                    }}
+                    style={{ padding: '4px 10px' }}
+                  >
+                    ماه جاری
+                  </button>
+                ) : null}
+              </div>
+            </header>
 
-                  <div className="cat-chart-select-row">
-                    <label className="cat-chart-select-label" htmlFor="cat-monthly-chart-select">
-                      دسته‌بندی:
-                    </label>
-                    <select
-                      id="cat-monthly-chart-select"
-                      className="cat-chart-select"
-                      value={category.id}
-                      onChange={(e) => handleSelectChartCategory(e.target.value)}
-                    >
-                      <optgroup label="دسته‌های هزینه">
-                        {expenseCategories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.icon} {c.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="دسته‌های درآمد">
-                        {incomeCategories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.icon} {c.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    </select>
-                    <span className={`cat-chart-kind-tag ${kind}`}>
-                      {isExpense ? 'هزینه' : 'درآمد'}
-                    </span>
+            <div className="cat-chart-select-row">
+              <select
+                id="cat-monthly-chart-select"
+                aria-label="انتخاب دسته‌بندی"
+                className="cat-chart-select"
+                value={category.id}
+                onChange={(e) => handleSelectChartCategory(e.target.value)}
+              >
+                <optgroup label="دسته‌های هزینه">
+                  {expenseCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.icon} {c.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="دسته‌های درآمد">
+                  {incomeCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.icon} {c.name}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+              <span className={`cat-chart-kind-tag ${kind}`}>
+                {isExpense ? 'هزینه' : 'درآمد'}
+              </span>
+              <button
+                type="button"
+                className={`cat-mini cat-chart-detail-btn${catDetailOpen ? ' active' : ''}`}
+                onClick={() => setCatDetailOpen((v) => !v)}
+                aria-expanded={catDetailOpen}
+              >
+                {catDetailOpen ? (
+                  <>
+                    <span aria-hidden="true">›</span>
+                    <span>بستن</span>
+                  </>
+                ) : (
+                  <>
+                    <span>جزئیات ({toFaDigits(sel.txCount)})</span>
+                    <span aria-hidden="true">‹</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="cat-chart-stage">
+              <div className="cat-chart-kpi-wrap" aria-hidden={catDetailOpen}>
+                <div className="cat-chart-kpi-grid">
+                  <div className="ob-kpi-card">
+                    <span className="ob-kpi-label">مجموع {sel.label}</span>
+                    <strong className="ob-kpi-value tabular-nums">{displayMoney(sel.amount)}</strong>
                   </div>
-
-                  <div className="ob-kpi-grid">
-                    <div className="ob-kpi-card">
-                      <span className="ob-kpi-label">مجموع {sel.label}</span>
-                      <strong className="ob-kpi-value tabular-nums">{displayMoney(sel.amount)}</strong>
-                    </div>
-                    <div className="ob-kpi-card">
-                      <span className="ob-kpi-label">میانگین ماهانه {toFaDigits(catChartYear)}</span>
-                      <strong className="ob-kpi-value tabular-nums">{displayMoney(categoryOverview.monthlyAverage)}</strong>
-                    </div>
-                    <div className={`ob-kpi-card${compareClass}`}>
-                      <span className="ob-kpi-label">نسبت به {categoryOverview.prevMonthLabel}</span>
-                      <strong className="ob-kpi-value tabular-nums">{compareText}</strong>
-                    </div>
+                  <div className="ob-kpi-card">
+                    <span className="ob-kpi-label">میانگین {toFaDigits(catChartYear)}</span>
+                    <strong className="ob-kpi-value tabular-nums">{displayMoney(categoryOverview.monthlyAverage)}</strong>
                   </div>
-
-                  <CategoryMonthlyBarChart
-                    points={categoryOverview.points}
-                    selectedMonth={catChartMonth}
-                    prevMonth={prevMonthInSameYear}
-                    average={categoryOverview.monthlyAverage}
-                    kind={kind}
-                    categoryName={category.name}
-                    onSelectMonth={(m) => setCatChartMonth(m)}
-                  />
-
-                  <div className="home-legend" style={{ marginTop: 8, flexWrap: 'wrap' }}>
-                    <span><i className={`dot ${isExpense ? 'cat-exp' : 'cat-inc'}`} />ماه انتخاب‌شده</span>
-                    <span><i className={`dot ${isExpense ? 'cat-exp-soft' : 'cat-inc-soft'}`} />سایر ماه‌ها</span>
-                    <span><i className="legend-avg-line" />میانگین سالانه</span>
-                  </div>
-
-                  <div className="cat-chart-footer">
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                      <span>
-                        مجموع سال {toFaDigits(catChartYear)}: <strong className="tabular-nums">{displayMoney(categoryOverview.yearTotal)}</strong>
-                      </span>
-                      {categoryOverview.peakMonth ? (
-                        <span>
-                          بیشترین ماه: <strong>{categoryOverview.peakMonth.label}</strong> ({displayMoney(categoryOverview.peakMonth.amount)})
-                        </span>
-                      ) : (
-                        <span>تراکنشی برای این دسته در سال {toFaDigits(catChartYear)} ثبت نشده</span>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      className="cat-mini cat-chart-detail-btn"
-                      onClick={() => setCatDetailOpen(true)}
-                      aria-expanded={catDetailOpen}
-                    >
-                      <span>جزئیات {sel.label} ({toFaDigits(sel.txCount)})</span>
-                      <span aria-hidden="true">‹</span>
-                    </button>
+                  <div className={`ob-kpi-card${compareClass}`}>
+                    <span className="ob-kpi-label">نسبت به {categoryOverview.prevMonthLabel}</span>
+                    <strong className="ob-kpi-value tabular-nums">{compareText}</strong>
                   </div>
                 </div>
               </div>
-            </div>
 
-            <div className="cat-chart-detail-fold" aria-hidden={!catDetailOpen}>
-              <div className="cat-chart-fold-inner">
-                <div className="cat-chart-detail-pane">
-                  <div className="cat-chart-detail-head">
-                    <div className="cat-chart-detail-head-start">
-                      <button
-                        type="button"
-                        className="cat-mini cat-chart-back-btn"
-                        onClick={() => setCatDetailOpen(false)}
-                        aria-label="بازگشت به نمودار مقایسه ماهانه"
-                      >
-                        <span aria-hidden="true">›</span>
-                        <span>بازگشت</span>
-                      </button>
-                      <div>
-                        <h3>{category.icon} {category.name}</h3>
-                        <p>
-                          جزئیات {sel.label} {toFaDigits(catChartYear)} · {toFaDigits(categoryMonthTxs.length)} تراکنش
-                        </p>
-                      </div>
-                    </div>
+              <div className="cat-chart-plot-wrap">
+                <CategoryMonthlyBarChart
+                  points={categoryOverview.points}
+                  selectedMonth={catChartMonth}
+                  prevMonth={prevMonthInSameYear}
+                  average={categoryOverview.monthlyAverage}
+                  kind={kind}
+                  categoryName={category.name}
+                  compact={catDetailOpen}
+                  onSelectMonth={(m) => setCatChartMonth(m)}
+                />
+              </div>
 
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <button
-                        type="button"
-                        className="cat-mini"
-                        onClick={() => stepCatMonth(-1)}
-                        title="ماه قبل"
-                        aria-label="ماه قبل"
-                        style={{ padding: '4px 8px' }}
-                      >
-                        ‹
-                      </button>
-                      <button
-                        type="button"
-                        className="cat-mini"
-                        onClick={() => stepCatMonth(1)}
-                        title="ماه بعد"
-                        aria-label="ماه بعد"
-                        style={{ padding: '4px 8px' }}
-                      >
-                        ›
-                      </button>
-                    </div>
-                  </div>
+              <div className="cat-chart-bottom-meta" aria-hidden={catDetailOpen}>
+                <div className="home-legend" style={{ marginTop: 0, flexWrap: 'wrap' }}>
+                  <span><i className={`dot ${isExpense ? 'cat-exp' : 'cat-inc'}`} />ماه انتخاب‌شده</span>
+                  <span><i className={`dot ${isExpense ? 'cat-exp-soft' : 'cat-inc-soft'}`} />سایر ماه‌ها</span>
+                  <span><i className="legend-avg-line" />میانگین سالانه</span>
+                </div>
 
-                  <div className={`cat-chart-detail-subbar is-${kind}`}>
-                    <span>مجموع {sel.label} {toFaDigits(catChartYear)}</span>
-                    <strong className="tabular-nums">{displayMoney(sel.amount)}</strong>
-                  </div>
-
-                  {categoryMonthTxs.length === 0 ? (
-                    <div className="cat-chart-detail-empty">
-                      تراکنشی در دسته «{category.name}» برای {sel.label} {toFaDigits(catChartYear)} ثبت نشده است.
-                    </div>
+                <div className="cat-chart-footer">
+                  <span>
+                    مجموع سال {toFaDigits(catChartYear)}: <strong className="tabular-nums">{displayMoney(categoryOverview.yearTotal)}</strong>
+                  </span>
+                  {categoryOverview.peakMonth ? (
+                    <span>
+                      بیشترین: <strong>{categoryOverview.peakMonth.label}</strong> ({displayMoney(categoryOverview.peakMonth.amount)})
+                    </span>
                   ) : (
-                    <div className="home-txs cat-chart-detail-list">
-                      {categoryMonthTxs.map((tx) => {
-                        const account = accounts.find((a) => a.id === tx.accountId)
-                        return (
-                          <button
-                            key={tx.id}
-                            type="button"
-                            onClick={() => actions?.editTransaction(tx.id)}
-                          >
-                            <span>
-                              <strong>{txTitle(tx, accounts, customCategories)}</strong>
-                              <small className="cat-chart-detail-row-meta">
-                                <span>{formatPersianDateFull(tx.date)}</span>
-                                {account ? <span>· {account.name}</span> : null}
-                                {tx.source === 'sms' ? <span>· پیامک</span> : null}
-                              </small>
-                            </span>
-                            <b className={isExpense ? 'down' : 'up'}>
-                              {isExpense ? '−' : '+'}
-                              {hideAmounts ? '••••••' : formatMoney(tx.amount)}
-                            </b>
-                          </button>
-                        )
-                      })}
-                    </div>
+                    <span>تراکنشی در سال {toFaDigits(catChartYear)} ثبت نشده</span>
                   )}
                 </div>
+              </div>
+
+              <div className="cat-chart-table-panel" aria-hidden={!catDetailOpen}>
+                <div className={`cat-chart-table-bar is-${kind}`}>
+                  <span>
+                    دفتر {sel.label} {toFaDigits(catChartYear)} · {toFaDigits(categoryMonthTxs.length)} ردیف
+                  </span>
+                  <strong className="tabular-nums">{displayMoney(sel.amount)}</strong>
+                </div>
+
+                {categoryMonthTxs.length === 0 ? (
+                  <div className="cat-chart-detail-empty">
+                    تراکنشی در «{category.name}» برای {sel.label} {toFaDigits(catChartYear)} ثبت نشده است.
+                  </div>
+                ) : (
+                  <div className="cat-chart-table-scroll">
+                    <table className="cat-chart-ledger-table" aria-label={`جزئیات ${category.name} در ${sel.label}`}>
+                      <thead>
+                        <tr>
+                          <th>شرح</th>
+                          <th>حساب</th>
+                          <th>تاریخ</th>
+                          <th style={{ textAlign: 'left' }}>مبلغ ({unitLabel})</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {categoryMonthTxs.map((tx) => {
+                          const account = accounts.find((a) => a.id === tx.accountId)
+                          const title = txTitle(tx, accounts, customCategories)
+                          return (
+                            <tr
+                              key={tx.id}
+                              onClick={() => actions?.editTransaction(tx.id)}
+                              title={`${title} — برای ویرایش کلیک کنید`}
+                            >
+                              <td className="col-title">
+                                {title}
+                                {tx.receiptPhoto ? ' 🧾' : ''}
+                              </td>
+                              <td className="col-account">{account?.name ?? '—'}</td>
+                              <td className="col-date">{formatPersianDate(tx.date)}</td>
+                              <td className={`col-amount tabular-nums is-${kind}`}>
+                                <span dir="ltr">
+                                  {isExpense ? '−' : '+'}
+                                  {hideAmounts ? '••••••' : formatMoney(tx.amount, false)}
+                                </span>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
           </section>
@@ -2003,6 +1978,7 @@ function CategoryMonthlyBarChart({
   average,
   kind,
   categoryName,
+  compact = false,
   onSelectMonth,
 }: {
   points: MonthlyCategoryPoint[]
@@ -2011,14 +1987,17 @@ function CategoryMonthlyBarChart({
   average: number
   kind: 'expense' | 'income'
   categoryName: string
+  compact?: boolean
   onSelectMonth: (month: number) => void
 }) {
   const maxVal = Math.max(1, average, ...points.map((pt) => pt.amount))
   const width = 480
-  const height = 162
+  const height = compact ? 104 : 162
   const padX = 16
-  const top = 16
-  const base = 122
+  const top = compact ? 10 : 16
+  const base = compact ? 78 : 122
+  const bandPad = compact ? 24 : 36
+  const labelY = compact ? 95 : 144
   const usableW = width - padX * 2
   const slotW = usableW / 12
   const barW = Math.min(22, slotW * 0.62)
@@ -2028,11 +2007,11 @@ function CategoryMonthlyBarChart({
   const avgY = average > 0 ? base - (average / maxVal) * (base - top) : null
 
   return (
-    <div style={{ width: '100%', overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+    <div style={{ width: '100%', height: '100%', overflowX: 'auto', overflowY: 'hidden', WebkitOverflowScrolling: 'touch' }}>
       <svg
         className="home-chart"
         viewBox={`0 0 ${width} ${height}`}
-        style={{ minWidth: 380, width: '100%', height: 162, display: 'block' }}
+        style={{ minWidth: 380, width: '100%', height: `${height}px`, display: 'block' }}
         role="img"
         aria-label={`نمودار مقایسه ماهانه دسته ${categoryName}`}
       >
@@ -2060,7 +2039,7 @@ function CategoryMonthlyBarChart({
                   x={cx - slotW / 2 + 2}
                   y={top - 6}
                   width={slotW - 4}
-                  height={base - top + 36}
+                  height={base - top + bandPad}
                   rx={8}
                   fill={bandFill}
                 />
@@ -2082,9 +2061,9 @@ function CategoryMonthlyBarChart({
 
               <text
                 x={cx}
-                y="144"
+                y={labelY}
                 textAnchor="middle"
-                fontSize="11"
+                fontSize={compact ? '10.5' : '11'}
                 fontWeight={isSelected ? 800 : isPrev ? 700 : 500}
                 fill={isSelected ? activeColor : 'currentColor'}
               >
