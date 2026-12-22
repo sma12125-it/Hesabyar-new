@@ -493,22 +493,25 @@ function ItemRow({
   onPay?: (itemId: string) => void
 }) {
   const status = itemEffectiveStatus(item, today)
-  const lateDays = status === 'overdue' ? Math.abs(daysUntil(item.dueDate, today)) : 0
+  const daysLeft = daysUntil(item.dueDate, today)
+  const isDueToday = status === 'pending' && daysLeft === 0
+  const isDueSoonWindow = status === 'pending' && daysLeft > 0 && daysLeft <= 7
+  const lateDays = status === 'overdue' ? Math.abs(daysLeft) : 0
   const clickable = !readOnly && status !== 'paid' && onPay
   const actions = useUiActions()
-  const rowClass = `inst-row lg-row${status === 'overdue' ? ' highlight-overdue' : ''}`
+  const rowClass = `inst-row lg-row${status === 'overdue' ? ' highlight-overdue' : isDueToday ? ' highlight-due-today' : ''}`
   const effectivePaidDate = paidDate || item.paidAt || item.dueDate
 
   const body = (
     <>
-      <div className={`inst-num${status === 'paid' ? ' paid' : status === 'overdue' ? ' overdue' : ''}`}>
+      <div className={`inst-num${status === 'paid' ? ' paid' : status === 'overdue' ? ' overdue' : isDueToday ? ' due-today' : ''}`}>
         {toFaDigits(item.index)}
       </div>
       <div className="inst-info">
         <div className="title" style={{ fontSize: 13, fontWeight: 700 }}>
           سررسید: {formatPersianDateFull(item.dueDate)}
         </div>
-        <div className={`sub${status === 'overdue' ? ' danger' : ''}`} style={{ marginTop: 2 }}>
+        <div className={`sub${status === 'overdue' ? ' danger' : isDueToday ? ' due-today' : ''}`} style={{ marginTop: 2 }}>
           {status === 'paid' ? (
             <span style={{ color: 'var(--hy-income)', fontWeight: 600, display: 'inline-flex', flexWrap: 'wrap', gap: 4 }}>
               <span>✓ تاریخ پرداخت:</span>
@@ -523,9 +526,13 @@ function ItemRow({
             <span style={{ color: 'var(--hy-expense)', fontWeight: 600 }}>
               ⚠️ {toFaDigits(lateDays)} روز گذشته از موعد · معوق
             </span>
-          ) : daysUntil(item.dueDate, today) <= 7 ? (
+          ) : isDueToday ? (
+            <span style={{ color: '#c2410c', fontWeight: 800 }}>
+              🔔 سررسید شده (امروز)
+            </span>
+          ) : isDueSoonWindow ? (
             <span style={{ color: '#d97706', fontWeight: 600 }}>
-              ⏳ موعد سررسید نزدیک است ({daysUntil(item.dueDate, today) === 0 ? 'امروز' : `${toFaDigits(daysUntil(item.dueDate, today))} روز دیگر`})
+              ⏳ موعد سررسید نزدیک است ({toFaDigits(daysLeft)} روز دیگر)
             </span>
           ) : (
             <span style={{ color: 'var(--hy-text-tertiary)' }}>در انتظار موعد سررسید</span>
@@ -538,9 +545,9 @@ function ItemRow({
           <span className="unit">ریال</span>
         </div>
         <span
-          className={`badge ${status === 'paid' ? 'paid' : status === 'overdue' ? 'overdue' : daysUntil(item.dueDate, today) <= 7 ? 'due-soon' : 'pending'}`}
+          className={`badge ${status === 'paid' ? 'paid' : status === 'overdue' ? 'overdue' : isDueToday ? 'due-today' : isDueSoonWindow ? 'due-soon' : 'pending'}`}
         >
-          {status === 'paid' ? 'پرداخت‌شده' : status === 'overdue' ? 'معوق' : 'مانده'}
+          {status === 'paid' ? 'پرداخت‌شده' : status === 'overdue' ? 'معوق' : isDueToday ? 'سررسید امروز' : 'مانده'}
         </span>
         {status === 'paid' && !readOnly ? (
           <button className="cat-mini inst-unpay" type="button" onClick={() => actions?.unpayItem(item.id)}>

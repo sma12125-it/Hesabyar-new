@@ -2,7 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { JALALI_MONTHS, isoToJalali } from '../lib/jalaali'
-import { buildInstallmentDebtOverview, stepJalaliMonth, type MonthlyObligationPoint } from '../lib/dashboardChart'
+import {
+  buildCategoryMonthlyOverview,
+  buildInstallmentDebtOverview,
+  stepJalaliMonth,
+  type MonthlyCategoryPoint,
+  type MonthlyObligationPoint,
+} from '../lib/dashboardChart'
+import { categoriesFor } from '../lib/categories'
 import {
   DEFAULT_WIDGET_ORDER,
   WIDGET_META_MAP,
@@ -97,6 +104,16 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const [chartYear, setChartYear] = useState<number>(currentJalaliYear)
   const [chartMonth, setChartMonth] = useState<number>(currentJalaliMonth)
   const [chartMode, setChartMode] = useState<ObligationChartMode>('monthly')
+
+  const [catChartId, setCatChartId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('hy_cat_chart_id') || 'food'
+    } catch {
+      return 'food'
+    }
+  })
+  const [catChartYear, setCatChartYear] = useState<number>(currentJalaliYear)
+  const [catChartMonth, setCatChartMonth] = useState<number>(currentJalaliMonth)
 
   const getScrollContainer = useCallback(() => {
     return document.querySelector<HTMLElement>('.app-scroll.page-home')
@@ -671,7 +688,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   }, [cashflowPeriod, customStart, customEnd, transactions, today, jalali, baseMonthlySeries])
 
   const yearOptions = useMemo(() => {
-    const years = new Set<number>([currentJalaliYear - 1, currentJalaliYear, currentJalaliYear + 1, chartYear])
+    const years = new Set<number>([currentJalaliYear - 1, currentJalaliYear, currentJalaliYear + 1, chartYear, catChartYear])
     for (const item of items) {
       const j = isoToJalali(item.dueDate)
       if (j) years.add(j.jy)
@@ -686,8 +703,47 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
         if (j) years.add(j.jy)
       }
     }
+    for (const tx of transactions) {
+      const j = isoToJalali(tx.date)
+      if (j) years.add(j.jy)
+    }
     return Array.from(years).sort((a, b) => a - b)
-  }, [currentJalaliYear, chartYear, items, debts])
+  }, [currentJalaliYear, chartYear, catChartYear, items, debts, transactions])
+
+  const expenseCategories = useMemo(() => categoriesFor('expense', customCategories), [customCategories])
+  const incomeCategories = useMemo(() => categoriesFor('income', customCategories), [customCategories])
+
+  const selectedChartCategory = useMemo(() => {
+    const exp = expenseCategories.find((c) => c.id === catChartId)
+    if (exp) return { category: exp, kind: 'expense' as const }
+    const inc = incomeCategories.find((c) => c.id === catChartId)
+    if (inc) return { category: inc, kind: 'income' as const }
+    return {
+      category: expenseCategories[0] ?? { id: 'food', name: 'خوراک و سوپرمارکت', icon: '🛒', kind: 'expense' as const },
+      kind: 'expense' as const,
+    }
+  }, [catChartId, expenseCategories, incomeCategories])
+
+  const handleSelectChartCategory = (nextId: string) => {
+    setCatChartId(nextId)
+    try {
+      localStorage.setItem('hy_cat_chart_id', nextId)
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  const categoryOverview = useMemo(
+    () =>
+      buildCategoryMonthlyOverview(
+        catChartYear,
+        catChartMonth,
+        selectedChartCategory.category.id,
+        selectedChartCategory.kind,
+        transactions,
+      ),
+    [catChartYear, catChartMonth, selectedChartCategory, transactions],
+  )
 
   const obligationOverview = useMemo(
     () => buildInstallmentDebtOverview(chartYear, chartMonth, items, debts),
@@ -720,45 +776,56 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
     }> = []
 
     for (const hint of hints) {
+      const isDueToday = hint.kind !== 'overdue' && compareIso(hint.item.dueDate, today) === 0
       list.push({
         id: `hint-${hint.plan.id}-${hint.item.id}`,
         title: `قسط ${hint.plan.name}`,
-        subtitle: `موعد قسط: ${formatPersianDateFull(hint.item.dueDate)}`,
+        subtitle: isDueToday
+          ? `سررسید شده (امروز) · ${formatPersianDateFull(hint.item.dueDate)}`
+          : `موعد قسط: ${formatPersianDateFull(hint.item.dueDate)}`,
         amount: hint.item.amount || hint.plan.installmentAmount,
         dueDate: hint.item.dueDate,
         isOverdue: hint.kind === 'overdue',
-        badge: hint.kind === 'overdue' ? 'معوق' : 'نزدیک',
-        badgeClass: hint.kind === 'overdue' ? 'overdue' : 'pending',
+        badge: hint.kind === 'overdue' ? 'معوق' : isDueToday ? 'سررسید امروز' : 'نزدیک',
+        badgeClass: hint.kind === 'overdue' ? 'overdue' : isDueToday ? 'due-today' : 'pending',
       })
     }
 
     for (const c of cheques.filter((c) => c.status === 'pending')) {
       const isOverdue = compareIso(c.dueDate, today) < 0
+      const isDueToday = compareIso(c.dueDate, today) === 0
       list.push({
         id: `cheque-${c.id}`,
         title: `چک ${c.bankName} (${c.direction === 'payable' ? 'صادره / پرداختی' : 'دریافتی'})`,
-        subtitle: `طرف‌حساب: ${c.party || 'نامشخص'} · سررسید ${formatPersianDateFull(c.dueDate)}`,
+        subtitle: isDueToday
+          ? `طرف‌حساب: ${c.party || 'نامشخص'} · سررسید شده (امروز)`
+          : `طرف‌حساب: ${c.party || 'نامشخص'} · سررسید ${formatPersianDateFull(c.dueDate)}`,
         amount: c.amount,
         dueDate: c.dueDate,
         isOverdue,
-        badge: isOverdue ? 'سررسید گذشته' : 'در جریان وصول',
-        badgeClass: isOverdue ? 'overdue' : 'pending',
+        badge: isOverdue ? 'سررسید گذشته' : isDueToday ? 'سررسید امروز' : 'در جریان وصول',
+        badgeClass: isOverdue ? 'overdue' : isDueToday ? 'due-today' : 'pending',
       })
     }
 
     for (const d of debts.filter((d) => d.status === 'active')) {
       const nextDue = debtNextDueDate(d)
       const isOverdue = Boolean(nextDue && compareIso(nextDue, today) < 0)
+      const isDueToday = Boolean(nextDue && compareIso(nextDue, today) === 0)
       const instLabel = isDebtInstallmentMode(d) && d.installments?.length ? ' (اقساطی)' : ''
       list.push({
         id: `debt-${d.id}`,
         title: `${d.direction === 'borrowed' ? 'بدهی من به' : 'طلب من از'} ${d.party}${instLabel}`,
-        subtitle: nextDue ? `سررسید: ${formatPersianDateFull(nextDue)}` : 'بدون تاریخ سررسید',
+        subtitle: nextDue
+          ? isDueToday
+            ? `سررسید شده (امروز) · ${formatPersianDateFull(nextDue)}`
+            : `سررسید: ${formatPersianDateFull(nextDue)}`
+          : 'بدون تاریخ سررسید',
         amount: debtRemainingAmount(d),
         dueDate: nextDue || '9999',
         isOverdue,
-        badge: d.direction === 'borrowed' ? 'بدهی' : 'طلب',
-        badgeClass: d.direction === 'borrowed' ? 'overdue' : 'ok',
+        badge: isDueToday ? 'سررسید امروز' : d.direction === 'borrowed' ? 'بدهی' : 'طلب',
+        badgeClass: isDueToday ? 'due-today' : d.direction === 'borrowed' ? 'overdue' : 'ok',
       })
     }
 
@@ -1007,6 +1074,179 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                 </div>
               </>
             )}
+          </section>
+        )
+      }
+
+      case 'categoryMonthlyChart': {
+        const sel = categoryOverview.selectedMonthPoint
+        const { category, kind } = selectedChartCategory
+        const isExpense = kind === 'expense'
+        const stepCatMonth = (delta: number) => {
+          const next = stepJalaliMonth(catChartYear, catChartMonth, delta)
+          setCatChartYear(next.year)
+          setCatChartMonth(next.month)
+        }
+        const delta = categoryOverview.deltaFromPrev
+        const deltaPct = categoryOverview.deltaPercent
+        const isPositiveOutcome = delta === 0 ? null : isExpense ? delta < 0 : delta > 0
+        const compareClass = isPositiveOutcome === null ? '' : isPositiveOutcome ? ' is-paid' : ' is-remaining'
+        const compareText =
+          categoryOverview.prevMonthAmount === 0 && sel.amount === 0
+            ? 'بدون تغییر'
+            : deltaPct !== null
+              ? `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${toFaDigits(Math.abs(deltaPct))}٪`
+              : `+${displayMoney(sel.amount)}`
+        const prevMonthInSameYear = categoryOverview.prevMonthYear === catChartYear
+          ? stepJalaliMonth(catChartYear, catChartMonth, -1).month
+          : null
+
+        return (
+          <section className="home-card lg">
+            <header style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }}>
+              <div>
+                <h2>مقایسه ماهانه {category.name}</h2>
+                <p>
+                  {sel.label} {toFaDigits(catChartYear)} · {toFaDigits(sel.txCount)} تراکنش
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="cat-mini"
+                  onClick={() => stepCatMonth(-1)}
+                  title="ماه قبل"
+                  aria-label="ماه قبل"
+                  style={{ padding: '4px 9px' }}
+                >
+                  ‹
+                </button>
+                <select
+                  className="cat-mini"
+                  aria-label="انتخاب ماه دسته‌بندی"
+                  value={catChartMonth}
+                  onChange={(e) => setCatChartMonth(Number(e.target.value))}
+                  style={{ padding: '4px 8px' }}
+                >
+                  {JALALI_MONTHS.map((name, idx) => (
+                    <option key={idx + 1} value={idx + 1}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="cat-mini"
+                  aria-label="انتخاب سال دسته‌بندی"
+                  value={catChartYear}
+                  onChange={(e) => setCatChartYear(Number(e.target.value))}
+                  style={{ padding: '4px 8px' }}
+                >
+                  {yearOptions.map((y) => (
+                    <option key={y} value={y}>
+                      {toFaDigits(y)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="cat-mini"
+                  onClick={() => stepCatMonth(1)}
+                  title="ماه بعد"
+                  aria-label="ماه بعد"
+                  style={{ padding: '4px 9px' }}
+                >
+                  ›
+                </button>
+                {(catChartYear !== currentJalaliYear || catChartMonth !== currentJalaliMonth) ? (
+                  <button
+                    type="button"
+                    className="cat-mini"
+                    onClick={() => {
+                      setCatChartYear(currentJalaliYear)
+                      setCatChartMonth(currentJalaliMonth)
+                    }}
+                    style={{ padding: '4px 10px' }}
+                  >
+                    ماه جاری
+                  </button>
+                ) : null}
+              </div>
+            </header>
+
+            <div className="cat-chart-select-row">
+              <label className="cat-chart-select-label" htmlFor="cat-monthly-chart-select">
+                دسته‌بندی:
+              </label>
+              <select
+                id="cat-monthly-chart-select"
+                className="cat-chart-select"
+                value={category.id}
+                onChange={(e) => handleSelectChartCategory(e.target.value)}
+              >
+                <optgroup label="دسته‌های هزینه">
+                  {expenseCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.icon} {c.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="دسته‌های درآمد">
+                  {incomeCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.icon} {c.name}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+              <span className={`cat-chart-kind-tag ${kind}`}>
+                {isExpense ? 'هزینه' : 'درآمد'}
+              </span>
+            </div>
+
+            <div className="ob-kpi-grid">
+              <div className="ob-kpi-card">
+                <span className="ob-kpi-label">مجموع {sel.label}</span>
+                <strong className="ob-kpi-value tabular-nums">{displayMoney(sel.amount)}</strong>
+              </div>
+              <div className="ob-kpi-card">
+                <span className="ob-kpi-label">میانگین ماهانه {toFaDigits(catChartYear)}</span>
+                <strong className="ob-kpi-value tabular-nums">{displayMoney(categoryOverview.monthlyAverage)}</strong>
+              </div>
+              <div className={`ob-kpi-card${compareClass}`}>
+                <span className="ob-kpi-label">نسبت به {categoryOverview.prevMonthLabel}</span>
+                <strong className="ob-kpi-value tabular-nums">{compareText}</strong>
+              </div>
+            </div>
+
+            <CategoryMonthlyBarChart
+              points={categoryOverview.points}
+              selectedMonth={catChartMonth}
+              prevMonth={prevMonthInSameYear}
+              average={categoryOverview.monthlyAverage}
+              kind={kind}
+              categoryName={category.name}
+              onSelectMonth={(m) => setCatChartMonth(m)}
+            />
+
+            <div className="home-legend" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+              <span><i className={`dot ${isExpense ? 'cat-exp' : 'cat-inc'}`} />ماه انتخاب‌شده</span>
+              <span><i className={`dot ${isExpense ? 'cat-exp-soft' : 'cat-inc-soft'}`} />سایر ماه‌ها</span>
+              <span><i className="legend-avg-line" />میانگین سالانه</span>
+            </div>
+
+            <div className="cat-chart-footer">
+              <span>
+                مجموع سال {toFaDigits(catChartYear)}: <strong className="tabular-nums">{displayMoney(categoryOverview.yearTotal)}</strong>
+              </span>
+              {categoryOverview.peakMonth ? (
+                <span>
+                  بیشترین ماه: <strong>{categoryOverview.peakMonth.label}</strong> ({displayMoney(categoryOverview.peakMonth.amount)})
+                </span>
+              ) : (
+                <span>تراکنشی برای این دسته در سال {toFaDigits(catChartYear)} ثبت نشده</span>
+              )}
+            </div>
           </section>
         )
       }
@@ -1629,6 +1869,122 @@ function InstallmentsMonthlyBarChart({
             </g>
           )
         })}
+      </svg>
+    </div>
+  )
+}
+
+function CategoryMonthlyBarChart({
+  points,
+  selectedMonth,
+  prevMonth,
+  average,
+  kind,
+  categoryName,
+  onSelectMonth,
+}: {
+  points: MonthlyCategoryPoint[]
+  selectedMonth: number
+  prevMonth: number | null
+  average: number
+  kind: 'expense' | 'income'
+  categoryName: string
+  onSelectMonth: (month: number) => void
+}) {
+  const maxVal = Math.max(1, average, ...points.map((pt) => pt.amount))
+  const width = 480
+  const height = 162
+  const padX = 16
+  const top = 16
+  const base = 122
+  const usableW = width - padX * 2
+  const slotW = usableW / 12
+  const barW = Math.min(22, slotW * 0.62)
+  const isExpense = kind === 'expense'
+  const activeColor = isExpense ? 'var(--hy-teal)' : 'var(--hy-income)'
+  const bandFill = isExpense ? 'rgba(13, 148, 136, 0.12)' : 'rgba(22, 163, 74, 0.12)'
+  const avgY = average > 0 ? base - (average / maxVal) * (base - top) : null
+
+  return (
+    <div style={{ width: '100%', overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+      <svg
+        className="home-chart"
+        viewBox={`0 0 ${width} ${height}`}
+        style={{ minWidth: 380, width: '100%', height: 162, display: 'block' }}
+        role="img"
+        aria-label={`نمودار مقایسه ماهانه دسته ${categoryName}`}
+      >
+        {[0, 0.5, 1].map((frac) => {
+          const y = base - frac * (base - top)
+          return <line key={frac} x1={padX} x2={width - padX} y1={y} y2={y} className="grid" />
+        })}
+
+        {points.map((pt, idx) => {
+          // RTL visual order: Farvardin on the right, Esfand on the left
+          const cx = padX + (11 - idx + 0.5) * slotW
+          const x = cx - barW / 2
+          const isSelected = pt.month === selectedMonth
+          const isPrev = prevMonth !== null && pt.month === prevMonth
+          const barH = pt.amount > 0 ? Math.max(3, (pt.amount / maxVal) * (base - top)) : 0
+
+          return (
+            <g
+              key={pt.month}
+              onClick={() => onSelectMonth(pt.month)}
+              style={{ cursor: 'pointer' }}
+            >
+              {isSelected ? (
+                <rect
+                  x={cx - slotW / 2 + 2}
+                  y={top - 6}
+                  width={slotW - 4}
+                  height={base - top + 36}
+                  rx={8}
+                  fill={bandFill}
+                />
+              ) : null}
+
+              {barH > 0 ? (
+                <rect
+                  x={x}
+                  y={base - barH}
+                  width={barW}
+                  height={barH}
+                  rx={4}
+                  fill={activeColor}
+                  opacity={isSelected ? 1 : isPrev ? 0.68 : 0.36}
+                />
+              ) : (
+                <rect x={x} y={base - 2} width={barW} height={2} rx={1} fill="rgba(148, 163, 184, 0.38)" />
+              )}
+
+              <text
+                x={cx}
+                y="144"
+                textAnchor="middle"
+                fontSize="11"
+                fontWeight={isSelected ? 800 : isPrev ? 700 : 500}
+                fill={isSelected ? activeColor : 'currentColor'}
+              >
+                {pt.shortLabel}
+              </text>
+            </g>
+          )
+        })}
+
+        {avgY !== null ? (
+          <line
+            x1={padX}
+            x2={width - padX}
+            y1={avgY}
+            y2={avgY}
+            stroke="var(--hy-text-secondary)"
+            strokeWidth="1.4"
+            strokeDasharray="4 4"
+            opacity="0.72"
+            pointerEvents="none"
+          />
+        ) : null}
       </svg>
     </div>
   )

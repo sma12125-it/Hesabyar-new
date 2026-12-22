@@ -1284,6 +1284,12 @@ html, body {
   background: rgba(245, 158, 11, 0.14);
   border-color: rgba(245, 158, 11, 0.3);
 }
+.badge.due-today {
+  color: #9a3412;
+  background: rgba(249, 115, 22, 0.18);
+  border-color: rgba(234, 88, 12, 0.45);
+  font-weight: 800;
+}
 .badge.ok, .badge.paid {
   color: var(--hy-teal-deep);
   background: rgba(13, 148, 136, 0.1);
@@ -1378,6 +1384,12 @@ html, body {
   background: rgba(220, 38, 38, 0.14);
   border-color: rgba(220, 38, 38, 0.35);
 }
+.inst-num.due-today {
+  color: #9a3412;
+  background: rgba(249, 115, 22, 0.22);
+  border-color: rgba(234, 88, 12, 0.55);
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.14);
+}
 .inst-info { flex: 1; min-width: 0; }
 .inst-info .title {
   font-size: 13px;
@@ -1390,6 +1402,7 @@ html, body {
   margin-top: 2px;
 }
 .inst-info .sub.danger { color: #991b1b; font-weight: 600; }
+.inst-info .sub.due-today { color: #c2410c; font-weight: 800; }
 .inst-side { text-align: left; flex-shrink: 0; }
 .inst-amt {
   font-size: 13.5px;
@@ -1412,6 +1425,18 @@ html, body {
     165deg,
     rgba(254, 226, 226, 0.35) 0%,
     rgba(255, 255, 255, 0.06) 100%
+  ) !important;
+}
+.inst-row.highlight-due-today,
+.plan-card.highlight-due-today {
+  box-shadow:
+    0 0 0 1.75px rgba(234, 88, 12, 0.55),
+    0 8px 22px rgba(249, 115, 22, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  background: linear-gradient(
+    165deg,
+    rgba(255, 237, 213, 0.52) 0%,
+    rgba(254, 243, 199, 0.22) 100%
   ) !important;
 }
 

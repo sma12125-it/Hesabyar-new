@@ -2,6 +2,7 @@ export type DashboardWidgetId =
   | 'kpis'
   | 'insight'
   | 'installmentsChart'
+  | 'categoryMonthlyChart'
   | 'obligations'
   | 'pending'
   | 'cashflow'
@@ -33,6 +34,12 @@ export const WIDGET_CATALOG: DashboardWidgetMeta[] = [
     id: 'installmentsChart',
     title: 'اقساط و بدهی‌های ماهانه',
     description: 'نمودار ماهانه و خلاصه کل اقساط',
+    preview: 'bars',
+  },
+  {
+    id: 'categoryMonthlyChart',
+    title: 'مقایسه ماهانه دسته‌بندی',
+    description: 'نمودار مقایسه‌ای ۱۲ ماهه بر اساس دسته انتخابی',
     preview: 'bars',
   },
   {
@@ -81,6 +88,7 @@ export const DEFAULT_WIDGET_ORDER: DashboardWidgetId[] = [
   'kpis',
   'insight',
   'installmentsChart',
+  'categoryMonthlyChart',
   'obligations',
   'pending',
   'cashflow',

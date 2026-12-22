@@ -1697,6 +1697,21 @@ html:not([data-theme='glass']) .badge.due-soon {
   color: var(--hy-expense) !important;
   background: var(--hy-danger-soft) !important;
 }
+html:not([data-theme='glass']) .badge.due-today {
+  color: #ea580c !important;
+  background: rgba(249, 115, 22, 0.16) !important;
+  border-color: rgba(234, 88, 12, 0.45) !important;
+}
+html:not([data-theme='glass']) .inst-num.due-today {
+  color: #ea580c !important;
+  background: rgba(249, 115, 22, 0.18) !important;
+  border-color: rgba(234, 88, 12, 0.5) !important;
+}
+html:not([data-theme='glass']) .inst-row.highlight-due-today,
+html:not([data-theme='glass']) .plan-card.highlight-due-today {
+  box-shadow: 0 0 0 1.75px rgba(234, 88, 12, 0.52), 0 6px 18px rgba(249, 115, 22, 0.12) !important;
+  background: color-mix(in srgb, #f97316 14%, var(--glass-chrome)) !important;
+}
 html:not([data-theme='glass']) .badge.ok,
 html:not([data-theme='glass']) .badge.paid {
   color: var(--hy-income) !important;

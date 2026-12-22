@@ -1122,6 +1122,7 @@ export function InstallmentsPage({
               {sortedDebts.map((d, idx, arr) => {
                 const nextDue = debtNextDueDate(d)
                 const isOverdue = d.status === 'active' && Boolean(nextDue && nextDue < today)
+                const isDueToday = d.status === 'active' && Boolean(nextDue && nextDue === today)
                 const isShared = isIncomingSharedAsset(d, myUserId)
                 const isInstallmentDebt = isDebtInstallmentMode(d) && Boolean(d.installments?.length)
                 const paidInst = isInstallmentDebt ? debtPaidCount(d) : 0
@@ -1205,7 +1206,7 @@ export function InstallmentsPage({
                         onDelete={isShared ? undefined : () => void handleDeleteDebt(d.id)}
                       >
                         <div
-                          className="plan-card lg-row"
+                          className={`plan-card lg-row${isDueToday ? ' highlight-due-today' : ''}`}
                           style={{ textAlign: 'right', cursor: 'pointer', width: '100%' }}
                           onClick={() => {
                             if (isShared) {
@@ -1243,15 +1244,17 @@ export function InstallmentsPage({
                                 {d.status === 'settled'
                                   ? `تسویه شده در تاریخ ${d.settledAt ? formatPersianDateFull(d.settledAt) : 'نامشخص'}`
                                   : isInstallmentDebt
-                                    ? `اقساطی · ${toFaDigits(paidInst)} از ${toFaDigits(totalInst)} قسط پرداخت شده${nextDue ? ` · قسط بعدی: ${formatPersianDateFull(nextDue)}` : ''}`
+                                    ? `اقساطی · ${toFaDigits(paidInst)} از ${toFaDigits(totalInst)} قسط پرداخت شده${nextDue ? (isDueToday ? ` · سررسید شده (امروز)` : ` · قسط بعدی: ${formatPersianDateFull(nextDue)}`) : ''}`
                                     : d.dueDate
-                                      ? `موعد سررسید بازپرداخت: ${formatPersianDateFull(d.dueDate)}`
+                                      ? isDueToday
+                                        ? <span style={{ color: '#c2410c', fontWeight: 800 }}>🔔 سررسید شده (امروز) · {formatPersianDateFull(d.dueDate)}</span>
+                                        : `موعد سررسید بازپرداخت: ${formatPersianDateFull(d.dueDate)}`
                                       : 'بدون موعد بازپرداخت مشخص'}
                               </div>
                             </div>
                             <div className="plan-right">
-                              <span className={`badge ${d.status === 'settled' ? 'ok' : isOverdue ? 'overdue' : 'pending'}`}>
-                                {d.status === 'settled' ? 'تسویه شده' : isOverdue ? 'سررسید گذشته' : 'جاری'}
+                              <span className={`badge ${d.status === 'settled' ? 'ok' : isOverdue ? 'overdue' : isDueToday ? 'due-today' : 'pending'}`}>
+                                {d.status === 'settled' ? 'تسویه شده' : isOverdue ? 'سررسید گذشته' : isDueToday ? 'سررسید امروز' : 'جاری'}
                               </span>
                               <div className={`plan-amount ${d.direction === 'borrowed' ? 'down' : 'up'}`}>
                                 {formatMoney(isInstallmentDebt && d.status === 'active' ? remainingInst : d.amount)}
@@ -1279,6 +1282,7 @@ export function InstallmentsPage({
                               {d.installments.map((item) => {
                                 const paid = item.status === 'paid'
                                 const itemOverdue = !paid && item.dueDate < today
+                                const itemDueToday = !paid && item.dueDate === today
                                 return (
                                   <div
                                     key={item.id}
@@ -1289,12 +1293,28 @@ export function InstallmentsPage({
                                       gap: 8,
                                       padding: '7px 10px',
                                       borderRadius: 10,
-                                      background: paid ? 'rgba(16, 185, 129, 0.12)' : itemOverdue ? 'rgba(239, 68, 68, 0.1)' : 'rgba(255, 255, 255, 0.05)',
+                                      background: paid
+                                        ? 'rgba(16, 185, 129, 0.12)'
+                                        : itemOverdue
+                                          ? 'rgba(239, 68, 68, 0.1)'
+                                          : itemDueToday
+                                            ? 'rgba(249, 115, 22, 0.16)'
+                                            : 'rgba(255, 255, 255, 0.05)',
+                                      border: itemDueToday ? '1.5px solid rgba(234, 88, 12, 0.55)' : undefined,
                                       fontSize: 11.5,
                                     }}
                                   >
                                     <div>
                                       <b>قسط {toFaDigits(item.index)}</b> · {formatPersianDateFull(item.dueDate)} · {formatMoney(item.amount)}
+                                      {itemDueToday ? (
+                                        <span style={{ color: '#c2410c', fontWeight: 800, marginRight: 6 }}>
+                                          · 🔔 سررسید شده (امروز)
+                                        </span>
+                                      ) : itemOverdue ? (
+                                        <span style={{ color: 'var(--hy-expense)', fontWeight: 700, marginRight: 6 }}>
+                                          · معوق
+                                        </span>
+                                      ) : null}
                                     </div>
                                     {!isShared ? (
                                       <button
@@ -1574,6 +1594,7 @@ export function InstallmentsPage({
               {sortedCheques.map((c, idx, arr) => {
                 const statusMeta = CHEQUE_STATUS_LABEL[c.status]
                 const isOverdue = c.status === 'pending' && c.dueDate < today
+                const isDueToday = c.status === 'pending' && c.dueDate === today
                 const isCleared = c.status === 'cleared'
                 const isShared = isIncomingSharedAsset(c, myUserId)
 
@@ -1653,7 +1674,7 @@ export function InstallmentsPage({
                         onDelete={isShared ? undefined : () => void handleDeleteCheque(c.id)}
                       >
                         <div
-                          className="plan-card lg-row"
+                          className={`plan-card lg-row${isDueToday ? ' highlight-due-today' : ''}`}
                           style={{ textAlign: 'right', cursor: 'pointer', width: '100%' }}
                           onClick={() => {
                             if (isShared) {
@@ -1690,13 +1711,15 @@ export function InstallmentsPage({
                               <div className="plan-meta">
                                 {isCleared
                                   ? `وصول شده در تاریخ: ${c.clearedAt ? formatPersianDateFull(c.clearedAt) : 'نامشخص'}`
-                                  : `سررسید: ${formatPersianDateFull(c.dueDate)}`}
+                                  : isDueToday
+                                    ? <span style={{ color: '#c2410c', fontWeight: 800 }}>🔔 سررسید شده (امروز) · {formatPersianDateFull(c.dueDate)}</span>
+                                    : `سررسید: ${formatPersianDateFull(c.dueDate)}`}
                                 {c.sayadId ? ` · صیاد: ${toFaDigits(c.sayadId.slice(-4))}` : ''}
                               </div>
                             </div>
                             <div className="plan-right">
-                              <span className={`badge ${isOverdue ? 'overdue' : statusMeta.className}`}>
-                                {isOverdue ? 'معوق' : statusMeta.label}
+                              <span className={`badge ${isOverdue ? 'overdue' : isDueToday ? 'due-today' : statusMeta.className}`}>
+                                {isOverdue ? 'معوق' : isDueToday ? 'سررسید امروز' : statusMeta.label}
                               </span>
                               <div className={`plan-amount ${c.direction === 'payable' ? 'down' : 'up'}`}>
                                 {formatMoney(c.amount)}
@@ -1839,6 +1862,7 @@ export function PlanCard({
   const next = items
     .filter((i) => i.status !== 'paid' && !i.transactionId)
     .sort((a, b) => a.index - b.index)[0]
+  const isDueToday = plan.status === 'active' && overdue === 0 && Boolean(next && next.dueDate === today)
   const percent = plan.totalCount > 0 ? Math.round((paid / plan.totalCount) * 100) : 0
 
   return (
@@ -1847,7 +1871,7 @@ export function PlanCard({
       onDelete={!isShared && actions ? () => actions.deletePlan(plan.id) : undefined}
     >
       <div
-        className="plan-card lg-row"
+        className={`plan-card lg-row${isDueToday ? ' highlight-due-today' : ''}`}
         role="button"
         tabIndex={0}
         style={{ width: '100%', textAlign: 'right', cursor: 'pointer' }}
@@ -1900,13 +1924,15 @@ export function PlanCard({
                 : plan.status === 'completed'
                   ? 'همه اقساط پرداخت شد'
                   : next
-                    ? `سررسید بعدی: ${formatPersianDateFull(next.dueDate)}`
+                    ? isDueToday
+                      ? <span style={{ color: '#c2410c', fontWeight: 800 }}>🔔 سررسید شده (امروز) · {formatPersianDateFull(next.dueDate)}</span>
+                      : `سررسید بعدی: ${formatPersianDateFull(next.dueDate)}`
                     : 'بدون سررسید مانده'}
             </div>
           </div>
           <div className="plan-right">
-            <span className={`badge ${plan.status === 'archived' ? 'pending' : badge}`}>
-              {plan.status === 'archived' ? 'آرشیو' : plan.status === 'completed' ? 'تمام' : BADGE_LABEL[badge]}
+            <span className={`badge ${plan.status === 'archived' ? 'pending' : isDueToday ? 'due-today' : badge}`}>
+              {plan.status === 'archived' ? 'آرشیو' : plan.status === 'completed' ? 'تمام' : isDueToday ? 'سررسید امروز' : BADGE_LABEL[badge]}
             </span>
             <div className="plan-amount">
               {formatMoney(plan.installmentAmount)}

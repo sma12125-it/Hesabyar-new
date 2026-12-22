@@ -1,6 +1,6 @@
 import { JALALI_MONTHS, addJalaliMonths, isoToJalali } from './jalaali'
 import { isDebtInstallmentMode } from './debts'
-import type { DebtLoan, InstallmentItem } from '../types'
+import type { DebtLoan, InstallmentItem, Transaction } from '../types'
 
 export interface MonthlyObligationPoint {
   year: number
@@ -154,4 +154,108 @@ export function buildInstallmentDebtOverview(
 export function stepJalaliMonth(year: number, month: number, delta: number): { year: number; month: number } {
   const next = addJalaliMonths(year, month, delta)
   return { year: next.jy, month: next.jm }
+}
+
+export interface MonthlyCategoryPoint {
+  year: number
+  month: number // 1..12
+  label: string
+  shortLabel: string
+  amount: number
+  txCount: number
+}
+
+export interface CategoryMonthlyOverview {
+  points: MonthlyCategoryPoint[]
+  selectedMonthPoint: MonthlyCategoryPoint
+  prevMonthAmount: number
+  prevMonthLabel: string
+  prevMonthYear: number
+  deltaFromPrev: number
+  deltaPercent: number | null
+  yearTotal: number
+  activeMonthCount: number
+  monthlyAverage: number
+  maxMonthAmount: number
+  peakMonth: MonthlyCategoryPoint | null
+}
+
+export function buildCategoryMonthlyOverview(
+  selectedYear: number,
+  selectedMonth: number,
+  categoryId: string,
+  kind: 'expense' | 'income',
+  transactions: Transaction[],
+): CategoryMonthlyOverview {
+  const safeMonth = Math.min(12, Math.max(1, Math.floor(selectedMonth) || 1))
+  const prev = addJalaliMonths(selectedYear, safeMonth, -1)
+  const prevMonthLabel = JALALI_MONTHS[prev.jm - 1] ?? String(prev.jm)
+
+  const points: MonthlyCategoryPoint[] = Array.from({ length: 12 }, (_, idx) => {
+    const m = idx + 1
+    const fullName = JALALI_MONTHS[idx] ?? String(m)
+    return {
+      year: selectedYear,
+      month: m,
+      label: fullName,
+      shortLabel: fullName.slice(0, 3),
+      amount: 0,
+      txCount: 0,
+    }
+  })
+
+  let prevMonthAmount = 0
+
+  for (const tx of transactions) {
+    if (tx.kind !== kind || tx.categoryId !== categoryId) continue
+    const j = isoToJalali(tx.date)
+    if (!j) continue
+    const amt = Math.max(0, Number(tx.amount) || 0)
+
+    if (j.jy === selectedYear) {
+      const pt = points[j.jm - 1]
+      if (pt) {
+        pt.amount += amt
+        pt.txCount += 1
+      }
+    }
+
+    if (j.jy === prev.jy && j.jm === prev.jm) {
+      prevMonthAmount += amt
+    }
+  }
+
+  let yearTotal = 0
+  let activeMonthCount = 0
+  let maxMonthAmount = 0
+  let peakMonth: MonthlyCategoryPoint | null = null
+
+  for (const pt of points) {
+    yearTotal += pt.amount
+    if (pt.amount > 0) activeMonthCount += 1
+    if (pt.amount > maxMonthAmount) {
+      maxMonthAmount = pt.amount
+      peakMonth = pt
+    }
+  }
+
+  const selectedMonthPoint = points[safeMonth - 1]!
+  const monthlyAverage = activeMonthCount > 0 ? Math.round(yearTotal / activeMonthCount) : 0
+  const deltaFromPrev = selectedMonthPoint.amount - prevMonthAmount
+  const deltaPercent = prevMonthAmount > 0 ? Math.round((deltaFromPrev / prevMonthAmount) * 100) : null
+
+  return {
+    points,
+    selectedMonthPoint,
+    prevMonthAmount,
+    prevMonthLabel,
+    prevMonthYear: prev.jy,
+    deltaFromPrev,
+    deltaPercent,
+    yearTotal,
+    activeMonthCount,
+    monthlyAverage,
+    maxMonthAmount,
+    peakMonth,
+  }
 }
