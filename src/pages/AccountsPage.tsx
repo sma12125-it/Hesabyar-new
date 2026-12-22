@@ -331,8 +331,17 @@ export function AccountsPage({
     }
   }
 
+  const totalPositiveSum =
+    Math.max(0, cashTotal) + Math.max(0, creditTotal) + Math.max(0, investmentTotal)
+  const cashPct = totalPositiveSum > 0 ? Math.max(0, (Math.max(0, cashTotal) / totalPositiveSum) * 100) : 0
+  const creditPct = totalPositiveSum > 0 ? Math.max(0, (Math.max(0, creditTotal) / totalPositiveSum) * 100) : 0
+  const investPct = totalPositiveSum > 0 ? Math.max(0, (Math.max(0, investmentTotal) / totalPositiveSum) * 100) : 0
+
   return (
-    <div className="app-scroll page-accounts" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
+    <div
+      className={`app-scroll page-accounts acc-tone-${activeTab}`}
+      onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}
+    >
       {/* Single-line Compact Header */}
       <header className="acc-header">
         <div className="acc-header-title">
@@ -443,31 +452,62 @@ export function AccountsPage({
         </section>
       ) : null}
 
-      {/* Unified 3-Column Classification Strip (replaces 3 giant KPI cards + duplicate tabs) */}
-      <div className="acc-class-strip" role="tablist" aria-label="طبقه‌بندی حساب‌ها">
-        {classifications.map((cls) => {
-          const isActive = activeTab === cls.key
-          const count = subTab === 'accounts' ? cls.accountCount : cls.cardCount
-          return (
-            <button
-              key={cls.key}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              className={`acc-class-card tone-${cls.tone}${isActive ? ' active' : ''}`}
-              onClick={() => setActiveTab(cls.key)}
-            >
-              <span className="acc-class-label">
-                <span>{cls.shortLabel}</span>
-                <span className="acc-class-count">({toFaDigits(count)})</span>
-              </span>
-              <span className="acc-class-total">{formatMoney(cls.total, false)}</span>
-              <span className="acc-class-meta">
-                {toFaDigits(cls.accountCount)} حساب · {toFaDigits(cls.cardCount)} کارت
-              </span>
-            </button>
-          )
-        })}
+      {/* Unified 3-Column Vibrant Classification Strip */}
+      <div className="acc-class-wrap">
+        <div className="acc-class-strip" role="tablist" aria-label="طبقه‌بندی حساب‌ها">
+          {classifications.map((cls) => {
+            const isActive = activeTab === cls.key
+            const count = subTab === 'accounts' ? cls.accountCount : cls.cardCount
+            return (
+              <button
+                key={cls.key}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={`acc-class-card tone-${cls.tone}${isActive ? ' active' : ''}`}
+                onClick={() => setActiveTab(cls.key)}
+              >
+                <span className="acc-class-top">
+                  <span className="acc-class-label">
+                    <span>{cls.shortLabel}</span>
+                    <span className="acc-class-count">({toFaDigits(count)})</span>
+                  </span>
+                  <span className="acc-class-badge" aria-hidden="true">
+                    {cls.tone === 'cash' ? (
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="2" y="6" width="20" height="12" rx="2" />
+                        <circle cx="12" cy="12" r="2.5" />
+                      </svg>
+                    ) : cls.tone === 'credit' ? (
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="2" y="5" width="20" height="14" rx="2" />
+                        <path d="M2 10h20" />
+                      </svg>
+                    ) : (
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="m22 7-8.5 8.5-5-5L2 17" />
+                        <path d="M16 7h6v6" />
+                      </svg>
+                    )}
+                  </span>
+                </span>
+                <span className="acc-class-total">{formatMoney(cls.total, false)}</span>
+                <span className="acc-class-meta">
+                  {toFaDigits(cls.accountCount)} حساب · {toFaDigits(cls.cardCount)} کارت
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Live Color Proportion Bar */}
+        {totalPositiveSum > 0 ? (
+          <div className="acc-ratio-bar" aria-hidden="true">
+            {cashPct > 0 ? <span className="seg-cash" style={{ width: `${cashPct}%` }} /> : null}
+            {creditPct > 0 ? <span className="seg-credit" style={{ width: `${creditPct}%` }} /> : null}
+            {investPct > 0 ? <span className="seg-investment" style={{ width: `${investPct}%` }} /> : null}
+          </div>
+        ) : null}
       </div>
 
       {/* Single Unified Toolbar: Accounts/Cards Switch + Clean Sort Dropdown */}
@@ -555,7 +595,7 @@ export function AccountsPage({
               </button>
             </div>
           ) : (
-            <div className="acct-list acc-list-compact">
+            <div className="acct-list acc-list-compact acc-ledger-card">
               {currentTabAccounts.map((account, idx) => (
                 <div key={account.id} className="acc-item-wrap">
                   {accountSort === 'manual' ? (
@@ -620,7 +660,7 @@ export function AccountsPage({
               <div className="section-head">
                 <h2>آرشیو ({toFaDigits(currentTabArchived.length)})</h2>
               </div>
-              <div className="acct-list acc-list-compact">
+              <div className="acct-list acc-list-compact acc-ledger-card">
                 {currentTabArchived.map((account) => (
                   <AccountRow
                     key={account.id}

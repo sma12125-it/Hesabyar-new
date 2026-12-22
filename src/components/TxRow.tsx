@@ -9,6 +9,7 @@ import { useExtras } from '../store/Extras'
 import { SwipeRow } from './SwipeRow'
 import { useUiActions } from './UiActions'
 import { isIncomingSharedAsset } from '../lib/userShare'
+import { getAccountVisual } from '../lib/accountVisual'
 
 export function txTitle(tx: Transaction, accounts: Account[], categories: Parameters<typeof getCategory>[1] = []): string {
   if (tx.kind === 'transferOut' || tx.kind === 'transferIn') {
@@ -152,14 +153,32 @@ export const AccountRow = memo(function AccountRow({
   const { formatMoney, unitLabel } = useExtras()
   const canSwipe = !account.archived && Boolean(actions)
   const accountPockets = (pockets ?? []).filter((p) => p.accountId === account.id && !p.archived)
+  const visual = getAccountVisual(account)
+  const balState = account.balance < 0 ? 'is-neg' : account.balance === 0 ? 'is-zero' : 'is-pos'
 
   return (
     <SwipeRow
       onEdit={canSwipe ? () => actions!.editAccount(account.id) : undefined}
       onDelete={canSwipe ? () => actions!.deleteAccount(account.id) : undefined}
     >
-      <button className="acct-row lg-row" type="button" onClick={onClick}>
-        <div className="acct-ico" aria-hidden="true">{account.type === 'cash' ? '💵' : '🏦'}</div>
+      <button className={`acct-row lg-row ${balState}`} type="button" onClick={onClick}>
+        <div
+          className="acct-ico acct-ico-branded"
+          aria-hidden="true"
+          style={{
+            background: visual.bg,
+            boxShadow: `0 6px 14px -4px ${visual.shadow}`,
+          }}
+        >
+          {visual.kind === 'wallet' ? (
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+              <path d="M16 14h2" />
+            </svg>
+          ) : (
+            <span className={visual.label.length > 3 ? 'is-compact' : undefined}>{visual.label}</span>
+          )}
+        </div>
         <div className="acct-meta">
           <div className="acct-name">{account.name}</div>
           <div className="acct-sub">
@@ -178,9 +197,10 @@ export const AccountRow = memo(function AccountRow({
             ) : null}
           </div>
         </div>
-        <div className="acct-bal">
+        <div className={`acct-bal ${balState}`}>
           <span className="acct-bal-num">{formatMoney(account.balance, false)}</span>
           <span className="unit">{unitLabel}</span>
+          <span className="acct-chev" aria-hidden="true">‹</span>
         </div>
       </button>
     </SwipeRow>

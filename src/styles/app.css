@@ -6191,11 +6191,30 @@ body.hy-widget-dragging {
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
-/* ═══════════════ Accounts & Cards Compact Mobile Redesign ═══════════════ */
+/* ═══════════════ Accounts & Cards Vibrant Dashboard-Grade Redesign ═══════════════ */
 .page-accounts {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 13px;
+  padding-top: 8px;
+}
+
+.page-accounts.acc-tone-cash {
+  --acc-active-solid: #0d9488;
+  --acc-active-grad: linear-gradient(135deg, #0d9488 0%, #059669 100%);
+  --acc-active-shadow: rgba(13, 148, 136, 0.30);
+}
+
+.page-accounts.acc-tone-credit {
+  --acc-active-solid: #2563eb;
+  --acc-active-grad: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+  --acc-active-shadow: rgba(37, 99, 235, 0.30);
+}
+
+.page-accounts.acc-tone-investment {
+  --acc-active-solid: #7c3aed;
+  --acc-active-grad: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+  --acc-active-shadow: rgba(124, 58, 237, 0.30);
 }
 
 .acc-header {
@@ -6215,7 +6234,7 @@ body.hy-widget-dragging {
 
 .acc-header-title h1 {
   margin: 0;
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 800;
   line-height: 1.25;
   color: var(--hy-text);
@@ -6225,13 +6244,14 @@ body.hy-widget-dragging {
 .acc-menu-btn {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: 13px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--hy-input-bg, rgba(148, 163, 184, 0.14));
-  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.18));
+  background: var(--glass-chrome, rgba(255, 255, 255, 0.85));
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.22));
   color: var(--hy-text);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
   cursor: pointer;
   font-size: 18px;
   flex-shrink: 0;
@@ -6239,10 +6259,10 @@ body.hy-widget-dragging {
 
 .acc-primary-btn {
   height: 38px;
-  padding: 0 14px;
+  padding: 0 15px;
   border-radius: 12px;
   border: none;
-  background: var(--hy-teal);
+  background: var(--acc-active-grad, linear-gradient(135deg, #0d9488 0%, #059669 100%));
   color: #fff;
   font-family: inherit;
   font-size: 13px;
@@ -6253,15 +6273,16 @@ body.hy-widget-dragging {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.16s ease, opacity 0.16s ease;
+  box-shadow: 0 6px 16px -4px var(--acc-active-shadow, rgba(13, 148, 136, 0.32));
+  transition: transform 0.16s ease, box-shadow 0.2s ease, opacity 0.16s ease;
 }
 
 .acc-primary-btn:hover {
-  opacity: 0.92;
+  opacity: 0.94;
 }
 
 .acc-primary-btn:active {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
 .acc-primary-btn:focus-visible,
@@ -6269,10 +6290,16 @@ body.hy-widget-dragging {
 .acc-subtab:focus-visible,
 .acc-sort-select:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.25);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc-active-solid, #0d9488) 32%, transparent);
 }
 
-/* Unified 3-column Classification Strip */
+/* Vibrant 3-Column Classification Strip + Proportion Bar */
+.acc-class-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .acc-class-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -6282,100 +6309,211 @@ body.hy-widget-dragging {
 .acc-class-card {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 6px;
   min-width: 0;
-  min-height: 62px;
-  padding: 10px 6px;
-  border-radius: 14px;
-  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.2));
-  background: var(--glass-chrome, var(--hy-input-bg, rgba(148, 163, 184, 0.08)));
-  color: var(--hy-text);
+  min-height: 78px;
+  padding: 10px 9px;
+  border-radius: 16px;
+  border: 1px solid transparent;
   font-family: inherit;
   cursor: pointer;
-  text-align: center;
-  transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+  text-align: right;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease,
+    background 0.2s ease;
 }
 
 .acc-class-card:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
+}
+
+.acc-class-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
 }
 
 .acc-class-label {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 12px;
+  gap: 2px;
+  font-size: 11.5px;
   font-weight: 700;
-  color: var(--hy-text-secondary);
   white-space: nowrap;
   line-height: 1.2;
 }
 
 .acc-class-count {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  color: var(--hy-text-tertiary);
+  opacity: 0.78;
   font-variant-numeric: tabular-nums;
 }
 
+.acc-class-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .acc-class-total {
-  font-size: clamp(11.5px, 3vw, 15px);
-  font-weight: 800;
+  font-size: clamp(12px, 3.2vw, 15.5px);
+  font-weight: 900;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
-  color: var(--hy-text);
 }
 
 .acc-class-meta {
-  display: none;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--hy-text-tertiary);
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.75;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @media (min-width: 520px) {
   .acc-class-card {
-    padding: 12px 12px;
-    align-items: flex-start;
-    text-align: right;
+    padding: 13px 14px;
+    min-height: 92px;
+  }
+  .acc-class-label {
+    font-size: 13px;
+  }
+  .acc-class-badge {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
   }
   .acc-class-meta {
-    display: block;
+    font-size: 11px;
   }
 }
 
+/* Color Identity — Inactive (lively soft tint) */
+.acc-class-card.tone-cash {
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.13) 0%, rgba(13, 148, 136, 0.06) 100%);
+  border-color: rgba(13, 148, 136, 0.24);
+  color: #0f766e;
+}
+.acc-class-card.tone-cash .acc-class-badge {
+  background: rgba(13, 148, 136, 0.16);
+  color: #0d9488;
+}
+
+.acc-class-card.tone-credit {
+  background: linear-gradient(155deg, rgba(59, 130, 246, 0.13) 0%, rgba(14, 165, 233, 0.06) 100%);
+  border-color: rgba(37, 99, 235, 0.22);
+  color: #1d4ed8;
+}
+.acc-class-card.tone-credit .acc-class-badge {
+  background: rgba(37, 99, 235, 0.15);
+  color: #2563eb;
+}
+
+.acc-class-card.tone-investment {
+  background: linear-gradient(155deg, rgba(139, 92, 246, 0.14) 0%, rgba(168, 85, 247, 0.06) 100%);
+  border-color: rgba(124, 58, 237, 0.22);
+  color: #6d28d9;
+}
+.acc-class-card.tone-investment .acc-class-badge {
+  background: rgba(124, 58, 237, 0.15);
+  color: #7c3aed;
+}
+
+/* Dark theme compensation for inactive tinted cards */
+html[data-theme='dark'] .acc-class-card.tone-cash,
+html[data-theme='dark-obsidian'] .acc-class-card.tone-cash,
+html[data-theme='classic-navy'] .acc-class-card.tone-cash,
+html[data-theme='emerald-gold'] .acc-class-card.tone-cash,
+html[data-theme='cyber-neon'] .acc-class-card.tone-cash {
+  color: #5eead4;
+}
+html[data-theme='dark'] .acc-class-card.tone-credit,
+html[data-theme='dark-obsidian'] .acc-class-card.tone-credit,
+html[data-theme='classic-navy'] .acc-class-card.tone-credit,
+html[data-theme='emerald-gold'] .acc-class-card.tone-credit,
+html[data-theme='cyber-neon'] .acc-class-card.tone-credit {
+  color: #7dd3fc;
+}
+html[data-theme='dark'] .acc-class-card.tone-investment,
+html[data-theme='dark-obsidian'] .acc-class-card.tone-investment,
+html[data-theme='classic-navy'] .acc-class-card.tone-investment,
+html[data-theme='emerald-gold'] .acc-class-card.tone-investment,
+html[data-theme='cyber-neon'] .acc-class-card.tone-investment {
+  color: #d8b4fe;
+}
+
+/* Color Identity — Active (rich luminous gradient card with white type) */
 .acc-class-card.tone-cash.active {
-  border-color: var(--hy-teal);
-  background: color-mix(in srgb, var(--hy-teal) 14%, transparent);
+  background: linear-gradient(135deg, #0d9488 0%, #059669 100%);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #fff;
+  box-shadow: 0 10px 22px -8px rgba(13, 148, 136, 0.48);
 }
-.acc-class-card.tone-cash.active .acc-class-label,
-.acc-class-card.tone-cash.active .acc-class-total {
-  color: var(--hy-teal);
-}
-
 .acc-class-card.tone-credit.active {
-  border-color: var(--hy-transfer);
-  background: color-mix(in srgb, var(--hy-transfer) 14%, transparent);
+  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #fff;
+  box-shadow: 0 10px 22px -8px rgba(37, 99, 235, 0.48);
 }
-.acc-class-card.tone-credit.active .acc-class-label,
-.acc-class-card.tone-credit.active .acc-class-total {
-  color: var(--hy-transfer);
+.acc-class-card.tone-investment.active {
+  background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #fff;
+  box-shadow: 0 10px 22px -8px rgba(124, 58, 237, 0.48);
 }
 
-.acc-class-card.tone-investment.active {
-  border-color: var(--hy-violet);
-  background: color-mix(in srgb, var(--hy-violet) 14%, transparent);
+.acc-class-card.active .acc-class-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
 }
-.acc-class-card.tone-investment.active .acc-class-label,
-.acc-class-card.tone-investment.active .acc-class-total {
-  color: var(--hy-violet);
+.acc-class-card.active .acc-class-count,
+.acc-class-card.active .acc-class-meta {
+  opacity: 0.9;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* Live 5px Proportion Bar */
+.acc-ratio-bar {
+  display: flex;
+  gap: 2px;
+  height: 5px;
+  width: 100%;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.16);
+}
+.acc-ratio-bar .seg-cash {
+  background: linear-gradient(90deg, #0d9488, #10b981);
+  border-radius: 99px;
+  transition: width 0.3s ease;
+}
+.acc-ratio-bar .seg-credit {
+  background: linear-gradient(90deg, #2563eb, #0ea5e9);
+  border-radius: 99px;
+  transition: width 0.3s ease;
+}
+.acc-ratio-bar .seg-investment {
+  background: linear-gradient(90deg, #7c3aed, #a855f7);
+  border-radius: 99px;
+  transition: width 0.3s ease;
 }
 
 /* Single Unified Toolbar */
@@ -6391,16 +6529,17 @@ body.hy-widget-dragging {
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border-radius: 12px;
-  background: var(--hy-input-bg, rgba(148, 163, 184, 0.14));
-  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.18));
+  border-radius: 13px;
+  background: var(--glass-chrome, rgba(255, 255, 255, 0.85));
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.22));
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
   flex-shrink: 0;
 }
 
 .acc-subtab {
   height: 32px;
-  padding: 0 12px;
-  border-radius: 9px;
+  padding: 0 13px;
+  border-radius: 10px;
   border: none;
   background: transparent;
   color: var(--hy-text-secondary);
@@ -6409,13 +6548,13 @@ body.hy-widget-dragging {
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .acc-subtab.active {
-  background: var(--hy-teal);
+  background: var(--acc-active-grad, linear-gradient(135deg, #0d9488 0%, #059669 100%));
   color: #fff;
-  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.24);
+  box-shadow: 0 4px 12px -3px var(--acc-active-shadow, rgba(13, 148, 136, 0.38));
 }
 
 .acc-sort-control {
@@ -6424,9 +6563,10 @@ body.hy-widget-dragging {
   gap: 5px;
   height: 38px;
   padding: 0 10px 0 8px;
-  border-radius: 12px;
-  background: var(--hy-input-bg, rgba(148, 163, 184, 0.14));
-  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.24));
+  border-radius: 13px;
+  background: var(--glass-chrome, rgba(255, 255, 255, 0.85));
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.22));
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
   color: var(--hy-text-secondary);
   min-width: 0;
   max-width: 170px;
@@ -6434,7 +6574,7 @@ body.hy-widget-dragging {
 
 .acc-sort-control svg {
   flex-shrink: 0;
-  opacity: 0.8;
+  color: var(--acc-active-solid, var(--hy-teal));
 }
 
 select.acc-sort-select {
@@ -6453,10 +6593,121 @@ select.acc-sort-select {
   padding: 0;
 }
 
-/* Compact account list wrapper */
-.acc-list-compact {
-  gap: 7px;
+/* Grouped Clean Ledger Card on Mobile, 2-Column Elevated Grid on Desktop */
+.acc-ledger-card {
+  gap: 0;
   margin: 0;
+  border-radius: 20px;
+  background: var(--glass-chrome, #fff);
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.2));
+  box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+}
+
+.acc-ledger-card .acc-item-wrap {
+  position: relative;
+}
+
+.acc-ledger-card .acc-item-wrap + .acc-item-wrap::before,
+.acc-ledger-card > .swipe-wrap + .swipe-wrap::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 64px;
+  left: 14px;
+  height: 1px;
+  background: var(--hy-border-color, rgba(148, 163, 184, 0.18));
+  pointer-events: none;
+  z-index: 4;
+}
+
+.acc-ledger-card .acct-row.lg-row {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 11px 14px !important;
+  min-height: 62px !important;
+  transition: background-color 0.15s ease;
+}
+
+.acc-ledger-card .acct-row.lg-row:hover {
+  background: color-mix(in srgb, var(--acc-active-solid, #0d9488) 6%, transparent) !important;
+}
+
+.acc-ledger-card .acct-row.lg-row:active {
+  background: color-mix(in srgb, var(--acc-active-solid, #0d9488) 11%, transparent) !important;
+}
+
+/* Vibrant Branded Bank Avatar Tile */
+.acct-ico.acct-ico-branded {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 13px !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  color: #fff !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em;
+  display: grid !important;
+  place-items: center !important;
+  flex-shrink: 0 !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+.acct-ico.acct-ico-branded span.is-compact {
+  font-size: 9.5px;
+}
+
+/* Account Balance Hierarchy & Subtle Disclosure Chevron */
+.acct-list .acct-bal {
+  gap: 4px;
+  align-items: center;
+}
+
+.acct-list .acct-bal.is-pos .acct-bal-num {
+  color: var(--hy-text);
+  font-weight: 800;
+}
+
+.acct-list .acct-bal.is-zero .acct-bal-num,
+.acct-list .acct-bal.is-zero .unit {
+  color: var(--hy-text-tertiary);
+  font-weight: 600;
+}
+
+.acct-list .acct-bal.is-neg .acct-bal-num {
+  color: var(--hy-expense);
+  font-weight: 800;
+}
+
+.acct-chev {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--hy-text-tertiary);
+  opacity: 0.55;
+  margin-right: 4px;
+  font-weight: 400;
+}
+
+@media (min-width: 768px) {
+  .acc-ledger-card {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    overflow: visible;
+    gap: 10px;
+  }
+  .acc-ledger-card .acc-item-wrap + .acc-item-wrap::before,
+  .acc-ledger-card > .swipe-wrap + .swipe-wrap::before {
+    content: none;
+  }
+  .acc-ledger-card .acct-row.lg-row {
+    background: var(--glass-chrome, #fff) !important;
+    border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.2)) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 4px 16px -8px rgba(15, 23, 42, 0.12) !important;
+  }
 }
 
 .acc-item-wrap {
@@ -6477,6 +6728,7 @@ select.acc-sort-select {
   flex-direction: column;
   gap: 3px;
   flex-shrink: 0;
+  padding-right: 8px;
 }
 
 .acc-reorder-btn {
@@ -6500,11 +6752,12 @@ select.acc-sort-select {
 
 .acc-shared-info-btn {
   flex-shrink: 0;
-  height: 32px;
+  height: 30px;
   padding: 0 10px;
-  border-radius: 10px;
+  margin-left: 10px;
+  border-radius: 9px;
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   background: rgba(16, 185, 129, 0.14);
   color: var(--hy-income, #10b981);
@@ -6514,7 +6767,7 @@ select.acc-sort-select {
 }
 
 .acc-archived-section {
-  margin-top: 20px;
+  margin-top: 18px;
 }
 
 /* Pending Share Invitations Banner */
@@ -6703,6 +6956,15 @@ select.acc-sort-select {
 }
 
 @media (max-width: 390px) {
+  .acc-class-card {
+    padding: 9px 7px;
+    min-height: 74px;
+  }
+  .acc-class-badge {
+    width: 21px;
+    height: 21px;
+    border-radius: 7px;
+  }
   .acc-subtab {
     padding: 0 10px;
     font-size: 12px;
@@ -6715,6 +6977,7 @@ select.acc-sort-select {
     font-size: 12px;
   }
 }
+
 
 
 
