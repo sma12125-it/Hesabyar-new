@@ -52,10 +52,18 @@ function findScrollParent(el: HTMLElement | null): HTMLElement | null {
 export function usePointerReorder({
   items,
   enabled,
+  allowLongPress = true,
+  longPressDelay = 420,
+  refreshMetricsOnDragStart = false,
+  onEnterEditMode,
   onReorder,
 }: {
   items: string[]
   enabled: boolean
+  allowLongPress?: boolean
+  longPressDelay?: number
+  refreshMetricsOnDragStart?: boolean
+  onEnterEditMode?: () => void
   onReorder: (nextIds: string[]) => void
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -64,6 +72,8 @@ export function usePointerReorder({
   itemsRef.current = items
   const onReorderRef = useRef(onReorder)
   onReorderRef.current = onReorder
+  const onEnterEditModeRef = useRef(onEnterEditMode)
+  onEnterEditModeRef.current = onEnterEditMode
 
   const [dragState, setDragState] = useState<PointerDragState | null>(null)
   const dragRef = useRef<PointerDragState | null>(null)
@@ -71,6 +81,7 @@ export function usePointerReorder({
   const pendingHoldRef = useRef<PendingHold | null>(null)
   const autoScrollRafRef = useRef<number | null>(null)
   const autoScrollSpeedRef = useRef(0)
+  const lastPointerYRef = useRef(0)
 
   const registerItemRef = useCallback((id: string) => {
     return (el: HTMLElement | null) => {
@@ -86,36 +97,6 @@ export function usePointerReorder({
       autoScrollRafRef.current = null
     }
   }, [])
-
-  const updateAutoScroll = useCallback((clientY: number) => {
-    const scroller = findScrollParent(containerRef.current)
-    if (!scroller) return
-    const rect = scroller.getBoundingClientRect()
-    const edge = 76
-    let speed = 0
-    if (clientY < rect.top + edge) {
-      speed = -Math.ceil(((rect.top + edge - clientY) / edge) * 14)
-    } else if (clientY > rect.bottom - edge) {
-      speed = Math.ceil(((clientY - (rect.bottom - edge)) / edge) * 14)
-    }
-    autoScrollSpeedRef.current = speed
-    if (speed === 0) {
-      stopAutoScroll()
-      return
-    }
-    if (autoScrollRafRef.current === null) {
-      const tick = () => {
-        if (autoScrollSpeedRef.current === 0 || !dragRef.current) {
-          autoScrollRafRef.current = null
-          return
-        }
-        const s = findScrollParent(containerRef.current)
-        if (s) s.scrollTop += autoScrollSpeedRef.current
-        autoScrollRafRef.current = requestAnimationFrame(tick)
-      }
-      autoScrollRafRef.current = requestAnimationFrame(tick)
-    }
-  }, [stopAutoScroll])
 
   const captureMetrics = useCallback(() => {
     const order = itemsRef.current
@@ -146,6 +127,43 @@ export function usePointerReorder({
     return metrics.length
   }, [])
 
+  const updateAutoScroll = useCallback((clientY: number) => {
+    const scroller = findScrollParent(containerRef.current)
+    if (!scroller) return
+    const rect = scroller.getBoundingClientRect()
+    const edge = 76
+    let speed = 0
+    if (clientY < rect.top + edge) {
+      speed = -Math.ceil(((rect.top + edge - clientY) / edge) * 14)
+    } else if (clientY > rect.bottom - edge) {
+      speed = Math.ceil(((clientY - (rect.bottom - edge)) / edge) * 14)
+    }
+    autoScrollSpeedRef.current = speed
+    if (speed === 0) {
+      stopAutoScroll()
+      return
+    }
+    if (autoScrollRafRef.current === null) {
+      const tick = () => {
+        if (autoScrollSpeedRef.current === 0 || !dragRef.current) {
+          autoScrollRafRef.current = null
+          return
+        }
+        const s = findScrollParent(containerRef.current)
+        if (s) s.scrollTop += autoScrollSpeedRef.current
+        captureMetrics()
+        const refreshedIdx = computeInsertIndex(lastPointerYRef.current)
+        if (dragRef.current && refreshedIdx !== dragRef.current.insertIndex) {
+          const next = { ...dragRef.current, insertIndex: refreshedIdx }
+          dragRef.current = next
+          setDragState(next)
+        }
+        autoScrollRafRef.current = requestAnimationFrame(tick)
+      }
+      autoScrollRafRef.current = requestAnimationFrame(tick)
+    }
+  }, [captureMetrics, computeInsertIndex, stopAutoScroll])
+
   const clearHold = useCallback(() => {
     if (pendingHoldRef.current) {
       window.clearTimeout(pendingHoldRef.current.timer)
@@ -164,13 +182,17 @@ export function usePointerReorder({
     }
   }, [clearHold, stopAutoScroll])
 
-  const beginDrag = useCallback((id: string, pointerId: number, clientX: number, clientY: number) => {
+  const beginDrag = useCallback((id: string, pointerId: number, clientX: number, clientY: number, fromLongPress: boolean) => {
     clearHold()
+    if (fromLongPress && !enabled) {
+      onEnterEditModeRef.current?.()
+    }
     captureMetrics()
     const originIndex = itemsRef.current.indexOf(id)
     if (originIndex < 0) return
     const el = itemRefs.current.get(id)
     const rect = el?.getBoundingClientRect()
+    lastPointerYRef.current = clientY
     const insertIndex = computeInsertIndex(clientY)
     const next: PointerDragState = {
       id,
@@ -184,18 +206,37 @@ export function usePointerReorder({
     }
     dragRef.current = next
     setDragState(next)
+    if (refreshMetricsOnDragStart || fromLongPress) {
+      window.requestAnimationFrame(() => {
+        if (!dragRef.current || dragRef.current.pointerId !== pointerId) return
+        captureMetrics()
+        const refreshedIdx = computeInsertIndex(lastPointerYRef.current)
+        const nextFl = { ...dragRef.current, insertIndex: refreshedIdx }
+        dragRef.current = nextFl
+        setDragState(nextFl)
+      })
+      // Second frame safety after cards collapse into slim bars
+      window.setTimeout(() => {
+        if (!dragRef.current || dragRef.current.pointerId !== pointerId) return
+        captureMetrics()
+        const refreshedIdx = computeInsertIndex(lastPointerYRef.current)
+        const nextFl = { ...dragRef.current, insertIndex: refreshedIdx }
+        dragRef.current = nextFl
+        setDragState(nextFl)
+      }, 90)
+    }
     if (typeof document !== 'undefined') {
       document.body.classList.add('hy-item-dragging')
     }
     try {
-      navigator.vibrate?.(16)
+      navigator.vibrate?.(18)
     } catch {
       // ignore unsupported
     }
-  }, [captureMetrics, clearHold, computeInsertIndex])
+  }, [captureMetrics, clearHold, computeInsertIndex, enabled, refreshMetricsOnDragStart])
 
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled && !allowLongPress) {
       cancelDrag()
       return
     }
@@ -204,7 +245,9 @@ export function usePointerReorder({
       const fl = dragRef.current
       if (fl && e.pointerId === fl.pointerId) {
         e.preventDefault()
+        lastPointerYRef.current = e.clientY
         updateAutoScroll(e.clientY)
+        captureMetrics()
         const insertIndex = computeInsertIndex(e.clientY)
         const next: PointerDragState = { ...fl, x: e.clientX, y: e.clientY, insertIndex }
         dragRef.current = next
@@ -226,6 +269,7 @@ export function usePointerReorder({
     const onUp = (e: PointerEvent) => {
       const fl = dragRef.current
       if (fl && e.pointerId === fl.pointerId) {
+        captureMetrics()
         const finalInsert = computeInsertIndex(e.clientY)
         const currentOrder = itemsRef.current
         const fromIdx = fl.originIndex
@@ -274,7 +318,7 @@ export function usePointerReorder({
       window.removeEventListener('keydown', onKey)
       cancelDrag()
     }
-  }, [cancelDrag, clearHold, computeInsertIndex, enabled, updateAutoScroll])
+  }, [allowLongPress, cancelDrag, captureMetrics, clearHold, computeInsertIndex, enabled, updateAutoScroll])
 
   const startHandleDrag = useCallback((e: ReactPointerEvent<HTMLElement>, id: string) => {
     if (!enabled) return
@@ -282,16 +326,17 @@ export function usePointerReorder({
     if (dragRef.current) return
     e.stopPropagation()
     e.preventDefault()
-    beginDrag(id, e.pointerId, e.clientX, e.clientY)
+    beginDrag(id, e.pointerId, e.clientX, e.clientY, false)
   }, [beginDrag, enabled])
 
   const startLongPressDrag = useCallback((e: ReactPointerEvent<HTMLElement>, id: string) => {
-    if (!enabled) return
+    if (!allowLongPress && !enabled) return
     if (e.button !== 0 && e.pointerType === 'mouse') return
     const target = e.target as HTMLElement | null
-    if (target?.closest('.hy-drag-handle')) return
+    if (target?.closest('.hy-drag-handle') || target?.closest('button.cat-mini') || target?.closest('.acc-shared-info-btn')) return
     if (dragRef.current) return
     const { pointerId, clientX, clientY } = e
+    const delay = enabled ? 200 : longPressDelay
     clearHold()
     pendingHoldRef.current = {
       id,
@@ -300,10 +345,10 @@ export function usePointerReorder({
       startY: clientY,
       timer: window.setTimeout(() => {
         if (!pendingHoldRef.current || pendingHoldRef.current.pointerId !== pointerId) return
-        beginDrag(id, pointerId, clientX, clientY)
-      }, 220),
+        beginDrag(id, pointerId, clientX, clientY, true)
+      }, delay),
     }
-  }, [beginDrag, clearHold, enabled])
+  }, [allowLongPress, beginDrag, clearHold, enabled, longPressDelay])
 
   const moveByStep = useCallback((id: string, delta: -1 | 1) => {
     const order = itemsRef.current

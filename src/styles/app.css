@@ -6199,6 +6199,10 @@ body.hy-widget-dragging {
   padding-top: 8px;
 }
 
+.page-accounts > * {
+  flex-shrink: 0;
+}
+
 .page-accounts.acc-tone-cash {
   --acc-active-solid: #0d9488;
   --acc-active-grad: linear-gradient(135deg, #0d9488 0%, #059669 100%);
@@ -6555,6 +6559,38 @@ html[data-theme='cyber-neon'] .acc-class-card.tone-investment {
   background: var(--acc-active-grad, linear-gradient(135deg, #0d9488 0%, #059669 100%));
   color: #fff;
   box-shadow: 0 4px 12px -3px var(--acc-active-shadow, rgba(13, 148, 136, 0.38));
+}
+
+.acc-sort-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.acc-reedit-btn {
+  width: 36px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--acc-active-solid, #0d9488) 32%, transparent);
+  background: color-mix(in srgb, var(--acc-active-solid, #0d9488) 10%, var(--glass-chrome, #fff));
+  color: var(--acc-active-solid, var(--hy-teal));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  transition: transform 0.14s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.acc-reedit-btn:hover {
+  background: color-mix(in srgb, var(--acc-active-solid, #0d9488) 16%, var(--glass-chrome, #fff));
+  border-color: var(--acc-active-solid, var(--hy-teal));
+}
+
+.acc-reedit-btn:active {
+  transform: scale(0.94);
 }
 
 .acc-sort-control {
@@ -6997,8 +7033,67 @@ body.hy-item-dragging {
   margin-bottom: 8px;
 }
 
+.acc-reorder-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--acc-active-solid, #0d9488) 10%, var(--glass-chrome, #fff));
+  border: 1.5px solid color-mix(in srgb, var(--acc-active-solid, #0d9488) 34%, transparent);
+  box-shadow: 0 8px 20px -12px var(--acc-active-shadow, rgba(13, 148, 136, 0.28));
+  animation: widgetBarIn 0.22s ease-out;
+}
+
+.acc-reorder-bar-text {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--acc-active-solid, var(--hy-teal));
+  line-height: 1.4;
+  min-width: 0;
+}
+
+.acc-confirm-order-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 11px;
+  background: var(--acc-active-grad, linear-gradient(135deg, #0d9488 0%, #059669 100%));
+  color: #fff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 5px 14px -4px var(--acc-active-shadow, rgba(13, 148, 136, 0.45));
+  transition: transform 0.14s ease, filter 0.15s ease;
+}
+
+.acc-confirm-order-btn:hover {
+  filter: brightness(1.05);
+}
+
+.acc-confirm-order-btn:active {
+  transform: scale(0.95);
+}
+
 .acc-drag-slot-group {
   position: relative;
+}
+
+.acc-ledger-card.is-reorder-mode {
+  overflow: visible;
+  padding: 6px;
+  background: color-mix(in srgb, var(--acc-active-solid, #0d9488) 4%, transparent);
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--acc-active-solid, #0d9488) 28%, transparent);
 }
 
 .acc-ledger-card .acc-drag-slot-group + .acc-drag-slot-group::before {
@@ -7014,7 +7109,7 @@ body.hy-item-dragging {
 }
 
 .acc-ledger-card.is-reorder-mode .acc-drag-slot-group + .acc-drag-slot-group::before {
-  right: 98px;
+  content: none;
 }
 
 @media (min-width: 768px) {
@@ -7026,6 +7121,125 @@ body.hy-item-dragging {
 .acc-item-wrap.is-movable,
 .acc-card-slot.is-movable {
   touch-action: pan-y;
+}
+
+.acc-ledger-card.is-reorder-mode .acc-item-wrap {
+  border-radius: 15px;
+  margin: 3px 0;
+  background: var(--glass-chrome, #fff);
+  box-shadow: 0 3px 10px -6px rgba(15, 23, 42, 0.14);
+}
+
+.acc-item-wrap.is-jiggling,
+.acc-card-slot.is-jiggling {
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  animation-name: widgetJiggle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  will-change: transform;
+}
+
+.acc-item-wrap.is-jiggling.jiggle-phase-0,
+.acc-card-slot.is-jiggling.jiggle-phase-0 {
+  animation-duration: 0.27s;
+  animation-delay: -0.05s;
+}
+
+.acc-item-wrap.is-jiggling.jiggle-phase-1,
+.acc-card-slot.is-jiggling.jiggle-phase-1 {
+  animation-duration: 0.31s;
+  animation-delay: -0.14s;
+}
+
+.acc-item-wrap.is-jiggling.jiggle-phase-2,
+.acc-card-slot.is-jiggling.jiggle-phase-2 {
+  animation-duration: 0.29s;
+  animation-delay: -0.21s;
+}
+
+.acc-item-wrap.is-jiggling::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 15px;
+  border: 1.5px dashed color-mix(in srgb, var(--acc-active-solid, #0d9488) 40%, transparent);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.acc-card-slot.is-jiggling::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 20px;
+  border: 1.5px dashed color-mix(in srgb, var(--acc-active-solid, #0d9488) 42%, transparent);
+  pointer-events: none;
+  z-index: 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acc-item-wrap.is-jiggling,
+  .acc-card-slot.is-jiggling {
+    animation: none;
+  }
+}
+
+.card-gallery.is-cards-compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.acc-slim-card {
+  width: 100%;
+  min-height: 52px;
+  height: 52px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 6px 14px -8px rgba(15, 23, 42, 0.28);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  overflow: hidden;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.acc-slim-card-handle {
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0.85;
+  flex-shrink: 0;
+  letter-spacing: -1px;
+}
+
+.acc-slim-card-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+
+.acc-slim-card-meta {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.9;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  direction: ltr;
+  flex-shrink: 0;
 }
 
 .acc-item-wrap.is-dragging,
@@ -7154,6 +7368,10 @@ body.hy-item-dragging {
   padding-top: 8px;
 }
 
+.acd-page > * {
+  flex-shrink: 0;
+}
+
 .acd-header {
   display: flex;
   align-items: center;
@@ -7219,6 +7437,7 @@ body.hy-item-dragging {
 
 /* Vibrant Branded Balance Hero Card */
 .acd-hero {
+  flex-shrink: 0;
   border-radius: 22px;
   padding: 18px 18px 14px;
   color: #fff;
@@ -7391,6 +7610,7 @@ body.hy-item-dragging {
 
 /* Protected Linked Bank Card (fixes white-on-white contrast bug!) */
 .acd-linked-card {
+  flex-shrink: 0;
   border-radius: 20px;
   padding: 16px 18px;
   color: #fff;
