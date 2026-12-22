@@ -1,4 +1,5 @@
 import { hydrateAccounts } from './balance'
+import { debtRepaidTotal } from './debts'
 import { itemEffectiveStatus } from './installments'
 import { todayIso } from './iso'
 import type {
@@ -110,14 +111,48 @@ export function unpayInstallmentItem(itemId: string, data: AppData, today = toda
   return { ...data, items: nextItems, plans }
 }
 
-/** Delete one transaction. Transfer legs are always removed together. Linked installment items are unpaid. Linked debt loans are removed. */
+/** Delete one transaction. Transfer legs are always removed together. Linked installment items are unpaid. Linked debt origin loans are removed; linked settlement/installment debt payments are reverted. */
 export function deleteTransactionCascade(txId: string, data: AppData, today = todayIso()): AppData {
   const tx = data.transactions.find((row) => row.id === txId)
   if (!tx) throw new Error('تراکنش پیدا نشد')
   const removedTxIds = transferIdsToRemove(tx, data.transactions)
   const transactions = data.transactions.filter((row) => !removedTxIds.has(row.id))
   const { items, plans } = unpayItemsForRemovedTxs(data.items, data.plans, removedTxIds, today)
-  const debts = data.debts ? data.debts.filter((d) => !d.transactionId || !removedTxIds.has(d.transactionId)) : data.debts
+  const debts = data.debts
+    ? data.debts
+        .filter((d) => !d.transactionId || !removedTxIds.has(d.transactionId))
+        .map((d) => {
+          const settlementRemoved = Boolean(d.settlementTransactionId && removedTxIds.has(d.settlementTransactionId))
+          const instChanged = Boolean(d.installments?.some((it) => it.transactionId && removedTxIds.has(it.transactionId)))
+          if (!settlementRemoved && !instChanged) return d
+          if (instChanged && d.installments?.length) {
+            const nextInstallments = d.installments.map((it) =>
+              it.transactionId && removedTxIds.has(it.transactionId)
+                ? { ...it, status: 'pending' as const, paidAt: undefined, transactionId: undefined }
+                : it,
+            )
+            const allPaid = nextInstallments.every((it) => it.status === 'paid')
+            const draft: DebtLoan = {
+              ...d,
+              installments: nextInstallments,
+              status: allPaid ? 'settled' : 'active',
+              settledAt: allPaid ? d.settledAt : undefined,
+              settlementTransactionId: settlementRemoved ? undefined : d.settlementTransactionId,
+              updatedAt: Date.now(),
+            }
+            draft.repaidAmount = debtRepaidTotal(draft)
+            return draft
+          }
+          return {
+            ...d,
+            status: 'active' as const,
+            settledAt: undefined,
+            repaidAmount: undefined,
+            settlementTransactionId: undefined,
+            updatedAt: Date.now(),
+          }
+        })
+    : data.debts
   return rebalance({ ...data, transactions, items, plans, debts })
 }
 

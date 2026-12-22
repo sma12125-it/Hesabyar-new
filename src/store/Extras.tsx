@@ -38,6 +38,7 @@ import {
   syncSharedAssetState,
 } from '../lib/userShare'
 import { debtRepaidTotal } from '../lib/debts'
+import { useStore } from './Store'
 import type { BankCard, Budget, Cheque, ChequeStatus, CurrencyUnit, DebtLoan, DongEvent, InvestmentAsset, InvestmentTransaction, ReminderSettings, SavingsGoal } from '../types'
 
 interface VaultBlob {
@@ -111,7 +112,7 @@ interface ExtrasValue {
   deleteDebt: (id: string) => Promise<void>
   settleDebt: (id: string, accountId?: string) => Promise<void>
   unsettleDebt: (id: string) => Promise<void>
-  toggleDebtInstallment: (debtId: string, installmentId: string, paid: boolean) => Promise<DebtLoan | undefined>
+  toggleDebtInstallment: (debtId: string, installmentId: string, paid: boolean, accountId?: string) => Promise<DebtLoan | undefined>
   upsertSharedDebt: (debt: DebtLoan) => Promise<void>
   removeSharedDebt: (shareIdOrId: string) => Promise<void>
   setReminders: (next: ReminderSettings) => Promise<void>
@@ -141,6 +142,11 @@ function compactDigits(value: number): string {
 }
 
 export function ExtrasProvider({ children }: { children: ReactNode }) {
+  const { activeAccounts, transactions, addQuickEntry, deleteTransaction } = useStore()
+  const activeAccountsRef = useRef(activeAccounts)
+  activeAccountsRef.current = activeAccounts
+  const transactionsRef = useRef(transactions)
+  transactionsRef.current = transactions
   const [blob, setBlob] = useState<VaultBlob | null>(null)
   const blobRef = useRef<VaultBlob | null>(null)
   blobRef.current = blob
@@ -1234,48 +1240,136 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
     return debt
   }, [])
 
+  const createDebtAccountTx = useCallback(async (
+    debt: Pick<DebtLoan, 'direction' | 'party'>,
+    amount: number,
+    note: string,
+    accountId: string | undefined,
+    date: string,
+  ): Promise<string | undefined> => {
+    if (!accountId || amount <= 0) return undefined
+    const account = activeAccountsRef.current.find((a) => a.id === accountId)
+    if (!account) return undefined
+    const isExpense = debt.direction === 'borrowed'
+    const tx = await addQuickEntry({
+      kind: isExpense ? 'expense' : 'income',
+      amount,
+      accountId: account.id,
+      categoryId: isExpense ? 'other-exp' : 'other-inc',
+      note,
+      date,
+      source: 'manual',
+    })
+    return tx.id
+  }, [addQuickEntry])
+
+  const reverseDebtAccountTxs = useCallback(async (txIds: Array<string | undefined>) => {
+    const existingIds = new Set(transactionsRef.current.map((t) => t.id))
+    const unique = Array.from(new Set(txIds.filter((id): id is string => typeof id === 'string' && existingIds.has(id))))
+    for (const txId of unique) {
+      try {
+        await deleteTransaction(txId)
+      } catch {
+        // Ignore if transaction was already removed concurrently
+      }
+    }
+  }, [deleteTransaction])
+
   const deleteDebt = useCallback(async (id: string) => {
     const current = debtsRef.current
+    const target = current.find((d) => d.id === id)
+    const txIdsToReverse: Array<string | undefined> = target
+      ? [
+          target.settlementTransactionId,
+          ...(target.installments ?? []).map((it) => it.transactionId),
+        ]
+      : []
     const next = current.filter((d) => d.id !== id)
     debtsRef.current = next
     setDebts(next)
     await db.setKv('debts', next)
     const { notifyLocalChange } = await import('../lib/sync')
     notifyLocalChange()
-  }, [])
+    if (txIdsToReverse.length > 0 && target && !isIncomingSharedAsset(target, getStableUserId())) {
+      await reverseDebtAccountTxs(txIdsToReverse)
+    }
+  }, [reverseDebtAccountTxs])
 
   const settleDebt = useCallback(async (id: string, accountId?: string) => {
     const current = debtsRef.current
+    const target = current.find((d) => d.id === id)
+    if (!target) return
     const now = Date.now()
-    const today = new Date(now).toISOString().slice(0, 10)
+    const today = todayIso()
     const myId = getStableUserId()
+    const isIncoming = isIncomingSharedAsset(target, myId)
+    const targetAccountId = accountId || target.accountId
+    const targetAccount = !isIncoming && targetAccountId
+      ? activeAccountsRef.current.find((a) => a.id === targetAccountId)
+      : undefined
+
     let updatedItem: DebtLoan | undefined
-    const next = current.map((d) => {
-      if (d.id !== id) return d
-      const nextInstallments = d.installments?.length
-        ? d.installments.map((it) => ({
-            ...it,
-            status: 'paid' as const,
-            paidAt: it.paidAt ?? today,
-          }))
-        : undefined
+
+    if (target.installments?.length) {
+      const pendingItems = target.installments.filter((it) => it.status !== 'paid')
+      const remaining = pendingItems.reduce((sum, it) => sum + Math.max(0, Number(it.amount) || 0), 0)
+      if (targetAccount && target.direction === 'borrowed' && remaining > targetAccount.balance) {
+        throw new Error(`موجودی حساب «${targetAccount.name}» برای تسویه این بدهی کافی نیست`)
+      }
+      const nextInstallments = [...target.installments]
+      for (let idx = 0; idx < nextInstallments.length; idx++) {
+        const it = nextInstallments[idx]!
+        if (it.status === 'paid') continue
+        let txId = it.transactionId
+        if (targetAccount && !txId && it.amount > 0) {
+          const note = `${target.direction === 'borrowed' ? 'پرداخت قسط' : 'دریافت قسط'} ${toFaDigits(it.index)} از ${toFaDigits(target.installments.length)} — ${target.party}`.trim()
+          txId = await createDebtAccountTx(target, it.amount, note, targetAccount.id, today)
+        }
+        nextInstallments[idx] = {
+          ...it,
+          status: 'paid' as const,
+          paidAt: it.paidAt ?? today,
+          transactionId: txId,
+        }
+      }
       updatedItem = {
-        ...d,
+        ...target,
         status: 'settled' as const,
         settledAt: today,
-        repaidAmount: d.amount,
+        repaidAmount: target.amount,
         installments: nextInstallments,
-        accountId: accountId || d.accountId,
+        accountId: targetAccountId,
         updatedAt: now,
       }
-      return updatedItem
-    })
+    } else {
+      const alreadySettledTx = Boolean(target.status === 'settled' && target.settlementTransactionId)
+      const remaining = Math.max(0, target.amount - (target.repaidAmount ?? 0))
+      let settlementTxId = target.settlementTransactionId
+      if (targetAccount && !alreadySettledTx && remaining > 0) {
+        if (target.direction === 'borrowed' && remaining > targetAccount.balance) {
+          throw new Error(`موجودی حساب «${targetAccount.name}» برای پرداخت این بدهی کافی نیست`)
+        }
+        const note = `${target.direction === 'borrowed' ? 'تسویه بدهی به' : 'دریافت طلب از'} ${target.party}`.trim()
+        settlementTxId = await createDebtAccountTx(target, remaining, note, targetAccount.id, today)
+      }
+      updatedItem = {
+        ...target,
+        status: 'settled' as const,
+        settledAt: today,
+        repaidAmount: target.amount,
+        settlementTransactionId: settlementTxId,
+        accountId: targetAccountId,
+        updatedAt: now,
+      }
+    }
+
+    const next = current.map((d) => (d.id === id ? updatedItem! : d))
     debtsRef.current = next
     setDebts(next)
     await db.setKv('debts', next)
     const { notifyLocalChange } = await import('../lib/sync')
     notifyLocalChange()
-    if (updatedItem && !isIncomingSharedAsset(updatedItem, myId)) {
+    if (updatedItem && !isIncoming) {
       void syncSharedAssetState(
         'debt',
         updatedItem.id,
@@ -1283,38 +1377,44 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
         serializeDebtShareDetails(updatedItem),
       )
     }
-  }, [])
+  }, [createDebtAccountTx])
 
   const unsettleDebt = useCallback(async (id: string) => {
     const current = debtsRef.current
+    const target = current.find((d) => d.id === id)
+    if (!target) return
     const now = Date.now()
     const myId = getStableUserId()
-    let updatedItem: DebtLoan | undefined
-    const next = current.map((d) => {
-      if (d.id !== id) return d
-      const nextInstallments = d.installments?.length
-        ? d.installments.map((it) => ({
-            ...it,
-            status: 'pending' as const,
-            paidAt: undefined,
-          }))
-        : undefined
-      updatedItem = {
-        ...d,
-        status: 'active' as const,
-        settledAt: undefined,
-        repaidAmount: nextInstallments ? 0 : undefined,
-        installments: nextInstallments,
-        updatedAt: now,
-      }
-      return updatedItem
-    })
+    const isIncoming = isIncomingSharedAsset(target, myId)
+    const txIdsToReverse: Array<string | undefined> = [
+      target.settlementTransactionId,
+      ...(target.installments ?? []).map((it) => it.transactionId),
+    ]
+    const nextInstallments = target.installments?.length
+      ? target.installments.map((it) => ({
+          ...it,
+          status: 'pending' as const,
+          paidAt: undefined,
+          transactionId: undefined,
+        }))
+      : undefined
+    const updatedItem: DebtLoan = {
+      ...target,
+      status: 'active' as const,
+      settledAt: undefined,
+      settlementTransactionId: undefined,
+      repaidAmount: nextInstallments ? 0 : undefined,
+      installments: nextInstallments,
+      updatedAt: now,
+    }
+    const next = current.map((d) => (d.id === id ? updatedItem : d))
     debtsRef.current = next
     setDebts(next)
     await db.setKv('debts', next)
     const { notifyLocalChange } = await import('../lib/sync')
     notifyLocalChange()
-    if (updatedItem && !isIncomingSharedAsset(updatedItem, myId)) {
+    if (!isIncoming) {
+      await reverseDebtAccountTxs(txIdsToReverse)
       void syncSharedAssetState(
         'debt',
         updatedItem.id,
@@ -1322,44 +1422,74 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
         serializeDebtShareDetails(updatedItem),
       )
     }
-  }, [])
+  }, [reverseDebtAccountTxs])
 
-  const toggleDebtInstallment = useCallback(async (debtId: string, installmentId: string, paid: boolean): Promise<DebtLoan | undefined> => {
+  const toggleDebtInstallment = useCallback(async (
+    debtId: string,
+    installmentId: string,
+    paid: boolean,
+    accountIdOverride?: string,
+  ): Promise<DebtLoan | undefined> => {
     const current = debtsRef.current
+    const target = current.find((d) => d.id === debtId)
+    if (!target || !target.installments?.length) return undefined
+    const item = target.installments.find((it) => it.id === installmentId)
+    if (!item) return undefined
+
     const now = Date.now()
-    const today = new Date(now).toISOString().slice(0, 10)
+    const today = todayIso()
     const myId = getStableUserId()
-    let updatedItem: DebtLoan | undefined
-    const next = current.map((d) => {
-      if (d.id !== debtId || !d.installments?.length) return d
-      const nextInstallments = d.installments.map((it) =>
-        it.id === installmentId
-          ? {
-              ...it,
-              status: paid ? ('paid' as const) : ('pending' as const),
-              paidAt: paid ? today : undefined,
-            }
-          : it,
-      )
-      const allPaid = nextInstallments.every((it) => it.status === 'paid')
-      const draft: DebtLoan = {
-        ...d,
-        installments: nextInstallments,
-        status: allPaid ? 'settled' : 'active',
-        settledAt: allPaid ? d.settledAt ?? today : undefined,
-        updatedAt: now,
+    const isIncoming = isIncomingSharedAsset(target, myId)
+    const resolvedAccountId = accountIdOverride !== undefined ? (accountIdOverride || undefined) : target.accountId
+    const targetAccount = !isIncoming && resolvedAccountId
+      ? activeAccountsRef.current.find((a) => a.id === resolvedAccountId)
+      : undefined
+
+    let nextTxId: string | undefined = item.transactionId
+    let txIdToReverse: string | undefined
+
+    if (paid && !item.transactionId && targetAccount && item.amount > 0) {
+      if (target.direction === 'borrowed' && item.amount > targetAccount.balance) {
+        throw new Error(`موجودی حساب «${targetAccount.name}» برای پرداخت این قسط کافی نیست`)
       }
-      draft.repaidAmount = debtRepaidTotal(draft)
-      updatedItem = draft
-      return draft
-    })
-    if (!updatedItem) return undefined
+      const note = `${target.direction === 'borrowed' ? 'پرداخت قسط' : 'دریافت قسط'} ${toFaDigits(item.index)} از ${toFaDigits(target.installments.length)} — ${target.party}`.trim()
+      nextTxId = await createDebtAccountTx(target, item.amount, note, targetAccount.id, today)
+    } else if (!paid) {
+      txIdToReverse = item.transactionId
+      nextTxId = undefined
+    }
+
+    const nextInstallments = target.installments.map((it) =>
+      it.id === installmentId
+        ? {
+            ...it,
+            status: paid ? ('paid' as const) : ('pending' as const),
+            paidAt: paid ? today : undefined,
+            transactionId: paid ? nextTxId : undefined,
+          }
+        : it,
+    )
+    const allPaid = nextInstallments.every((it) => it.status === 'paid')
+    const updatedItem: DebtLoan = {
+      ...target,
+      accountId: resolvedAccountId,
+      installments: nextInstallments,
+      status: allPaid ? 'settled' : 'active',
+      settledAt: allPaid ? target.settledAt ?? today : undefined,
+      updatedAt: now,
+    }
+    updatedItem.repaidAmount = debtRepaidTotal(updatedItem)
+
+    const next = current.map((d) => (d.id === debtId ? updatedItem : d))
     debtsRef.current = next
     setDebts(next)
     await db.setKv('debts', next)
     const { notifyLocalChange } = await import('../lib/sync')
     notifyLocalChange()
-    if (!isIncomingSharedAsset(updatedItem, myId)) {
+    if (!isIncoming) {
+      if (txIdToReverse) {
+        await reverseDebtAccountTxs([txIdToReverse])
+      }
       void syncSharedAssetState(
         'debt',
         updatedItem.id,
@@ -1368,7 +1498,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       )
     }
     return updatedItem
-  }, [])
+  }, [createDebtAccountTx, reverseDebtAccountTxs])
 
   const upsertSharedDebt = useCallback(async (debt: DebtLoan) => {
     const { withoutSync } = await import('../lib/sync')

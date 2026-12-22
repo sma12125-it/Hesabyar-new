@@ -159,7 +159,7 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
     setError(null)
     try {
       const nextPaid = item.status !== 'paid'
-      const updated = await toggleDebtInstallment(debt.id, item.id, nextPaid)
+      const updated = await toggleDebtInstallment(debt.id, item.id, nextPaid, accountId || undefined)
       if (updated) {
         if (updated.status === 'settled') {
           notifyUser('تمام اقساط پرداخت شد و بدهی / طلب تسویه گردید')

@@ -478,6 +478,7 @@ export interface DebtLoan {
   createdAt: number
   settledAt?: string
   transactionId?: string
+  settlementTransactionId?: string
   updatedAt?: number
   pocketId?: string
   repaidAmount?: number

@@ -263,7 +263,7 @@ function DraftReviewSheet({ draft, onClose }: { draft: TransactionDraft; onClose
           description,
           date,
         },
-        { addQuickEntry, addTransfer },
+        { addQuickEntry: async (input) => { await addQuickEntry(input) }, addTransfer },
       )
       notifyUser('تراکنش با موفقیت ثبت شد.')
       onClose()

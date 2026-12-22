@@ -450,8 +450,12 @@ export function InstallmentsPage({
   }
 
   async function handleUnsettleDebtQuick(id: string) {
-    await unsettleDebt(id)
-    notifyUser('بدهی / طلب به وضعیت پرداخت‌نشده (جاری) بازگردانده شد')
+    try {
+      await unsettleDebt(id)
+      notifyUser('بدهی / طلب به وضعیت پرداخت‌نشده (جاری) بازگردانده شد')
+    } catch (err) {
+      notifyUser(err instanceof Error ? err.message : 'خطا در بازگردانی وضعیت')
+    }
   }
 
   async function handleDeleteCheque(id: string) {
@@ -1328,11 +1332,15 @@ export function InstallmentsPage({
                                           color: paid ? 'var(--hy-income)' : '#fff',
                                         }}
                                         onClick={() => {
-                                          void toggleDebtInstallment(d.id, item.id, !paid).then((updated) => {
-                                            if (updated?.status === 'settled') {
-                                              notifyUser('تمام اقساط پرداخت شد و بدهی / طلب تسویه گردید')
-                                            }
-                                          })
+                                          void toggleDebtInstallment(d.id, item.id, !paid)
+                                            .then((updated) => {
+                                              if (updated?.status === 'settled') {
+                                                notifyUser('تمام اقساط پرداخت شد و بدهی / طلب تسویه گردید')
+                                              }
+                                            })
+                                            .catch((err) => {
+                                              notifyUser(err instanceof Error ? err.message : 'خطا در به‌روزرسانی قسط')
+                                            })
                                         }}
                                       >
                                         {paid ? '✓ پرداخت شد' : 'ثبت پرداخت'}

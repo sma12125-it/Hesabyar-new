@@ -84,7 +84,7 @@ interface StoreValue {
   deletePocket: (id: string, targetPocketId?: string) => Promise<void>
   addPocketTransfer: (input: { accountId: string; fromPocketId: string; toPocketId: string; amount: number; note?: string; date?: string }) => Promise<PocketTransfer>
   deletePocketTransfer: (id: string) => Promise<void>
-  addQuickEntry: (input: QuickEntryInput) => Promise<void>
+  addQuickEntry: (input: QuickEntryInput) => Promise<Transaction>
   addTransfer: (input: TransferInput) => Promise<void>
   updateTransaction: (id: string, patch: UpdateTransactionInput) => Promise<void>
   deleteTransaction: (id: string) => Promise<void>
@@ -645,6 +645,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     }
     await persistSnapshot(prev, nextData)
+    return result.transaction
   }, [persistSnapshot, customCategories])
 
   const addTransfer = useCallback(async (input: TransferInput) => {

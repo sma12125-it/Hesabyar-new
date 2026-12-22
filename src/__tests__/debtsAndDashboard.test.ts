@@ -10,6 +10,8 @@ import {
 import { buildInstallmentDebtOverview, stepJalaliMonth } from '../lib/dashboardChart'
 import { isSafeReceiptImageUrl, validateReceiptFile } from '../lib/receipts'
 import { serializeDebtShareDetails } from '../lib/userShare'
+import { settleDebt, unsettleDebt } from '../lib/business/hesabyarBusiness'
+import { deleteTransactionCascade, type AppData } from '../lib/cascade'
 import type { DebtLoan, InstallmentItem } from '../types'
 
 describe('debt installments helpers', () => {
@@ -121,5 +123,117 @@ describe('receipt validation helpers', () => {
     expect(validateReceiptFile({ type: 'image/svg+xml', size: 1000 })).toBeTruthy()
     expect(validateReceiptFile({ type: 'image/png', size: 0 })).toBeTruthy()
     expect(validateReceiptFile({ type: 'image/webp', size: 12 * 1024 * 1024 })).toBeTruthy()
+  })
+})
+
+describe('debt settlement account balance integration', () => {
+  const baseData = (debts: DebtLoan[], openingBalance = 5_000_000): AppData => ({
+    accounts: [
+      {
+        id: 'acc-1',
+        name: 'بانک ملی',
+        type: 'bank',
+        openingBalance,
+        balance: openingBalance,
+        archived: false,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ],
+    transactions: [],
+    plans: [],
+    items: [],
+    debts,
+  })
+
+  it('deducts from connected account when settling a borrowed debt and restores on unsettle', () => {
+    const debt: DebtLoan = {
+      id: 'd-borrow',
+      direction: 'borrowed',
+      party: 'علی',
+      amount: 1_500_000,
+      accountId: 'acc-1',
+      note: '',
+      status: 'active',
+      createdAt: 1,
+    }
+    const settled = settleDebt(baseData([debt]), 'd-borrow')
+    expect(settled.debt.status).toBe('settled')
+    expect(settled.debt.settlementTransactionId).toBeTruthy()
+    expect(settled.nextData.accounts[0]!.balance).toBe(3_500_000)
+    expect(settled.nextData.transactions[0]!.kind).toBe('expense')
+
+    const unsettled = unsettleDebt(settled.nextData, 'd-borrow')
+    expect(unsettled.debt.status).toBe('active')
+    expect(unsettled.debt.settlementTransactionId).toBeUndefined()
+    expect(unsettled.nextData.accounts[0]!.balance).toBe(5_000_000)
+    expect(unsettled.nextData.transactions).toHaveLength(0)
+  })
+
+  it('deposits into connected account when settling a lent loan and restores on unsettle', () => {
+    const debt: DebtLoan = {
+      id: 'd-lent',
+      direction: 'lent',
+      party: 'سارا',
+      amount: 2_000_000,
+      accountId: 'acc-1',
+      note: '',
+      status: 'active',
+      createdAt: 1,
+    }
+    const settled = settleDebt(baseData([debt]), 'd-lent')
+    expect(settled.nextData.accounts[0]!.balance).toBe(7_000_000)
+    expect(settled.nextData.transactions[0]!.kind).toBe('income')
+
+    const reverted = deleteTransactionCascade(settled.debt.settlementTransactionId!, settled.nextData)
+    expect(reverted.accounts[0]!.balance).toBe(5_000_000)
+    expect(reverted.debts).toHaveLength(1)
+    expect(reverted.debts![0]!.status).toBe('active')
+    expect(reverted.debts![0]!.settlementTransactionId).toBeUndefined()
+  })
+
+  it('rejects settling a borrowed debt if connected account balance is insufficient', () => {
+    const debt: DebtLoan = {
+      id: 'd-big',
+      direction: 'borrowed',
+      party: 'رضا',
+      amount: 9_000_000,
+      accountId: 'acc-1',
+      note: '',
+      status: 'active',
+      createdAt: 1,
+    }
+    expect(() => settleDebt(baseData([debt], 1_000_000), 'd-big')).toThrow()
+  })
+
+  it('reverts only the deleted installment payment on cascade delete', () => {
+    const debt: DebtLoan = {
+      id: 'd-inst',
+      direction: 'lent',
+      party: 'مینا',
+      amount: 1_000_000,
+      accountId: 'acc-1',
+      note: '',
+      status: 'settled',
+      createdAt: 1,
+      repaymentMode: 'installment',
+      repaidAmount: 1_000_000,
+      installments: [
+        { id: 'i1', index: 1, dueDate: '2026-03-21', amount: 500_000, status: 'paid', paidAt: '2026-03-21', transactionId: 'tx-1' },
+        { id: 'i2', index: 2, dueDate: '2026-04-21', amount: 500_000, status: 'paid', paidAt: '2026-04-21', transactionId: 'tx-2' },
+      ],
+    }
+    const data = baseData([debt])
+    data.transactions = [
+      { id: 'tx-1', kind: 'income', amount: 500_000, accountId: 'acc-1', categoryId: 'other-inc', note: '', date: '2026-03-21', createdAt: 1 },
+      { id: 'tx-2', kind: 'income', amount: 500_000, accountId: 'acc-1', categoryId: 'other-inc', note: '', date: '2026-04-21', createdAt: 2 },
+    ]
+    const next = deleteTransactionCascade('tx-2', data)
+    expect(next.accounts[0]!.balance).toBe(5_500_000)
+    expect(next.debts![0]!.status).toBe('active')
+    expect(next.debts![0]!.repaidAmount).toBe(500_000)
+    expect(next.debts![0]!.installments![0]!.status).toBe('paid')
+    expect(next.debts![0]!.installments![1]!.status).toBe('pending')
+    expect(next.debts![0]!.installments![1]!.transactionId).toBeUndefined()
   })
 })

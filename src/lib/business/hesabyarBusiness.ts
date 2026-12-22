@@ -1339,18 +1339,65 @@ export function settleDebt(
   const debt = (data.debts || []).find((d) => d.id === id)
   if (!debt) throw new Error('طلب یا بدهی پیدا نشد')
 
-  const now = todayIso()
+  const nowDate = todayIso()
+  const nowTs = Date.now()
+  const targetAccountId = accountId || debt.accountId
+  const accounts = hydrateAccounts(data.accounts, data.transactions)
+  const targetAccount = targetAccountId ? accounts.find((a) => a.id === targetAccountId && !a.archived) : undefined
+
+  let nextTransactions = data.transactions
+  let settlementTransactionId = debt.settlementTransactionId
+  const remaining = Math.max(0, debt.amount - (debt.repaidAmount ?? 0))
+
+  if (targetAccount && remaining > 0 && !(debt.status === 'settled' && debt.settlementTransactionId)) {
+    if (debt.direction === 'borrowed' && remaining > targetAccount.balance) {
+      throw new Error(`موجودی حساب «${targetAccount.name}» برای پرداخت این بدهی کافی نیست`)
+    }
+    const isExpense = debt.direction === 'borrowed'
+    const tx: Transaction = {
+      id: createId('tx'),
+      kind: isExpense ? 'expense' : 'income',
+      amount: remaining,
+      accountId: targetAccount.id,
+      categoryId: isExpense ? 'other-exp' : 'other-inc',
+      note: `${isExpense ? 'تسویه بدهی به' : 'دریافت طلب از'} ${debt.party}`.trim(),
+      date: nowDate,
+      createdAt: nowTs,
+      ...actorStamp(nowTs),
+      source: 'manual',
+    }
+    nextTransactions = [tx, ...nextTransactions]
+    settlementTransactionId = tx.id
+  }
+
+  const nextInstallments = debt.installments?.length
+    ? debt.installments.map((it) => ({
+        ...it,
+        status: 'paid' as const,
+        paidAt: it.paidAt ?? nowDate,
+      }))
+    : undefined
+
   const updated: DebtLoan = {
     ...debt,
     status: 'settled',
-    settledAt: now,
-    accountId: accountId || debt.accountId,
+    settledAt: nowDate,
+    repaidAmount: debt.amount,
+    settlementTransactionId,
+    installments: nextInstallments,
+    accountId: targetAccountId,
+    updatedAt: nowTs,
   }
 
   const nextDebts = (data.debts || []).map((d) => (d.id === id ? updated : d))
   return {
     debt: updated,
-    nextData: { ...data, debts: nextDebts },
+    nextData: {
+      ...data,
+      accounts: hydrateAccounts(data.accounts, nextTransactions),
+      transactions: nextTransactions,
+      debts: nextDebts,
+    },
   }
 }
 
@@ -1358,16 +1405,43 @@ export function unsettleDebt(data: AppData, id: string): { debt: DebtLoan; nextD
   const debt = (data.debts || []).find((d) => d.id === id)
   if (!debt) throw new Error('طلب یا بدهی پیدا نشد')
 
+  const removedIds = new Set<string>()
+  if (debt.settlementTransactionId) removedIds.add(debt.settlementTransactionId)
+  for (const it of debt.installments ?? []) {
+    if (it.transactionId) removedIds.add(it.transactionId)
+  }
+  const nextTransactions = removedIds.size > 0
+    ? data.transactions.filter((t) => !removedIds.has(t.id))
+    : data.transactions
+
+  const nextInstallments = debt.installments?.length
+    ? debt.installments.map((it) => ({
+        ...it,
+        status: 'pending' as const,
+        paidAt: undefined,
+        transactionId: undefined,
+      }))
+    : undefined
+
   const updated: DebtLoan = {
     ...debt,
     status: 'active',
     settledAt: undefined,
+    settlementTransactionId: undefined,
+    repaidAmount: nextInstallments ? 0 : undefined,
+    installments: nextInstallments,
+    updatedAt: Date.now(),
   }
 
   const nextDebts = (data.debts || []).map((d) => (d.id === id ? updated : d))
   return {
     debt: updated,
-    nextData: { ...data, debts: nextDebts },
+    nextData: {
+      ...data,
+      accounts: hydrateAccounts(data.accounts, nextTransactions),
+      transactions: nextTransactions,
+      debts: nextDebts,
+    },
   }
 }
 
