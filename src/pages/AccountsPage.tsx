@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { toFaDigits } from '../lib/money'
 import { useStore } from '../store/Store'
@@ -16,6 +17,7 @@ import {
 } from '../lib/userShare'
 import { SharedAssetDetailSheet } from '../components/SharedAssetDetailSheet'
 import { notifyUser } from '../lib/sync'
+import { usePointerReorder } from '../hooks/usePointerReorder'
 import type { Account, AccountClassification, BankCard } from '../types'
 
 type AccountSortMode = 'balance-desc' | 'balance-asc' | 'usage' | 'name' | 'manual'
@@ -222,61 +224,62 @@ export function AccountsPage({
     })
   }, [accounts, activeTab])
 
-  // Manual reordering helpers
-  function moveAccountUp(id: string) {
-    const currentList = currentTabAccounts.map((a) => a.id)
-    const index = currentList.indexOf(id)
-    if (index <= 0) return
-    const next = [...currentList]
-    ;[next[index - 1], next[index]] = [next[index], next[index - 1]]
-    setAccountManualOrder(next)
-    try {
-      localStorage.setItem('hy_accounts_manual_order', JSON.stringify(next))
-    } catch {
-      /* ignore */
-    }
+  // Merge manual order across classifications so reordering one tab never clobbers another
+  const applyAccountOrder = (nextTabIds: string[]) => {
+    setAccountManualOrder((prev) => {
+      const tabSet = new Set(nextTabIds)
+      const others = prev.filter((id) => !tabSet.has(id))
+      const merged = [...nextTabIds, ...others]
+      try {
+        localStorage.setItem('hy_accounts_manual_order', JSON.stringify(merged))
+      } catch {
+        /* ignore */
+      }
+      return merged
+    })
   }
 
-  function moveAccountDown(id: string) {
-    const currentList = currentTabAccounts.map((a) => a.id)
-    const index = currentList.indexOf(id)
-    if (index === -1 || index >= currentList.length - 1) return
-    const next = [...currentList]
-    ;[next[index + 1], next[index]] = [next[index], next[index + 1]]
-    setAccountManualOrder(next)
-    try {
-      localStorage.setItem('hy_accounts_manual_order', JSON.stringify(next))
-    } catch {
-      /* ignore */
-    }
+  const applyCardOrder = (nextTabIds: string[]) => {
+    setCardManualOrder((prev) => {
+      const tabSet = new Set(nextTabIds)
+      const others = prev.filter((id) => !tabSet.has(id))
+      const merged = [...nextTabIds, ...others]
+      try {
+        localStorage.setItem('hy_cards_manual_order', JSON.stringify(merged))
+      } catch {
+        /* ignore */
+      }
+      return merged
+    })
   }
 
-  function moveCardUp(id: string) {
-    const currentList = currentTabCards.map((c) => c.id)
-    const index = currentList.indexOf(id)
-    if (index <= 0) return
-    const next = [...currentList]
-    ;[next[index - 1], next[index]] = [next[index], next[index - 1]]
-    setCardManualOrder(next)
-    try {
-      localStorage.setItem('hy_cards_manual_order', JSON.stringify(next))
-    } catch {
-      /* ignore */
+  const accountIds = useMemo(() => currentTabAccounts.map((a) => a.id), [currentTabAccounts])
+  const cardIds = useMemo(() => currentTabCards.map((c) => c.id), [currentTabCards])
+
+  const accountDrag = usePointerReorder({
+    items: accountIds,
+    enabled: subTab === 'accounts' && accountSort === 'manual' && currentTabAccounts.length > 1,
+    onReorder: applyAccountOrder,
+  })
+
+  const cardDrag = usePointerReorder({
+    items: cardIds,
+    enabled: subTab === 'cards' && cardSort === 'manual' && currentTabCards.length > 1,
+    onReorder: applyCardOrder,
+  })
+
+  const handleAccountSortChange = (mode: AccountSortMode) => {
+    if (mode === 'manual' && accountManualOrder.length === 0) {
+      applyAccountOrder(currentTabAccounts.map((a) => a.id))
     }
+    setAccountSort(mode)
   }
 
-  function moveCardDown(id: string) {
-    const currentList = currentTabCards.map((c) => c.id)
-    const index = currentList.indexOf(id)
-    if (index === -1 || index >= currentList.length - 1) return
-    const next = [...currentList]
-    ;[next[index + 1], next[index]] = [next[index], next[index + 1]]
-    setCardManualOrder(next)
-    try {
-      localStorage.setItem('hy_cards_manual_order', JSON.stringify(next))
-    } catch {
-      /* ignore */
+  const handleCardSortChange = (mode: CardSortMode) => {
+    if (mode === 'manual' && cardManualOrder.length === 0) {
+      applyCardOrder(currentTabCards.map((c) => c.id))
     }
+    setCardSort(mode)
   }
 
   const classifications: Array<{
@@ -553,7 +556,7 @@ export function AccountsPage({
             <select
               className="acc-sort-select"
               value={accountSort}
-              onChange={(e) => setAccountSort(e.target.value as AccountSortMode)}
+              onChange={(e) => handleAccountSortChange(e.target.value as AccountSortMode)}
               aria-label="مرتب‌سازی حساب‌ها"
             >
               <option value="balance-desc">بیشترین موجودی</option>
@@ -566,7 +569,7 @@ export function AccountsPage({
             <select
               className="acc-sort-select"
               value={cardSort}
-              onChange={(e) => setCardSort(e.target.value as CardSortMode)}
+              onChange={(e) => handleCardSortChange(e.target.value as CardSortMode)}
               aria-label="مرتب‌سازی کارت‌ها"
             >
               <option value="default">پیش‌فرض</option>
@@ -595,64 +598,98 @@ export function AccountsPage({
               </button>
             </div>
           ) : (
-            <div className="acct-list acc-list-compact acc-ledger-card">
-              {currentTabAccounts.map((account, idx) => (
-                <div key={account.id} className="acc-item-wrap">
-                  {accountSort === 'manual' ? (
-                    <div className="acc-reorder-col">
-                      <button
-                        type="button"
-                        className="acc-reorder-btn"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          moveAccountUp(account.id)
-                        }}
-                        disabled={idx === 0}
-                        title="انتقال به بالا"
-                        aria-label={`انتقال ${account.name} به بالا`}
-                      >
-                        ▲
-                      </button>
-                      <button
-                        type="button"
-                        className="acc-reorder-btn"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          moveAccountDown(account.id)
-                        }}
-                        disabled={idx === currentTabAccounts.length - 1}
-                        title="انتقال به پایین"
-                        aria-label={`انتقال ${account.name} به پایین`}
-                      >
-                        ▼
-                      </button>
-                    </div>
-                  ) : null}
-
-                  <div className="acc-item-body">
-                    <AccountRow
-                      account={account}
-                      onClick={() => navigate(`/accounts/${account.id}`)}
-                    />
-                  </div>
-
-                  {isIncomingSharedAsset(account, myUserId) ? (
-                    <button
-                      type="button"
-                      className="acc-shared-info-btn"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setSelectedSharedAsset({ kind: 'account', account })
-                      }}
-                      title="مشخصات اشتراک"
-                      aria-label="مشخصات اشتراک"
-                    >
-                      اشتراک
-                    </button>
-                  ) : null}
+            <>
+              {accountSort === 'manual' ? (
+                <div className="acc-drag-hint">
+                  دستگیره <strong>⋮⋮</strong> کنار هر حساب را بکشید و رها کنید
                 </div>
-              ))}
-            </div>
+              ) : null}
+              <div
+                ref={accountDrag.containerRef}
+                className={`acct-list acc-list-compact acc-ledger-card${accountSort === 'manual' ? ' is-reorder-mode' : ''}`}
+              >
+                {currentTabAccounts.map((account, idx) => {
+                  const isDragging = accountDrag.dragState?.id === account.id
+                  const showDropBefore =
+                    accountDrag.dragState !== null &&
+                    accountDrag.dragState.id !== account.id &&
+                    accountDrag.dragState.insertIndex === idx
+                  const showDropAfter =
+                    accountDrag.dragState !== null &&
+                    idx === currentTabAccounts.length - 1 &&
+                    accountDrag.dragState.insertIndex === currentTabAccounts.length &&
+                    accountDrag.dragState.id !== account.id
+                  return (
+                    <div key={account.id} className="acc-drag-slot-group">
+                      {showDropBefore ? (
+                        <div className="acc-drop-slot" aria-hidden="true">رها کنید تا اینجا قرار گیرد</div>
+                      ) : null}
+                      <div
+                        ref={accountDrag.registerItemRef(account.id)}
+                        className={`acc-item-wrap${isDragging ? ' is-dragging' : ''}${accountSort === 'manual' ? ' is-movable' : ''}`}
+                        onPointerDown={(e) => accountDrag.startLongPressDrag(e, account.id)}
+                      >
+                        {accountSort === 'manual' ? (
+                          <button
+                            type="button"
+                            className="hy-drag-handle acc-drag-handle"
+                            onPointerDown={(e) => accountDrag.startHandleDrag(e, account.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'ArrowUp') {
+                                e.preventDefault()
+                                accountDrag.moveByStep(account.id, -1)
+                              } else if (e.key === 'ArrowDown') {
+                                e.preventDefault()
+                                accountDrag.moveByStep(account.id, 1)
+                              }
+                            }}
+                            title="بکشید تا جابه‌جا شود"
+                            aria-label={`جابه‌جایی ${account.name}`}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <circle cx="9" cy="6" r="1.8" />
+                              <circle cx="15" cy="6" r="1.8" />
+                              <circle cx="9" cy="12" r="1.8" />
+                              <circle cx="15" cy="12" r="1.8" />
+                              <circle cx="9" cy="18" r="1.8" />
+                              <circle cx="15" cy="18" r="1.8" />
+                            </svg>
+                          </button>
+                        ) : null}
+
+                        <div className="acc-item-body">
+                          <AccountRow
+                            account={account}
+                            onClick={() => {
+                              if (accountDrag.dragState) return
+                              navigate(`/accounts/${account.id}`)
+                            }}
+                          />
+                        </div>
+
+                        {isIncomingSharedAsset(account, myUserId) ? (
+                          <button
+                            type="button"
+                            className="acc-shared-info-btn"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setSelectedSharedAsset({ kind: 'account', account })
+                            }}
+                            title="مشخصات اشتراک"
+                            aria-label="مشخصات اشتراک"
+                          >
+                            اشتراک
+                          </button>
+                        ) : null}
+                      </div>
+                      {showDropAfter ? (
+                        <div className="acc-drop-slot" aria-hidden="true">رها کنید تا اینجا قرار گیرد</div>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
+            </>
           )}
 
           {currentTabArchived.length > 0 ? (
@@ -711,104 +748,184 @@ export function AccountsPage({
               </div>
             </div>
           ) : currentTabCards.length > 0 ? (
-            <div className="card-gallery">
-              {currentTabCards.map((card, idx) => (
-                <div key={card.id} className="acc-card-slot">
-                  {cardSort === 'manual' ? (
-                    <div className="acc-card-reorder-bar">
-                      <span>جایگاه {toFaDigits(idx + 1)}</span>
-                      <div className="acc-card-reorder-btns">
-                        <button
-                          type="button"
-                          onClick={() => moveCardUp(card.id)}
-                          disabled={idx === 0}
-                          title="انتقال کارت به بالا"
-                        >
-                          ▲ بالا
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveCardDown(card.id)}
-                          disabled={idx === currentTabCards.length - 1}
-                          title="انتقال کارت به پایین"
-                        >
-                          ▼ پایین
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  <BankCardFace card={card} revealed={revealed === card.id} />
-
-                  {card.accountId ? (
-                    <div className="plan-meta" style={{ textAlign: 'center' }}>
-                      متصل به حساب: {accounts.find((a) => a.id === card.accountId)?.name || 'نامشخص'}
-                    </div>
-                  ) : null}
-
-                  <div className="cat-actions" style={{ justifyContent: 'center' }}>
-                    <button
-                      className="cat-mini"
-                      type="button"
-                      onClick={() => setRevealed(revealed === card.id ? null : card.id)}
-                    >
-                      {revealed === card.id ? 'پوشاندن' : 'نمایش اطلاعات'}
-                    </button>
-                    {isIncomingSharedAsset(card, myUserId) ? (
-                      <button
-                        className="cat-mini acc-shared-info-btn"
-                        type="button"
-                        onClick={() => setSelectedSharedAsset({ kind: 'card', card })}
-                      >
-                        مشخصات اشتراک
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          className="cat-mini"
-                          type="button"
-                          onClick={() =>
-                            window.dispatchEvent(
-                              new CustomEvent('hy-open-share', {
-                                detail: {
-                                  kind: 'card',
-                                  item: {
-                                    id: card.id,
-                                    name: card.bankName || 'کارت بانکی',
-                                    bankName: card.bankName,
-                                    pan: card.pan,
-                                    accountNumber: card.accountNumber,
-                                  },
-                                },
-                              }),
-                            )
-                          }
-                        >
-                          اشتراک
-                        </button>
-                        <button className="cat-mini" type="button" onClick={() => setCardId(card.id)}>
-                          ویرایش
-                        </button>
-                        <button
-                          className="cat-mini danger"
-                          type="button"
-                          onClick={() => {
-                            if (confirm('آیا از حذف این کارت اطمینان دارید؟')) {
-                              void deleteCard(card.id)
-                            }
-                          }}
-                        >
-                          حذف
-                        </button>
-                      </>
-                    )}
-                  </div>
+            <>
+              {cardSort === 'manual' ? (
+                <div className="acc-drag-hint">
+                  دستگیره <strong>⋮⋮</strong> روی هر کارت را بکشید و رها کنید
                 </div>
-              ))}
-            </div>
+              ) : null}
+              <div
+                ref={cardDrag.containerRef}
+                className={`card-gallery${cardSort === 'manual' ? ' is-reorder-mode' : ''}`}
+              >
+                {currentTabCards.map((card, idx) => {
+                  const isDragging = cardDrag.dragState?.id === card.id
+                  const showDropBefore =
+                    cardDrag.dragState !== null &&
+                    cardDrag.dragState.id !== card.id &&
+                    cardDrag.dragState.insertIndex === idx
+                  const showDropAfter =
+                    cardDrag.dragState !== null &&
+                    idx === currentTabCards.length - 1 &&
+                    cardDrag.dragState.insertIndex === currentTabCards.length &&
+                    cardDrag.dragState.id !== card.id
+                  return (
+                    <div key={card.id} className="acc-card-drag-wrap">
+                      {showDropBefore ? (
+                        <div className="acc-drop-slot is-card" aria-hidden="true">رها کنید تا اینجا قرار گیرد</div>
+                      ) : null}
+                      <div
+                        ref={cardDrag.registerItemRef(card.id)}
+                        className={`acc-card-slot${isDragging ? ' is-dragging' : ''}${cardSort === 'manual' ? ' is-movable' : ''}`}
+                        onPointerDown={(e) => cardDrag.startLongPressDrag(e, card.id)}
+                      >
+                        {cardSort === 'manual' ? (
+                          <button
+                            type="button"
+                            className="hy-drag-handle widget-drag-handle acc-card-drag-handle"
+                            onPointerDown={(e) => cardDrag.startHandleDrag(e, card.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'ArrowUp') {
+                                e.preventDefault()
+                                cardDrag.moveByStep(card.id, -1)
+                              } else if (e.key === 'ArrowDown') {
+                                e.preventDefault()
+                                cardDrag.moveByStep(card.id, 1)
+                              }
+                            }}
+                            title="بکشید تا جابه‌جا شود"
+                            aria-label={`جابه‌جایی کارت ${card.bankName || ''}`}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <circle cx="9" cy="6" r="1.8" />
+                              <circle cx="15" cy="6" r="1.8" />
+                              <circle cx="9" cy="12" r="1.8" />
+                              <circle cx="15" cy="12" r="1.8" />
+                              <circle cx="9" cy="18" r="1.8" />
+                              <circle cx="15" cy="18" r="1.8" />
+                            </svg>
+                          </button>
+                        ) : null}
+
+                        <BankCardFace card={card} revealed={revealed === card.id} />
+
+                        {card.accountId ? (
+                          <div className="plan-meta" style={{ textAlign: 'center' }}>
+                            متصل به حساب: {accounts.find((a) => a.id === card.accountId)?.name || 'نامشخص'}
+                          </div>
+                        ) : null}
+
+                        <div className="cat-actions" style={{ justifyContent: 'center' }}>
+                          <button
+                            className="cat-mini"
+                            type="button"
+                            onClick={() => setRevealed(revealed === card.id ? null : card.id)}
+                          >
+                            {revealed === card.id ? 'پوشاندن' : 'نمایش اطلاعات'}
+                          </button>
+                          {isIncomingSharedAsset(card, myUserId) ? (
+                            <button
+                              className="cat-mini acc-shared-info-btn"
+                              type="button"
+                              onClick={() => setSelectedSharedAsset({ kind: 'card', card })}
+                            >
+                              مشخصات اشتراک
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                className="cat-mini"
+                                type="button"
+                                onClick={() =>
+                                  window.dispatchEvent(
+                                    new CustomEvent('hy-open-share', {
+                                      detail: {
+                                        kind: 'card',
+                                        item: {
+                                          id: card.id,
+                                          name: card.bankName || 'کارت بانکی',
+                                          bankName: card.bankName,
+                                          pan: card.pan,
+                                          accountNumber: card.accountNumber,
+                                        },
+                                      },
+                                    }),
+                                  )
+                                }
+                              >
+                                اشتراک
+                              </button>
+                              <button className="cat-mini" type="button" onClick={() => setCardId(card.id)}>
+                                ویرایش
+                              </button>
+                              <button
+                                className="cat-mini danger"
+                                type="button"
+                                onClick={() => {
+                                  if (confirm('آیا از حذف این کارت اطمینان دارید؟')) {
+                                    void deleteCard(card.id)
+                                  }
+                                }}
+                              >
+                                حذف
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      {showDropAfter ? (
+                        <div className="acc-drop-slot is-card" aria-hidden="true">رها کنید تا اینجا قرار گیرد</div>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
+            </>
           ) : null}
         </section>
       )}
+
+      {/* Floating Drag Ghost Preview (matches Dashboard widget drag feel) */}
+      {accountDrag.dragState && typeof document !== 'undefined'
+        ? (() => {
+            const dragged = currentTabAccounts.find((a) => a.id === accountDrag.dragState?.id)
+            if (!dragged) return null
+            return createPortal(
+              <div
+                className="acc-drag-ghost"
+                style={{
+                  width: Math.min(accountDrag.dragState.itemWidth, window.innerWidth - 24),
+                  transform: `translate3d(${Math.round(accountDrag.dragState.x - Math.min(accountDrag.dragState.itemWidth, window.innerWidth - 24) / 2)}px, ${Math.round(accountDrag.dragState.y - 32)}px, 0) scale(1.02)`,
+                }}
+              >
+                <span className="acc-drag-ghost-name">{dragged.name}</span>
+                <span className="acc-drag-ghost-bal">{formatMoney(dragged.balance, false)}</span>
+              </div>,
+              document.body,
+            )
+          })()
+        : null}
+
+      {cardDrag.dragState && typeof document !== 'undefined'
+        ? (() => {
+            const dragged = currentTabCards.find((c) => c.id === cardDrag.dragState?.id)
+            if (!dragged) return null
+            return createPortal(
+              <div
+                className="acc-drag-ghost is-card"
+                style={{
+                  width: Math.min(cardDrag.dragState.itemWidth, 300),
+                  transform: `translate3d(${Math.round(cardDrag.dragState.x - Math.min(cardDrag.dragState.itemWidth, 300) / 2)}px, ${Math.round(cardDrag.dragState.y - 34)}px, 0) scale(1.03)`,
+                  background: dragged.color || 'linear-gradient(135deg, #0d9488 0%, #0f172a 100%)',
+                }}
+              >
+                <span className="acc-drag-ghost-name">{dragged.bankName || 'کارت بانکی'}</span>
+                <span className="acc-drag-ghost-bal">{dragged.holder || ''}</span>
+              </div>,
+              document.body,
+            )
+          })()
+        : null}
 
       {cardId !== undefined ? (
         <CardFormSheet

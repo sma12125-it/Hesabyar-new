@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store/Store'
-import { BalanceHero } from '../components/BalanceHero'
 import { TxRow } from '../components/TxRow'
 import { useUiActions } from '../components/UiActions'
 import { useExtras } from '../store/Extras'
@@ -9,6 +8,8 @@ import { notifyUser } from '../lib/sync'
 import { toWesternDigits, toFaDigits } from '../lib/money'
 import { getCategory } from '../lib/categories'
 import { computePocketBalances } from '../lib/balance'
+import { getAccountVisual } from '../lib/accountVisual'
+import { isoToJalali, toJalaali } from '../lib/jalaali'
 import { PocketFormSheet } from '../components/PocketFormSheet'
 import { PocketTransferSheet } from '../components/PocketTransferSheet'
 import { SwipeRow } from '../components/SwipeRow'
@@ -30,7 +31,16 @@ export function AccountDetailPage({
 }) {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { accounts, transactions, pockets, pocketTransfers, archiveAccount, restoreAccount, deletePocket, customCategories } = useStore()
+  const {
+    accounts,
+    transactions,
+    pockets,
+    pocketTransfers,
+    archiveAccount,
+    restoreAccount,
+    deletePocket,
+    customCategories,
+  } = useStore()
   const { cards, formatMoney, unitLabel } = useExtras()
   const actions = useUiActions()
   const [menu, setMenu] = useState(false)
@@ -49,12 +59,32 @@ export function AccountDetailPage({
     if (!account) return {}
     return computePocketBalances(account, transactions, pockets, pocketTransfers)
   }, [account, transactions, pockets, pocketTransfers])
+
+  const accountTxs = useMemo(() => {
+    return transactions.filter((t) => t.accountId === id)
+  }, [transactions, id])
+
+  const monthStats = useMemo(() => {
+    const today = new Date()
+    const now = toJalaali(today.getFullYear(), today.getMonth() + 1, today.getDate())
+    let income = 0
+    let expense = 0
+    let count = 0
+    for (const tx of accountTxs) {
+      const p = isoToJalali(tx.date)
+      if (!p || p.jy !== now.jy || p.jm !== now.jm) continue
+      count += 1
+      if (tx.kind === 'income' || tx.kind === 'transferIn') income += tx.amount
+      else if (tx.kind === 'expense' || tx.kind === 'transferOut') expense += tx.amount
+    }
+    return { income, expense, net: income - expense, count }
+  }, [accountTxs])
+
   const txs = useMemo(() => {
-    const list = transactions.filter((t) => t.accountId === id)
     const q = toWesternDigits(search.trim().toLowerCase())
-    if (!q) return list
+    if (!q) return accountTxs
     const cleanQ = q.replace(/[,،\s]/g, '')
-    return list.filter((tx) => {
+    return accountTxs.filter((tx) => {
       const noteMatch = (tx.note || '').toLowerCase().includes(q)
       const amountRialStr = String(tx.amount)
       const amountTomanStr = String(Math.floor(tx.amount / 10))
@@ -67,7 +97,8 @@ export function AccountDetailPage({
       const tagsMatch = tx.tags ? tx.tags.some((t) => t.toLowerCase().includes(q)) : false
       return noteMatch || amountMatch || categoryMatch || tagsMatch
     })
-  }, [transactions, id, search, customCategories])
+  }, [accountTxs, search, customCategories])
+
   const linkedCard = account?.cardId ? cards.find((c) => c.id === account.cardId) : undefined
 
   const copyText = (txt: string, label: string) => {
@@ -91,21 +122,60 @@ export function AccountDetailPage({
   }
 
   const disabled = account.archived
+  const visual = getAccountVisual(account)
+  const clsLabel =
+    account.classification === 'credit'
+      ? 'اعتباری'
+      : account.classification === 'investment'
+        ? 'سرمایه'
+        : 'نقدی'
+  const statusLine = [
+    account.type === 'cash' ? 'نقد' : 'بانک',
+    clsLabel,
+    isIncomingSharedAsset(account) ? 'مشترک' : null,
+    account.archived ? 'آرشیو' : 'فعال',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
-    <div className="app-scroll" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
-      <div className="detail-top">
-        <button className="back-btn" type="button" onClick={() => navigate('/accounts')} aria-label="بازگشت">
-          ›
+    <div className="app-scroll acd-page" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
+      {/* Compact Header */}
+      <header className="acd-header">
+        <button className="acd-icon-btn" type="button" onClick={() => navigate('/accounts')} aria-label="بازگشت">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
         </button>
-        <h1>{account.name}</h1>
-        <button className="icon-btn" type="button" onClick={() => setMenu((v) => !v)} aria-label="گزینه‌ها">
-          ⋯
+
+        <div className="acd-title-wrap">
+          <span
+            className="acd-title-avatar"
+            aria-hidden="true"
+            style={{ background: visual.bg, boxShadow: `0 4px 10px -3px ${visual.shadow}` }}
+          >
+            {visual.kind === 'wallet' ? (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+              </svg>
+            ) : (
+              visual.label
+            )}
+          </span>
+          <h1>{account.name}</h1>
+        </div>
+
+        <button className="acd-icon-btn" type="button" onClick={() => setMenu((v) => !v)} aria-label="گزینه‌ها">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="2" />
+            <circle cx="12" cy="12" r="2" />
+            <circle cx="19" cy="12" r="2" />
+          </svg>
         </button>
-      </div>
+      </header>
 
       {menu ? (
-        <div className="menu-card lg">
+        <div className="menu-card lg acd-menu">
           <button
             type="button"
             onClick={() => {
@@ -155,41 +225,75 @@ export function AccountDetailPage({
         </div>
       ) : null}
 
-      <BalanceHero
-        label="موجودی حساب"
-        amount={account.balance}
-        sub={
-          <>
-            <span className={`badge ${account.type}`}>{account.type === 'cash' ? 'نقد' : 'بانک'}</span>
-            {' · '}
-            {isIncomingSharedAsset(account) ? 'مشترک · ' : ''}
-            {account.archived ? 'آرشیو' : 'فعال'}
-          </>
-        }
-      />
+      {/* Vibrant Branded Balance Hero Card */}
+      <section
+        className="acd-hero"
+        style={{ background: visual.bg, boxShadow: `0 16px 32px -14px ${visual.shadow}` }}
+      >
+        <div className="acd-hero-top">
+          <span className="acd-hero-label">موجودی حساب</span>
+          <span className="acd-hero-status">{statusLine}</span>
+        </div>
 
-      <div className="action-row">
-        <button className="action-chip lg-light" type="button" onClick={onShare}>
-          <span className="aico">👥</span>اشتراک
-        </button>
+        <div className="acd-hero-amount">
+          <span>{formatMoney(account.balance, false)}</span>
+          <small>{unitLabel}</small>
+        </div>
+
+        {/* Monthly Flow Strip inside Hero */}
+        <div className="acd-hero-stats">
+          <div className="acd-hero-stat">
+            <span>ورودی این ماه</span>
+            <strong>+{formatMoney(monthStats.income, false)}</strong>
+          </div>
+          <div className="acd-hero-stat-sep" aria-hidden="true" />
+          <div className="acd-hero-stat">
+            <span>خروجی این ماه</span>
+            <strong>−{formatMoney(monthStats.expense, false)}</strong>
+          </div>
+          <div className="acd-hero-stat-sep" aria-hidden="true" />
+          <div className="acd-hero-stat">
+            <span>تراکنش‌های ماه</span>
+            <strong>{toFaDigits(monthStats.count)}</strong>
+          </div>
+        </div>
+      </section>
+
+      {/* Crisp Color-Coded Quick Actions */}
+      <div className="acd-actions">
         <button
-          className={`action-chip lg-light${disabled ? ' disabled' : ''}`}
+          className={`acd-action tone-teal${disabled ? ' disabled' : ''}`}
           type="button"
           disabled={disabled}
           onClick={onQuickEntry}
         >
-          <span className="aico">＋</span>ثبت
+          <span className="acd-action-ico" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </span>
+          <span>ثبت</span>
         </button>
+
         <button
-          className={`action-chip lg-light${disabled ? ' disabled' : ''}`}
+          className={`acd-action tone-blue${disabled ? ' disabled' : ''}`}
           type="button"
           disabled={disabled}
           onClick={onTransfer}
         >
-          <span className="aico">🔄</span>انتقال
+          <span className="acd-action-ico" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M17 3 21 7 17 11" />
+              <path d="M3 7h18" />
+              <path d="M7 21 3 17 7 13" />
+              <path d="M21 17H3" />
+            </svg>
+          </span>
+          <span>انتقال</span>
         </button>
+
         <button
-          className={`action-chip lg-light${disabled ? ' disabled' : ''}`}
+          className={`acd-action tone-violet${disabled ? ' disabled' : ''}`}
           type="button"
           disabled={disabled}
           onClick={() => {
@@ -197,261 +301,259 @@ export function AccountDetailPage({
             setPocketFormOpen(true)
           }}
         >
-          <span className="aico">👛</span>جیب‌ها
+          <span className="acd-action-ico" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+              <path d="M16 14h2" />
+            </svg>
+          </span>
+          <span>جیب‌ها</span>
         </button>
+
+        <button className="acd-action tone-emerald" type="button" onClick={onShare}>
+          <span className="acd-action-ico" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+          </span>
+          <span>اشتراک</span>
+        </button>
+
         {account.archived ? (
-          <button className="action-chip lg-light" type="button" onClick={() => void restoreAccount(account.id)}>
-            <span className="aico">↩️</span>بازگردانی
+          <button className="acd-action tone-amber" type="button" onClick={() => void restoreAccount(account.id)}>
+            <span className="acd-action-ico" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </span>
+            <span>بازگردانی</span>
           </button>
         ) : (
-          <button className="action-chip lg-light" type="button" onClick={onEdit}>
-            <span className="aico">✏️</span>ویرایش
+          <button className="acd-action tone-amber" type="button" onClick={onEdit}>
+            <span className="acd-action-ico" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+              </svg>
+            </span>
+            <span>ویرایش</span>
           </button>
         )}
       </div>
 
-      {/* Pockets Section (Prominently displayed above card) */}
-      <div style={{ margin: '14px 0 16px' }}>
-        <div className="section-head" style={{ marginBottom: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <h2>جیب‌ها</h2>
-            {accountPockets.length > 0 ? (
-              <span className="badge cash" style={{ fontSize: 11 }}>{toFaDigits(accountPockets.length)} جیب</span>
-            ) : null}
-          </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {accountPockets.length > 1 ? (
-              <button
-                type="button"
-                className="cat-mini"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                onClick={() => setPocketTransferOpen(true)}
-              >
-                <span>🔄</span>
-                <span>انتقال بین جیب‌ها</span>
-              </button>
-            ) : null}
-          </div>
-        </div>
-
-        {accountPockets.length === 0 ? (
-          <div
-            className="home-card lg"
-            style={{
-              padding: '12px 14px',
-              borderRadius: 16,
-              background: 'var(--glass-chrome)',
-              border: 'var(--glass-border)',
-            }}
-          >
-            <div>
-              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 2 }}>تفکیک حساب به چند جیب</div>
-              <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', lineHeight: 1.4 }}>
-                برای هر جیب، تراکنش‌ها جدا فهرست و جمع می‌شوند؛ پول همچنان از موجودی اصلی همین حساب کم یا به آن اضافه می‌شود.
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {accountPockets.map((p) => {
-              const bal = pocketBalances[p.id] ?? 0
-              const isNegative = bal < 0
-              const pocketCard = (
-                <div
-                  className="tx-row lg-row"
-                  onClick={() => navigate(`/accounts/${account.id}/pockets/${p.id}`)}
-                  style={{
-                    cursor: 'pointer',
-                    padding: '10px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    width: '100%',
-                  }}
-                  role="button"
-                  tabIndex={0}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div className="tx-ico" style={{ color: p.isMain ? 'var(--hy-teal)' : p.isOwn ? 'var(--hy-text)' : '#ea580c' }}>
-                      {p.isMain ? '💰' : p.isOwn ? '👛' : '🤝'}
-                    </div>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: 14, fontWeight: 700 }}>{p.name}</span>
-                        {p.isMain ? <span className="badge bank" style={{ fontSize: 11.5 }}>اصلی</span> : null}
-                        {!p.isOwn ? (
-                          <span
-                            className="badge"
-                            style={{ fontSize: 11.5, background: '#ea580c', color: '#fff' }}
-                          >
-                            امانی
-                          </span>
-                        ) : null}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                        {p.isMain
-                          ? 'موجودی اصلی حساب'
-                          : p.isOwn
-                            ? 'جیب شخصی شما'
-                            : 'متعلق به دیگران (امکان ثبت قرض)'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ textAlign: 'left' }}>
-                    <div
-                      className={`tx-amt ${bal > 0 ? 'income' : isNegative ? 'expense' : ''}`}
-                      style={{ fontSize: 14, fontWeight: 700, color: isNegative ? '#ef4444' : undefined }}
-                    >
-                      {formatMoney(bal, false)}
-                      <span className="unit">{unitLabel}</span>
-                    </div>
-                    {isNegative ? (
-                      <div style={{ fontSize: 11.5, color: '#ef4444', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                        <span>⚠️</span>
-                        <span>موجودی منفی</span>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-              )
-
-              if (p.isMain) {
-                return (
-                  <div key={p.id}>
-                    {pocketCard}
-                  </div>
-                )
-              }
-
-              return (
-                <SwipeRow
-                  key={p.id}
-                  onEdit={() => {
-                    setEditingPocket(p)
-                    setPocketFormOpen(true)
-                  }}
-                  onDelete={() => {
-                    if (window.confirm(`آیا از حذف جیب «${p.name}» اطمینان دارید؟ تراکنش‌های مرتبط به جیب اصلی نسبت داده می‌شوند.`)) {
-                      void deletePocket(p.id)
-                      notifyUser(`جیب «${p.name}» با موفقیت حذف شد`)
-                    }
-                  }}
-                >
-                  {pocketCard}
-                </SwipeRow>
-              )
-            })}
-          </div>
-        )}
-      </div>
-
+      {/* Linked Bank Card (fixed contrast bug — dedicated protected class) */}
       {linkedCard ? (
-        <div
-          className="home-card lg"
+        <section
+          className="acd-linked-card"
           style={{
-            margin: '12px 0',
-            background: linkedCard.color || 'linear-gradient(135deg, #0f766e 0%, #134e4a 100%)',
-            color: '#fff',
+            background: linkedCard.color || visual.bg,
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-            <span style={{ fontWeight: 700, fontSize: 14 }}>{linkedCard.bankName}</span>
-            <span style={{ fontSize: 12, opacity: 0.85 }}>{linkedCard.holder}</span>
+          <div className="acd-card-top">
+            <span className="acd-card-bank">{linkedCard.bankName || account.name}</span>
+            <span className="acd-card-holder">{linkedCard.holder}</span>
           </div>
-          <div style={{ fontSize: 17, letterSpacing: 2, direction: 'ltr', textAlign: 'center', marginBottom: 14, fontWeight: 700 }}>
-            {linkedCard.pan ? linkedCard.pan.replace(/(\d{4})/g, '$1 ').trim() : ''}
-          </div>
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-            <button
-              type="button"
-              className="cat-mini"
-              style={{ background: 'rgba(255,255,255,0.2)', color: '#fff', border: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-              onClick={() => copyText(linkedCard.pan, 'شماره کارت')}
-            >
-              <span>📋</span>
-              <span>کپی شماره کارت</span>
-            </button>
+          {linkedCard.pan ? (
+            <div className="acd-card-pan">
+              {linkedCard.pan.replace(/\s+/g, '').replace(/(\d{4})/g, '$1 ').trim()}
+            </div>
+          ) : null}
+          <div className="acd-card-actions">
+            {linkedCard.pan ? (
+              <button
+                type="button"
+                className="acd-card-copy-btn"
+                onClick={() => copyText(linkedCard.pan, 'شماره کارت')}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect width="14" height="14" x="8" y="8" rx="2" />
+                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                </svg>
+                <span>کپی شماره کارت</span>
+              </button>
+            ) : null}
             {linkedCard.sheba ? (
               <button
                 type="button"
-                className="cat-mini"
-                style={{ background: 'rgba(255,255,255,0.2)', color: '#fff', border: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                className="acd-card-copy-btn"
                 onClick={() => copyText(linkedCard.sheba, 'شماره شبا')}
               >
-                <span>📋</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect width="14" height="14" x="8" y="8" rx="2" />
+                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                </svg>
                 <span>کپی شبا</span>
               </button>
             ) : null}
           </div>
-        </div>
+        </section>
       ) : null}
 
-      <div className="section-head">
-        <h2>{account.archived ? 'آخرین تراکنش‌ها' : 'تراکنش‌ها'}</h2>
-        {txs.length > 0 ? (
-          <span className="link">{toFaDigits(txs.length)} مورد</span>
-        ) : null}
-      </div>
+      {/* Pockets Section — Compact & Actionable */}
+      <section className="acd-section">
+        <div className="acd-section-head">
+          <div className="acd-section-title">
+            <h2>جیب‌ها</h2>
+            {accountPockets.length > 0 ? (
+              <span className="acd-section-count">{toFaDigits(accountPockets.length)} جیب</span>
+            ) : null}
+          </div>
+          {accountPockets.length > 1 ? (
+            <button
+              type="button"
+              className="acd-link-btn"
+              onClick={() => setPocketTransferOpen(true)}
+            >
+              انتقال بین جیب‌ها
+            </button>
+          ) : !disabled ? (
+            <button
+              type="button"
+              className="acd-link-btn"
+              onClick={() => {
+                setEditingPocket(undefined)
+                setPocketFormOpen(true)
+              }}
+            >
+              ＋ جیب جدید
+            </button>
+          ) : null}
+        </div>
 
-      {/* Search Bar for transactions on this account */}
-      <div style={{ position: 'relative', margin: '4px 2px 10px' }}>
-        <span
-          style={{
-            position: 'absolute',
-            right: 12,
-            top: '50%',
-            transform: 'translateY(-50%)',
-            opacity: 0.6,
-            pointerEvents: 'none',
-            display: 'inline-flex',
-          }}
-        >
-          🔍
-        </span>
-        <input
-          className="field-input"
-          style={{ paddingRight: 36, paddingLeft: search ? 36 : 14, width: '100%' }}
-          placeholder="جستجو در شرح، مبلغ یا دسته…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        {search ? (
-          <button
-            type="button"
-            onClick={() => setSearch('')}
-            style={{
-              position: 'absolute',
-              left: 10,
-              top: '50%',
-              transform: 'translateY(-50%)',
-              background: 'rgba(15, 23, 42, 0.12)',
-              border: 'none',
-              borderRadius: '50%',
-              width: 22,
-              height: 22,
-              display: 'grid',
-              placeItems: 'center',
-              color: 'var(--hy-text-secondary)',
-              cursor: 'pointer',
-            }}
-            aria-label="پاک کردن جستجو"
-          >
-            ✕
-          </button>
-        ) : null}
-      </div>
-
-      <div className="tx-list">
-        {txs.length === 0 ? (
-          <div className="empty-state lg" style={{ marginTop: 8 }}>
-            <div className="empty-ico">🧾</div>
-            <h2>{search ? 'تراکنشی مطابق جستجو یافت نشد' : 'تراکنشی روی این حساب نیست'}</h2>
+        {accountPockets.length === 0 ? (
+          <div className="acd-pocket-empty">
+            <div className="acd-pocket-empty-ico" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+                <path d="M16 14h2" />
+              </svg>
+            </div>
+            <div className="acd-pocket-empty-text">
+              <strong>تفکیک موجودی به چند جیب</strong>
+              <span>پیگیری جداگانه هزینه یا پول امانی داخل همین حساب</span>
+            </div>
           </div>
         ) : (
-          txs.map((tx) => <TxRow key={tx.id} tx={tx} accounts={accounts} forAccountId={account.id} />)
+          <div className="acd-group-card">
+            {accountPockets.map((p) => {
+              const bal = pocketBalances[p.id] ?? 0
+              const isNegative = bal < 0
+              const pocketSub = p.isMain
+                ? 'اصلی · موجودی حساب'
+                : p.isOwn
+                  ? 'شخصی'
+                  : 'امانی · متعلق به دیگران'
+              const pocketRow = (
+                <button
+                  type="button"
+                  className="acd-pocket-row"
+                  onClick={() => navigate(`/accounts/${account.id}/pockets/${p.id}`)}
+                >
+                  <span
+                    className={`acd-pocket-ico${p.isMain ? ' is-main' : !p.isOwn ? ' is-trust' : ''}`}
+                    aria-hidden="true"
+                  >
+                    {p.isMain ? 'اص' : p.isOwn ? 'ج' : 'ام'}
+                  </span>
+                  <span className="acd-pocket-info">
+                    <strong>{p.name}</strong>
+                    <small>{pocketSub}</small>
+                  </span>
+                  <span className={`acd-pocket-bal${bal > 0 ? ' is-pos' : isNegative ? ' is-neg' : ''}`}>
+                    <span>{formatMoney(bal, false)}</span>
+                    <small>{unitLabel}</small>
+                  </span>
+                </button>
+              )
+
+              if (p.isMain) {
+                return <div key={p.id} className="acd-group-row">{pocketRow}</div>
+              }
+
+              return (
+                <div key={p.id} className="acd-group-row">
+                  <SwipeRow
+                    onEdit={() => {
+                      setEditingPocket(p)
+                      setPocketFormOpen(true)
+                    }}
+                    onDelete={() => {
+                      if (window.confirm(`آیا از حذف جیب «${p.name}» اطمینان دارید؟ تراکنش‌های مرتبط به جیب اصلی نسبت داده می‌شوند.`)) {
+                        void deletePocket(p.id)
+                        notifyUser(`جیب «${p.name}» با موفقیت حذف شد`)
+                      }
+                    }}
+                  >
+                    {pocketRow}
+                  </SwipeRow>
+                </div>
+              )
+            })}
+          </div>
         )}
-      </div>
+      </section>
+
+      {/* Transactions Section — Grouped Dashboard-Style Ledger Card */}
+      <section className="acd-section">
+        <div className="acd-section-head">
+          <div className="acd-section-title">
+            <h2>{account.archived ? 'آخرین تراکنش‌ها' : 'تراکنش‌ها'}</h2>
+          </div>
+          {txs.length > 0 ? (
+            <span className="acd-section-count">{toFaDigits(txs.length)} مورد</span>
+          ) : null}
+        </div>
+
+        <div className="acd-search-wrap">
+          <svg
+            className="acd-search-ico"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            className="acd-search-input"
+            placeholder="جستجو در شرح، مبلغ یا دسته…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search ? (
+            <button
+              type="button"
+              className="acd-search-clear"
+              onClick={() => setSearch('')}
+              aria-label="پاک کردن جستجو"
+            >
+              ✕
+            </button>
+          ) : null}
+        </div>
+
+        {txs.length === 0 ? (
+          <div className="empty-state acc-empty">
+            <div className="acc-empty-icon" aria-hidden="true">🧾</div>
+            <h3>{search ? 'تراکنشی مطابق جستجو یافت نشد' : 'تراکنشی روی این حساب ثبت نشده'}</h3>
+          </div>
+        ) : (
+          <div className="tx-list acd-tx-ledger">
+            {txs.map((tx) => (
+              <TxRow key={tx.id} tx={tx} accounts={accounts} forAccountId={account.id} />
+            ))}
+          </div>
+        )}
+      </section>
 
       {pocketFormOpen ? (
         <PocketFormSheet
