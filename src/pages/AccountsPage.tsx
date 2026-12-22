@@ -18,6 +18,9 @@ import { SharedAssetDetailSheet } from '../components/SharedAssetDetailSheet'
 import { notifyUser } from '../lib/sync'
 import type { Account, AccountClassification, BankCard } from '../types'
 
+type AccountSortMode = 'balance-desc' | 'balance-asc' | 'usage' | 'name' | 'manual'
+type CardSortMode = 'default' | 'expiry' | 'name' | 'manual'
+
 export function AccountsPage({
   onScroll,
 }: {
@@ -50,8 +53,8 @@ export function AccountsPage({
     }
   }, [subTab, unlocked, syncVaultWithAccountPassword])
 
-  // Sorting state for Accounts (Request 13)
-  const [accountSort, setAccountSort] = useState<'balance-desc' | 'balance-asc' | 'usage' | 'name' | 'manual'>('balance-desc')
+  // Sorting state for Accounts
+  const [accountSort, setAccountSort] = useState<AccountSortMode>('balance-desc')
   const [accountManualOrder, setAccountManualOrder] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('hy_accounts_manual_order')
@@ -61,8 +64,8 @@ export function AccountsPage({
     }
   })
 
-  // Sorting state for Cards (Request 13)
-  const [cardSort, setCardSort] = useState<'default' | 'expiry' | 'name' | 'manual'>('default')
+  // Sorting state for Cards
+  const [cardSort, setCardSort] = useState<CardSortMode>('default')
   const [cardManualOrder, setCardManualOrder] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('hy_cards_manual_order')
@@ -118,22 +121,35 @@ export function AccountsPage({
   // Segregation of accounts by classification
   const cashAccounts = useMemo(
     () => activeAccounts.filter((a) => (a.classification ?? 'cash') === 'cash'),
-    [activeAccounts]
+    [activeAccounts],
   )
   const creditAccounts = useMemo(
     () => activeAccounts.filter((a) => a.classification === 'credit'),
-    [activeAccounts]
+    [activeAccounts],
   )
   const investmentAccounts = useMemo(
     () => activeAccounts.filter((a) => a.classification === 'investment'),
-    [activeAccounts]
+    [activeAccounts],
   )
 
   const cashTotal = useMemo(() => cashAccounts.reduce((sum, a) => sum + a.balance, 0), [cashAccounts])
   const creditTotal = useMemo(() => creditAccounts.reduce((sum, a) => sum + a.balance, 0), [creditAccounts])
   const investmentTotal = useMemo(
     () => investmentAccounts.reduce((sum, a) => sum + a.balance, 0),
-    [investmentAccounts]
+    [investmentAccounts],
+  )
+
+  const cashCardsCount = useMemo(
+    () => cards.filter((c) => (c.classification ?? 'cash') === 'cash').length,
+    [cards],
+  )
+  const creditCardsCount = useMemo(
+    () => cards.filter((c) => c.classification === 'credit').length,
+    [cards],
+  )
+  const investmentCardsCount = useMemo(
+    () => cards.filter((c) => c.classification === 'investment').length,
+    [cards],
   )
 
   // Cards segregated by classification
@@ -212,9 +228,7 @@ export function AccountsPage({
     const index = currentList.indexOf(id)
     if (index <= 0) return
     const next = [...currentList]
-    const temp = next[index - 1]
-    next[index - 1] = next[index]
-    next[index] = temp
+    ;[next[index - 1], next[index]] = [next[index], next[index - 1]]
     setAccountManualOrder(next)
     try {
       localStorage.setItem('hy_accounts_manual_order', JSON.stringify(next))
@@ -228,9 +242,7 @@ export function AccountsPage({
     const index = currentList.indexOf(id)
     if (index === -1 || index >= currentList.length - 1) return
     const next = [...currentList]
-    const temp = next[index + 1]
-    next[index + 1] = next[index]
-    next[index] = temp
+    ;[next[index + 1], next[index]] = [next[index], next[index + 1]]
     setAccountManualOrder(next)
     try {
       localStorage.setItem('hy_accounts_manual_order', JSON.stringify(next))
@@ -244,9 +256,7 @@ export function AccountsPage({
     const index = currentList.indexOf(id)
     if (index <= 0) return
     const next = [...currentList]
-    const temp = next[index - 1]
-    next[index - 1] = next[index]
-    next[index] = temp
+    ;[next[index - 1], next[index]] = [next[index], next[index - 1]]
     setCardManualOrder(next)
     try {
       localStorage.setItem('hy_cards_manual_order', JSON.stringify(next))
@@ -260,9 +270,7 @@ export function AccountsPage({
     const index = currentList.indexOf(id)
     if (index === -1 || index >= currentList.length - 1) return
     const next = [...currentList]
-    const temp = next[index + 1]
-    next[index + 1] = next[index]
-    next[index] = temp
+    ;[next[index + 1], next[index]] = [next[index], next[index + 1]]
     setCardManualOrder(next)
     try {
       localStorage.setItem('hy_cards_manual_order', JSON.stringify(next))
@@ -271,127 +279,109 @@ export function AccountsPage({
     }
   }
 
-  const tabLabels: Record<AccountClassification, { title: string; desc: string; icon: string }> = {
-    cash: {
-      title: 'نقدی و جاری',
-      desc: 'موجودی نقد، کارت‌های شتابی و حساب‌های جاری روزمره',
-      icon: '💵',
+  const classifications: Array<{
+    key: AccountClassification
+    shortLabel: string
+    fullLabel: string
+    total: number
+    accountCount: number
+    cardCount: number
+    tone: 'cash' | 'credit' | 'investment'
+    emptyIcon: string
+  }> = [
+    {
+      key: 'cash',
+      shortLabel: 'نقدی',
+      fullLabel: 'نقدی و جاری',
+      total: cashTotal,
+      accountCount: cashAccounts.length,
+      cardCount: cashCardsCount,
+      tone: 'cash',
+      emptyIcon: '💵',
     },
-    credit: {
-      title: 'اعتباری و خرید',
-      desc: 'کارت‌های اعتباری و خریدهای اقساطی (مانند هوده، تپسی، اسنپ‌پی)',
-      icon: '💳',
+    {
+      key: 'credit',
+      shortLabel: 'اعتباری',
+      fullLabel: 'اعتباری و خرید',
+      total: creditTotal,
+      accountCount: creditAccounts.length,
+      cardCount: creditCardsCount,
+      tone: 'credit',
+      emptyIcon: '💳',
     },
-    investment: {
-      title: 'پس‌انداز و سرمایه‌گذاری',
-      desc: 'سپرده‌های سرمایه‌گذاری، صندوق‌های درآمد ثابت، طلا و اندوخته‌ها',
-      icon: '📈',
+    {
+      key: 'investment',
+      shortLabel: 'سرمایه',
+      fullLabel: 'پس‌انداز و سرمایه',
+      total: investmentTotal,
+      accountCount: investmentAccounts.length,
+      cardCount: investmentCardsCount,
+      tone: 'investment',
+      emptyIcon: '📈',
     },
+  ]
+
+  const activeClassMeta = classifications.find((c) => c.key === activeTab) ?? classifications[0]
+
+  const handleCreatePrimary = () => {
+    if (subTab === 'accounts') {
+      window.dispatchEvent(new CustomEvent('hy-new-account'))
+    } else {
+      setCardId(null)
+    }
   }
 
   return (
     <div className="app-scroll page-accounts" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
-      {/* Top Header */}
-      <div className="top-row">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      {/* Single-line Compact Header */}
+      <header className="acc-header">
+        <div className="acc-header-title">
           <button
             type="button"
-            className="icon-btn mobile-only-icon"
+            className="icon-btn mobile-only-icon acc-menu-btn"
             onClick={() => window.dispatchEvent(new CustomEvent('hy:open-drawer'))}
-            title="منوی ناوبری سایدبار"
-            aria-label="منوی ناوبری سایدبار"
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 12,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: 'var(--hy-input-bg, rgba(255, 255, 255, 0.08))',
-              border: 'none',
-              cursor: 'pointer',
-              fontSize: 20,
-            }}
+            title="منوی ناوبری"
+            aria-label="منوی ناوبری"
           >
             ☰
           </button>
-          <div>
-            <h1>حساب‌ها و کارت‌ها</h1>
-            <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--hy-text-secondary)' }}>
-              تفکیک حساب‌های نقدی، اعتباری و سرمایه‌گذاری با دسترسی مجزا به حساب‌ها و کارت‌ها
-            </p>
-          </div>
+          <h1>حساب‌ها</h1>
         </div>
-      </div>
 
-      {pendingShares.length > 0 ? (
-        <div
-          style={{
-            margin: '14px 0',
-            padding: '12px 14px',
-            borderRadius: 16,
-            background: 'linear-gradient(135deg, rgba(15, 118, 110, 0.16) 0%, rgba(30, 27, 75, 0.25) 100%)',
-            border: '1.5px solid var(--hy-teal)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-          }}
+        <button
+          type="button"
+          className="acc-primary-btn"
+          onClick={handleCreatePrimary}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, color: 'var(--hy-teal)' }}>
-              <span>🔔</span>
-              <span>دعوتنامه اشتراک حساب یا کارت جدید</span>
-            </div>
-            <span
-              style={{
-                fontSize: 11.5,
-                padding: '2px 8px',
-                borderRadius: 6,
-                background: 'rgba(16, 185, 129, 0.2)',
-                color: 'var(--hy-income, #10b981)',
-                fontWeight: 800,
-              }}
-            >
-              {toFaDigits(pendingShares.length)} مورد
-            </span>
+          {subTab === 'accounts' ? '＋ حساب جدید' : '＋ کارت جدید'}
+        </button>
+      </header>
+
+      {/* Pending Share Invitations */}
+      {pendingShares.length > 0 ? (
+        <section className="acc-share-banner" aria-label="دعوتنامه‌های اشتراک">
+          <div className="acc-share-banner-head">
+            <span className="acc-share-banner-title">دعوتنامه اشتراک جدید</span>
+            <span className="acc-share-banner-count">{toFaDigits(pendingShares.length)} مورد</span>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="acc-share-list">
             {pendingShares.map((share) => (
-              <div
-                key={share.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 12px',
-                  borderRadius: 12,
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                  gap: 10,
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>
-                    {share.assetKind === 'card' ? '💳 کارت مشترک: ' : '🏦 حساب مشترک: '}
+              <div key={share.id} className="acc-share-item">
+                <div className="acc-share-item-info">
+                  <div className="acc-share-item-name">
+                    {share.assetKind === 'card' ? 'کارت مشترک: ' : 'حساب مشترک: '}
                     {share.assetName}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                    از طرف: <strong>{share.ownerDisplayName || `کاربر ${share.ownerUserId}`}</strong>
+                  <div className="acc-share-item-owner">
+                    از طرف {share.ownerDisplayName || `کاربر ${share.ownerUserId}`}
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div className="acc-share-item-actions">
                   <button
                     type="button"
-                    className="cat-mini"
-                    style={{
-                      background: 'var(--hy-teal, #0ea5e9)',
-                      color: '#fff',
-                      border: 'none',
-                      fontWeight: 800,
-                      padding: '6px 12px',
-                    }}
+                    className="acc-share-accept"
                     onClick={async () => {
                       await respondIncomingShare(share.id, 'accept')
                       const resolvedOwner = share.ownerDisplayName || `کاربر ${share.ownerUserId}`
@@ -432,447 +422,192 @@ export function AccountsPage({
                       void loadIncoming()
                     }}
                   >
-                    ✅ تأیید و افزودن
+                    تأیید
                   </button>
 
                   <button
                     type="button"
-                    className="cat-mini danger"
-                    style={{ padding: '6px 10px' }}
+                    className="acc-share-reject"
                     onClick={async () => {
                       await respondIncomingShare(share.id, 'reject')
                       notifyUser('دعوتنامه رد شد')
                       void loadIncoming()
                     }}
                   >
-                    ✕ رد
+                    رد
                   </button>
                 </div>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       ) : null}
 
-      {/* KPI Cards */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-          gap: 10,
-          marginTop: 14,
-        }}
-      >
-        {/* Card 1: Cash balance */}
-        <div
-          onClick={() => setActiveTab('cash')}
-          style={{
-            padding: '14px 16px',
-            borderRadius: 18,
-            background: activeTab === 'cash' ? 'rgba(15, 118, 110, 0.22)' : 'var(--glass-chrome)',
-            border: activeTab === 'cash' ? '1.5px solid var(--hy-teal)' : 'var(--glass-border)',
-            cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            boxShadow: activeTab === 'cash' ? '0 8px 24px rgba(15, 118, 110, 0.2)' : 'none',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--hy-text-secondary)' }}>
-              مجموع موجودی نقدی
-            </span>
-            <span style={{ fontSize: 16 }}>💵</span>
-          </div>
-          <div style={{ fontSize: 20, fontWeight: 900, color: 'var(--hy-teal)', margin: '6px 0 4px' }}>
-            {formatMoney(cashTotal)}
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--hy-subtext)' }}>
-            {toFaDigits(cashAccounts.length)} حساب · {toFaDigits(cards.filter((c) => (c.classification ?? 'cash') === 'cash').length)} کارت
-          </div>
-        </div>
-
-        {/* Card 2: Credit total */}
-        <div
-          onClick={() => setActiveTab('credit')}
-          style={{
-            padding: '14px 16px',
-            borderRadius: 18,
-            background: activeTab === 'credit' ? 'rgba(56, 189, 248, 0.18)' : 'var(--glass-chrome)',
-            border: activeTab === 'credit' ? '1.5px solid var(--hy-transfer)' : 'var(--glass-border)',
-            cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            boxShadow: activeTab === 'credit' ? '0 8px 24px color-mix(in srgb, var(--hy-transfer) 28%, transparent)' : 'none',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--hy-text-secondary)' }}>
-              مجموع موجودی اعتباری
-            </span>
-            <span style={{ fontSize: 16 }}>💳</span>
-          </div>
-          <div style={{ fontSize: 20, fontWeight: 900, color: 'var(--hy-transfer)', margin: '6px 0 4px' }}>
-            {formatMoney(creditTotal)}
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--hy-subtext)' }}>
-            {toFaDigits(creditAccounts.length)} حساب · {toFaDigits(cards.filter((c) => c.classification === 'credit').length)} کارت اعتباری
-          </div>
-        </div>
-
-        {/* Card 3: Investment total */}
-        <div
-          onClick={() => setActiveTab('investment')}
-          style={{
-            padding: '14px 16px',
-            borderRadius: 18,
-            background: activeTab === 'investment' ? 'rgba(192, 132, 252, 0.18)' : 'var(--glass-chrome)',
-            border: activeTab === 'investment' ? '1.5px solid var(--hy-violet)' : 'var(--glass-border)',
-            cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            boxShadow: activeTab === 'investment' ? '0 8px 24px rgba(192, 132, 252, 0.2)' : 'none',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--hy-text-secondary)' }}>
-              پس‌انداز و سرمایه‌گذاری
-            </span>
-            <span style={{ fontSize: 16 }}>📈</span>
-          </div>
-          <div style={{ fontSize: 20, fontWeight: 900, color: 'var(--hy-violet)', margin: '6px 0 4px' }}>
-            {formatMoney(investmentTotal)}
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--hy-subtext)' }}>
-            {toFaDigits(investmentAccounts.length)} حساب پس‌انداز و اندوخته
-          </div>
-        </div>
+      {/* Unified 3-Column Classification Strip (replaces 3 giant KPI cards + duplicate tabs) */}
+      <div className="acc-class-strip" role="tablist" aria-label="طبقه‌بندی حساب‌ها">
+        {classifications.map((cls) => {
+          const isActive = activeTab === cls.key
+          const count = subTab === 'accounts' ? cls.accountCount : cls.cardCount
+          return (
+            <button
+              key={cls.key}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={`acc-class-card tone-${cls.tone}${isActive ? ' active' : ''}`}
+              onClick={() => setActiveTab(cls.key)}
+            >
+              <span className="acc-class-label">
+                <span>{cls.shortLabel}</span>
+                <span className="acc-class-count">({toFaDigits(count)})</span>
+              </span>
+              <span className="acc-class-total">{formatMoney(cls.total, false)}</span>
+              <span className="acc-class-meta">
+                {toFaDigits(cls.accountCount)} حساب · {toFaDigits(cls.cardCount)} کارت
+              </span>
+            </button>
+          )
+        })}
       </div>
 
-      {/* Main Classification Segment */}
-      <div className="seg" role="tablist" style={{ margin: '18px 0 10px' }}>
-        <button
-          type="button"
-          className={`seg-btn${activeTab === 'cash' ? ' active' : ''}`}
-          onClick={() => setActiveTab('cash')}
-          style={{ padding: '8px 10px', fontSize: 12, fontWeight: 700 }}
-        >
-          💵 نقدی و جاری ({toFaDigits(cashAccounts.length)})
-        </button>
-        <button
-          type="button"
-          className={`seg-btn${activeTab === 'credit' ? ' active' : ''}`}
-          onClick={() => setActiveTab('credit')}
-          style={{ padding: '8px 10px', fontSize: 12, fontWeight: 700 }}
-        >
-          💳 اعتباری و خرید ({toFaDigits(creditAccounts.length)})
-        </button>
-        <button
-          type="button"
-          className={`seg-btn${activeTab === 'investment' ? ' active' : ''}`}
-          onClick={() => setActiveTab('investment')}
-          style={{ padding: '8px 10px', fontSize: 12, fontWeight: 700 }}
-        >
-          📈 پس‌انداز و سرمایه ({toFaDigits(investmentAccounts.length)})
-        </button>
-      </div>
-
-      {/* Request 3: Two Separate Tabs (حساب‌ها و کارت‌ها) for the Active Classification */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 10,
-          margin: '12px 0 16px',
-          padding: '8px 12px',
-          background: 'rgba(255, 255, 255, 0.04)',
-          borderRadius: 16,
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-        }}
-      >
-        {/* Two Tabs: Accounts vs Cards */}
-        <div style={{ display: 'flex', gap: 6 }}>
+      {/* Single Unified Toolbar: Accounts/Cards Switch + Clean Sort Dropdown */}
+      <div className="acc-toolbar">
+        <div className="acc-subtabs" role="tablist" aria-label="نمایش حساب یا کارت">
           <button
             type="button"
-            className={`cat-mini${subTab === 'accounts' ? ' active' : ''}`}
+            role="tab"
+            aria-selected={subTab === 'accounts'}
+            className={`acc-subtab${subTab === 'accounts' ? ' active' : ''}`}
             onClick={() => setSubTab('accounts')}
-            style={{
-              padding: '6px 14px',
-              fontSize: 12,
-              fontWeight: 700,
-              borderRadius: 12,
-            }}
           >
-            🏦 حساب‌ها ({toFaDigits(currentTabAccounts.length)})
+            حساب‌ها ({toFaDigits(currentTabAccounts.length)})
           </button>
           <button
             type="button"
-            className={`cat-mini${subTab === 'cards' ? ' active' : ''}`}
+            role="tab"
+            aria-selected={subTab === 'cards'}
+            className={`acc-subtab${subTab === 'cards' ? ' active' : ''}`}
             onClick={() => setSubTab('cards')}
-            style={{
-              padding: '6px 14px',
-              fontSize: 12,
-              fontWeight: 700,
-              borderRadius: 12,
-            }}
           >
-            💳 کارت‌ها ({toFaDigits(currentTabCards.length)})
+            کارت‌ها ({toFaDigits(currentTabCards.length)})
           </button>
         </div>
 
-        {/* Action Buttons for both creating accounts and cards (Request 1) */}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="cat-mini"
-            onClick={() => window.dispatchEvent(new CustomEvent('hy-new-account'))}
-            style={{ fontSize: 11, padding: '6px 12px', background: 'rgba(15, 118, 110, 0.2)', color: 'var(--hy-teal)' }}
+        <label className="acc-sort-control">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
           >
-            ＋ ایجاد حساب جدید
-          </button>
-          <button
-            type="button"
-            className="cat-mini"
-            onClick={() => {
-              setSubTab('cards')
-              setCardId(null)
-            }}
-            style={{ fontSize: 11, padding: '6px 12px', background: 'color-mix(in srgb, var(--hy-transfer) 20%, transparent)', color: 'var(--hy-transfer)' }}
-          >
-            ＋ ایجاد کارت جدید
-          </button>
-        </div>
-      </div>
-
-      {/* Request 13: Sorting Bar for Accounts or Cards */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 8,
-          marginBottom: 14,
-          padding: '6px 10px',
-        }}
-      >
-        <div style={{ fontSize: 12, color: 'var(--hy-text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span>🔄 ترتیب و مرتب‌سازی:</span>
-        </div>
-
-        {subTab === 'accounts' ? (
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginLeft: 4 }}>ترتیب:</span>
-            <button
-              type="button"
-              className={`cat-mini${accountSort === 'balance-desc' ? ' active' : ''}`}
-              onClick={() => setAccountSort('balance-desc')}
-              title="بیشترین موجودی"
-              aria-label="بیشترین موجودی"
-              style={{ fontSize: 13, padding: '4px 10px', minWidth: 36, display: 'inline-flex', justifyContent: 'center' }}
+            <path d="M3 6h18" />
+            <path d="M7 12h10" />
+            <path d="M10 18h4" />
+          </svg>
+          {subTab === 'accounts' ? (
+            <select
+              className="acc-sort-select"
+              value={accountSort}
+              onChange={(e) => setAccountSort(e.target.value as AccountSortMode)}
+              aria-label="مرتب‌سازی حساب‌ها"
             >
-              💰↓
-            </button>
-            <button
-              type="button"
-              className={`cat-mini${accountSort === 'balance-asc' ? ' active' : ''}`}
-              onClick={() => setAccountSort('balance-asc')}
-              title="کمترین موجودی"
-              aria-label="کمترین موجودی"
-              style={{ fontSize: 13, padding: '4px 10px', minWidth: 36, display: 'inline-flex', justifyContent: 'center' }}
+              <option value="balance-desc">بیشترین موجودی</option>
+              <option value="balance-asc">کمترین موجودی</option>
+              <option value="usage">پرکاربردترین</option>
+              <option value="name">حروف الفبا</option>
+              <option value="manual">جابه‌جایی دستی</option>
+            </select>
+          ) : (
+            <select
+              className="acc-sort-select"
+              value={cardSort}
+              onChange={(e) => setCardSort(e.target.value as CardSortMode)}
+              aria-label="مرتب‌سازی کارت‌ها"
             >
-              💰↑
-            </button>
-            <button
-              type="button"
-              className={`cat-mini${accountSort === 'usage' ? ' active' : ''}`}
-              onClick={() => setAccountSort('usage')}
-              title="بیشترین استفاده (تعداد تراکنش)"
-              aria-label="بیشترین استفاده"
-              style={{ fontSize: 13, padding: '4px 10px', minWidth: 36, display: 'inline-flex', justifyContent: 'center' }}
-            >
-              🔥
-            </button>
-            <button
-              type="button"
-              className={`cat-mini${accountSort === 'name' ? ' active' : ''}`}
-              onClick={() => setAccountSort('name')}
-              title="مرتب‌سازی بر اساس الفبا"
-              aria-label="مرتب‌سازی بر اساس الفبا"
-              style={{ fontSize: 13, padding: '4px 10px', minWidth: 36, display: 'inline-flex', justifyContent: 'center' }}
-            >
-              🔤
-            </button>
-            <button
-              type="button"
-              className={`cat-mini${accountSort === 'manual' ? ' active' : ''}`}
-              onClick={() => setAccountSort('manual')}
-              title="دست‌چین (جابجایی دستی)"
-              aria-label="جابجایی دستی"
-              style={{ fontSize: 13, padding: '4px 10px', minWidth: 36, display: 'inline-flex', justifyContent: 'center' }}
-            >
-              ↕️
-            </button>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginLeft: 4 }}>ترتیب:</span>
-            <button
-              type="button"
-              className={`cat-mini${cardSort === 'default' ? ' active' : ''}`}
-              onClick={() => setCardSort('default')}
-              title="پیش‌فرض سیستم"
-              aria-label="پیش‌فرض"
-              style={{ fontSize: 13, padding: '4px 10px', minWidth: 36, display: 'inline-flex', justifyContent: 'center' }}
-            >
-              ⚡
-            </button>
-            <button
-              type="button"
-              className={`cat-mini${cardSort === 'expiry' ? ' active' : ''}`}
-              onClick={() => setCardSort('expiry')}
-              title="تاریخ انقضا"
-              aria-label="تاریخ انقضا"
-              style={{ fontSize: 13, padding: '4px 10px', minWidth: 36, display: 'inline-flex', justifyContent: 'center' }}
-            >
-              📅
-            </button>
-            <button
-              type="button"
-              className={`cat-mini${cardSort === 'name' ? ' active' : ''}`}
-              onClick={() => setCardSort('name')}
-              title="نام بانک و دارنده"
-              aria-label="نام بانک و دارنده"
-              style={{ fontSize: 13, padding: '4px 10px', minWidth: 36, display: 'inline-flex', justifyContent: 'center' }}
-            >
-              👤
-            </button>
-            <button
-              type="button"
-              className={`cat-mini${cardSort === 'manual' ? ' active' : ''}`}
-              onClick={() => setCardSort('manual')}
-              title="دست‌چین (جابجایی دستی)"
-              aria-label="جابجایی دستی"
-              style={{ fontSize: 13, padding: '4px 10px', minWidth: 36, display: 'inline-flex', justifyContent: 'center' }}
-            >
-              ↕️
-            </button>
-          </div>
-        )}
+              <option value="default">پیش‌فرض</option>
+              <option value="expiry">تاریخ انقضا</option>
+              <option value="name">نام بانک و دارنده</option>
+              <option value="manual">جابه‌جایی دستی</option>
+            </select>
+          )}
+        </label>
       </div>
 
       {/* Sub-tab 1: ACCOUNTS VIEW */}
       {subTab === 'accounts' ? (
-        <div>
-          <div className="section-head" style={{ marginBottom: 10 }}>
-            <h2>حساب‌های {tabLabels[activeTab].title} ({toFaDigits(currentTabAccounts.length)})</h2>
-          </div>
-
+        <section aria-label={`حساب‌های ${activeClassMeta.fullLabel}`}>
           {currentTabAccounts.length === 0 ? (
-            <div className="empty-state" style={{ padding: '24px 16px', margin: '8px 0' }}>
-              <div style={{ fontSize: 32, marginBottom: 8 }}>{tabLabels[activeTab].icon}</div>
-              <h3 style={{ fontSize: 14, margin: '0 0 4px', fontWeight: 700 }}>
-                حسابی در بخش {tabLabels[activeTab].title} ثبت نشده است
-              </h3>
-              <p style={{ fontSize: 12, color: 'var(--hy-text-tertiary)', margin: '0 0 12px' }}>
-                می‌توانید برای تفکیک مالی خود، یک حساب نقدی، اعتباری یا پس‌انداز جدید ایجاد کنید.
-              </p>
+            <div className="empty-state acc-empty">
+              <div className="acc-empty-icon" aria-hidden="true">{activeClassMeta.emptyIcon}</div>
+              <h3>حسابی در بخش {activeClassMeta.fullLabel} ثبت نشده</h3>
+              <p>برای مدیریت دقیق‌تر، حساب جدیدی به این بخش اضافه کنید.</p>
               <button
                 type="button"
-                className="cta-confirm"
+                className="cta-confirm acc-empty-cta"
                 onClick={() => window.dispatchEvent(new CustomEvent('hy-new-account'))}
-                style={{ fontSize: 12, padding: '8px 16px', width: 'auto' }}
               >
-                ایجاد حساب جدید
+                ＋ ایجاد حساب جدید
               </button>
             </div>
           ) : (
-            <div className="acct-list">
+            <div className="acct-list acc-list-compact">
               {currentTabAccounts.map((account, idx) => (
-                <div
-                  key={account.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    width: '100%',
-                  }}
-                >
-                  {/* Manual Reordering Controls (Request 13) */}
+                <div key={account.id} className="acc-item-wrap">
                   {accountSort === 'manual' ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flexShrink: 0 }}>
+                    <div className="acc-reorder-col">
                       <button
                         type="button"
+                        className="acc-reorder-btn"
                         onClick={(e) => {
                           e.stopPropagation()
                           moveAccountUp(account.id)
                         }}
                         disabled={idx === 0}
-                        style={{
-                          width: 26,
-                          height: 22,
-                          borderRadius: 6,
-                          border: '1px solid rgba(255, 255, 255, 0.2)',
-                          background: 'rgba(255, 255, 255, 0.08)',
-                          color: idx === 0 ? 'rgba(255, 255, 255, 0.2)' : 'var(--hy-text)',
-                          cursor: idx === 0 ? 'default' : 'pointer',
-                          display: 'grid',
-                          placeItems: 'center',
-                          fontSize: 11.5,
-                        }}
                         title="انتقال به بالا"
+                        aria-label={`انتقال ${account.name} به بالا`}
                       >
                         ▲
                       </button>
                       <button
                         type="button"
+                        className="acc-reorder-btn"
                         onClick={(e) => {
                           e.stopPropagation()
                           moveAccountDown(account.id)
                         }}
                         disabled={idx === currentTabAccounts.length - 1}
-                        style={{
-                          width: 26,
-                          height: 22,
-                          borderRadius: 6,
-                          border: '1px solid rgba(255, 255, 255, 0.2)',
-                          background: 'rgba(255, 255, 255, 0.08)',
-                          color: idx === currentTabAccounts.length - 1 ? 'rgba(255, 255, 255, 0.2)' : 'var(--hy-text)',
-                          cursor: idx === currentTabAccounts.length - 1 ? 'default' : 'pointer',
-                          display: 'grid',
-                          placeItems: 'center',
-                          fontSize: 11.5,
-                        }}
                         title="انتقال به پایین"
+                        aria-label={`انتقال ${account.name} به پایین`}
                       >
                         ▼
                       </button>
                     </div>
                   ) : null}
 
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="acc-item-body">
                     <AccountRow
                       account={account}
                       onClick={() => navigate(`/accounts/${account.id}`)}
                     />
                   </div>
+
                   {isIncomingSharedAsset(account, myUserId) ? (
                     <button
                       type="button"
-                      className="cat-mini"
-                      style={{
-                        flexShrink: 0,
-                        padding: '6px 10px',
-                        fontSize: 11,
-                        fontWeight: 700,
-                        background: 'rgba(16, 185, 129, 0.15)',
-                        color: 'var(--hy-income, #10b981)',
-                        border: '1px solid rgba(16, 185, 129, 0.3)',
-                      }}
+                      className="acc-shared-info-btn"
                       onClick={(e) => {
                         e.stopPropagation()
                         setSelectedSharedAsset({ kind: 'account', account })
                       }}
+                      title="مشخصات اشتراک"
+                      aria-label="مشخصات اشتراک"
                     >
-                      ℹ️ مشخصات اشتراک
+                      اشتراک
                     </button>
                   ) : null}
                 </div>
@@ -881,11 +616,11 @@ export function AccountsPage({
           )}
 
           {currentTabArchived.length > 0 ? (
-            <>
-              <div className="section-head" style={{ marginTop: 24 }}>
+            <div className="acc-archived-section">
+              <div className="section-head">
                 <h2>آرشیو ({toFaDigits(currentTabArchived.length)})</h2>
               </div>
-              <div className="acct-list">
+              <div className="acct-list acc-list-compact">
                 {currentTabArchived.map((account) => (
                   <AccountRow
                     key={account.id}
@@ -894,201 +629,145 @@ export function AccountsPage({
                   />
                 ))}
               </div>
-            </>
+            </div>
           ) : null}
-        </div>
+        </section>
       ) : (
         /* Sub-tab 2: CARDS VIEW */
-        <div>
-          <div className="section-head" style={{ marginBottom: 10 }}>
-            <h2>کارت‌های بانکی {tabLabels[activeTab].title} ({toFaDigits(currentTabCards.length)})</h2>
-          </div>
+        <section aria-label={`کارت‌های ${activeClassMeta.fullLabel}`}>
+          {(vaultConfigured && !unlocked) || hasRecoverableBackup ? (
+            <CardLegacySyncBanner />
+          ) : null}
 
-          <div>
-              {(vaultConfigured && !unlocked) || hasRecoverableBackup ? (
-                <CardLegacySyncBanner />
-              ) : null}
-              {currentTabCards.length === 0 && !((vaultConfigured && !unlocked) || hasRecoverableBackup) ? (
-                <div className="empty-state" style={{ padding: '24px 16px', margin: '8px 0' }}>
-                  <div style={{ fontSize: 32, marginBottom: 8 }}>💳</div>
-                  <h3 style={{ fontSize: 14, margin: '0 0 4px', fontWeight: 700 }}>
-                    کارتی در بخش {tabLabels[activeTab].title} ذخیره نشده است
-                  </h3>
-                  {cards.length > 0 ? (
-                    <p style={{ fontSize: 12, color: 'var(--hy-teal)', margin: '0 0 12px', fontWeight: 600 }}>
-                      شما {toFaDigits(cards.length)} کارت ثبت‌شده در دسته‌های دیگر دارید.
-                    </p>
-                  ) : (
-                    <p style={{ fontSize: 12, color: 'var(--hy-text-tertiary)', margin: '0 0 12px' }}>
-                      می‌توانید کارت بانکی شتابی یا کارت اعتباری جدید اضافه کنید.
-                    </p>
-                  )}
-                  <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-                    {cards.length > 0 ? (
-                      <button
-                        type="button"
-                        className="cat-mini active"
-                        onClick={() => {
-                          const firstOther = cards[0]?.classification ?? 'cash'
-                          setActiveTab(firstOther)
-                        }}
-                        style={{ fontSize: 12, padding: '8px 14px' }}
-                      >
-                        مشاهده کارت‌های ثبت‌شده ({toFaDigits(cards.length)})
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="cta-confirm"
-                      onClick={() => setCardId(null)}
-                      style={{ fontSize: 12, padding: '8px 16px', width: 'auto' }}
-                    >
-                      ＋ ایجاد کارت جدید
-                    </button>
-                  </div>
-                </div>
-              ) : currentTabCards.length > 0 ? (
-                <div className="card-gallery">
-                  {currentTabCards.map((card, idx) => (
-                    <div
-                      key={card.id}
-                      style={{
-                        position: 'relative',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 8,
-                      }}
-                    >
-                      {/* Manual Reordering Controls on Card (Request 13) */}
-                      {cardSort === 'manual' ? (
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            padding: '4px 8px',
-                            background: 'rgba(255, 255, 255, 0.05)',
-                            borderRadius: 10,
-                          }}
+          {currentTabCards.length === 0 && !((vaultConfigured && !unlocked) || hasRecoverableBackup) ? (
+            <div className="empty-state acc-empty">
+              <div className="acc-empty-icon" aria-hidden="true">💳</div>
+              <h3>کارتی در بخش {activeClassMeta.fullLabel} ذخیره نشده</h3>
+              {cards.length > 0 ? (
+                <p>شما {toFaDigits(cards.length)} کارت ثبت‌شده در دسته‌های دیگر دارید.</p>
+              ) : (
+                <p>می‌توانید کارت بانکی شتابی یا اعتباری جدید اضافه کنید.</p>
+              )}
+              <div className="acc-empty-actions">
+                {cards.length > 0 ? (
+                  <button
+                    type="button"
+                    className="acc-secondary-btn"
+                    onClick={() => {
+                      const firstOther = cards[0]?.classification ?? 'cash'
+                      setActiveTab(firstOther)
+                    }}
+                  >
+                    مشاهده کارت‌ها ({toFaDigits(cards.length)})
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="cta-confirm acc-empty-cta"
+                  onClick={() => setCardId(null)}
+                >
+                  ＋ ایجاد کارت جدید
+                </button>
+              </div>
+            </div>
+          ) : currentTabCards.length > 0 ? (
+            <div className="card-gallery">
+              {currentTabCards.map((card, idx) => (
+                <div key={card.id} className="acc-card-slot">
+                  {cardSort === 'manual' ? (
+                    <div className="acc-card-reorder-bar">
+                      <span>جایگاه {toFaDigits(idx + 1)}</span>
+                      <div className="acc-card-reorder-btns">
+                        <button
+                          type="button"
+                          onClick={() => moveCardUp(card.id)}
+                          disabled={idx === 0}
+                          title="انتقال کارت به بالا"
                         >
-                          <span style={{ fontSize: 11, color: 'var(--hy-subtext)' }}>
-                            جایگاه {toFaDigits(idx + 1)}
-                          </span>
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <button
-                              type="button"
-                              onClick={() => moveCardUp(card.id)}
-                              disabled={idx === 0}
-                              style={{
-                                padding: '2px 8px',
-                                borderRadius: 6,
-                                border: '1px solid rgba(255, 255, 255, 0.2)',
-                                background: 'rgba(255, 255, 255, 0.08)',
-                                color: idx === 0 ? 'rgba(255, 255, 255, 0.2)' : 'var(--hy-text)',
-                                cursor: idx === 0 ? 'default' : 'pointer',
-                                fontSize: 11,
-                              }}
-                              title="انتقال کارت به بالا"
-                            >
-                              ▲ بالا
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => moveCardDown(card.id)}
-                              disabled={idx === currentTabCards.length - 1}
-                              style={{
-                                padding: '2px 8px',
-                                borderRadius: 6,
-                                border: '1px solid rgba(255, 255, 255, 0.2)',
-                                background: 'rgba(255, 255, 255, 0.08)',
-                                color: idx === currentTabCards.length - 1 ? 'rgba(255, 255, 255, 0.2)' : 'var(--hy-text)',
-                                cursor: idx === currentTabCards.length - 1 ? 'default' : 'pointer',
-                                fontSize: 11,
-                              }}
-                              title="انتقال کارت به پایین"
-                            >
-                              ▼ پایین
-                            </button>
-                          </div>
-                        </div>
-                      ) : null}
+                          ▲ بالا
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveCardDown(card.id)}
+                          disabled={idx === currentTabCards.length - 1}
+                          title="انتقال کارت به پایین"
+                        >
+                          ▼ پایین
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
 
-                      <BankCardFace card={card} revealed={revealed === card.id} />
+                  <BankCardFace card={card} revealed={revealed === card.id} />
 
-                      {card.accountId ? (
-                        <div className="plan-meta" style={{ textAlign: 'center' }}>
-                          متصل به حساب: {accounts.find((a) => a.id === card.accountId)?.name || 'نامشخص'}
-                        </div>
-                      ) : null}
+                  {card.accountId ? (
+                    <div className="plan-meta" style={{ textAlign: 'center' }}>
+                      متصل به حساب: {accounts.find((a) => a.id === card.accountId)?.name || 'نامشخص'}
+                    </div>
+                  ) : null}
 
-                      <div className="cat-actions" style={{ justifyContent: 'center' }}>
+                  <div className="cat-actions" style={{ justifyContent: 'center' }}>
+                    <button
+                      className="cat-mini"
+                      type="button"
+                      onClick={() => setRevealed(revealed === card.id ? null : card.id)}
+                    >
+                      {revealed === card.id ? 'پوشاندن' : 'نمایش اطلاعات'}
+                    </button>
+                    {isIncomingSharedAsset(card, myUserId) ? (
+                      <button
+                        className="cat-mini acc-shared-info-btn"
+                        type="button"
+                        onClick={() => setSelectedSharedAsset({ kind: 'card', card })}
+                      >
+                        مشخصات اشتراک
+                      </button>
+                    ) : (
+                      <>
                         <button
                           className="cat-mini"
                           type="button"
-                          onClick={() => setRevealed(revealed === card.id ? null : card.id)}
+                          onClick={() =>
+                            window.dispatchEvent(
+                              new CustomEvent('hy-open-share', {
+                                detail: {
+                                  kind: 'card',
+                                  item: {
+                                    id: card.id,
+                                    name: card.bankName || 'کارت بانکی',
+                                    bankName: card.bankName,
+                                    pan: card.pan,
+                                    accountNumber: card.accountNumber,
+                                  },
+                                },
+                              }),
+                            )
+                          }
                         >
-                          {revealed === card.id ? 'پوشاندن' : 'نمایش اطلاعات'}
+                          اشتراک
                         </button>
-                        {isIncomingSharedAsset(card, myUserId) ? (
-                          <button
-                            className="cat-mini"
-                            type="button"
-                            style={{
-                              background: 'rgba(16, 185, 129, 0.15)',
-                              color: 'var(--hy-income, #10b981)',
-                              border: '1px solid rgba(16, 185, 129, 0.3)',
-                            }}
-                            onClick={() => setSelectedSharedAsset({ kind: 'card', card })}
-                          >
-                            ℹ️ مشخصات اشتراک
-                          </button>
-                        ) : (
-                          <>
-                            <button
-                              className="cat-mini"
-                              type="button"
-                              onClick={() =>
-                                window.dispatchEvent(
-                                  new CustomEvent('hy-open-share', {
-                                    detail: {
-                                      kind: 'card',
-                                      item: {
-                                        id: card.id,
-                                        name: card.bankName || 'کارت بانکی',
-                                        bankName: card.bankName,
-                                        pan: card.pan,
-                                        accountNumber: card.accountNumber,
-                                      },
-                                    },
-                                  }),
-                                )
-                              }
-                            >
-                              🤝 اشتراک
-                            </button>
-                            <button className="cat-mini" type="button" onClick={() => setCardId(card.id)}>
-                              ویرایش
-                            </button>
-                            <button
-                              className="cat-mini danger"
-                              type="button"
-                              onClick={() => {
-                                if (confirm('آیا از حذف این کارت اطمینان دارید؟')) {
-                                  void deleteCard(card.id)
-                                }
-                              }}
-                            >
-                              حذف
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                        <button className="cat-mini" type="button" onClick={() => setCardId(card.id)}>
+                          ویرایش
+                        </button>
+                        <button
+                          className="cat-mini danger"
+                          type="button"
+                          onClick={() => {
+                            if (confirm('آیا از حذف این کارت اطمینان دارید؟')) {
+                              void deleteCard(card.id)
+                            }
+                          }}
+                        >
+                          حذف
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
-              ) : null}
-          </div>
-        </div>
+              ))}
+            </div>
+          ) : null}
+        </section>
       )}
 
       {cardId !== undefined ? (

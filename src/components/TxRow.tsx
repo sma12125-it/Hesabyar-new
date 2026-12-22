@@ -162,24 +162,24 @@ export const AccountRow = memo(function AccountRow({
         <div className="acct-ico" aria-hidden="true">{account.type === 'cash' ? '💵' : '🏦'}</div>
         <div className="acct-meta">
           <div className="acct-name">{account.name}</div>
-          <span className={`badge ${account.type}`}>{account.type === 'cash' ? 'نقد' : 'بانک'}</span>
-          {isIncomingSharedAsset(account) ? <span className="badge bank">مشترک (دریافتی)</span> : null}
-          {accountPockets.length > 1 ? (
-            <span
-              className="badge"
-              style={{
-                fontSize: 11.5,
-                background: 'rgba(15, 118, 110, 0.15)',
-                color: 'var(--hy-accent)',
-                fontWeight: 700,
-              }}
-            >
-              👛 {toFaDigits(accountPockets.length)} جیب
-            </span>
-          ) : null}
+          <div className="acct-sub">
+            <span>{account.type === 'cash' ? 'نقد' : 'بانک'}</span>
+            {isIncomingSharedAsset(account) ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="acct-sub-shared">مشترک</span>
+              </>
+            ) : null}
+            {accountPockets.length > 1 ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="acct-sub-pockets">{toFaDigits(accountPockets.length)} جیب</span>
+              </>
+            ) : null}
+          </div>
         </div>
         <div className="acct-bal">
-          {formatMoney(account.balance, false)}
+          <span className="acct-bal-num">{formatMoney(account.balance, false)}</span>
           <span className="unit">{unitLabel}</span>
         </div>
       </button>
