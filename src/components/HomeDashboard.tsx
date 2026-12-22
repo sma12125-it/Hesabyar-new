@@ -937,23 +937,21 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
 
               {/* Month / Year selector — shown ONLY in monthly tab */}
               {chartMode === 'monthly' ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <div className="hy-month-nav">
                   <button
                     type="button"
-                    className="cat-mini"
+                    className="hy-month-step"
                     onClick={() => stepMonth(-1)}
                     title="ماه قبل"
                     aria-label="ماه قبل"
-                    style={{ padding: '4px 9px' }}
                   >
                     ‹
                   </button>
                   <select
-                    className="cat-mini"
+                    className="hy-month-select"
                     aria-label="انتخاب ماه"
                     value={chartMonth}
                     onChange={(e) => setChartMonth(Number(e.target.value))}
-                    style={{ padding: '4px 8px' }}
                   >
                     {JALALI_MONTHS.map((name, idx) => (
                       <option key={idx + 1} value={idx + 1}>
@@ -962,11 +960,10 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                     ))}
                   </select>
                   <select
-                    className="cat-mini"
+                    className="hy-month-select is-year"
                     aria-label="انتخاب سال"
                     value={chartYear}
                     onChange={(e) => setChartYear(Number(e.target.value))}
-                    style={{ padding: '4px 8px' }}
                   >
                     {yearOptions.map((y) => (
                       <option key={y} value={y}>
@@ -976,23 +973,21 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                   </select>
                   <button
                     type="button"
-                    className="cat-mini"
+                    className="hy-month-step"
                     onClick={() => stepMonth(1)}
                     title="ماه بعد"
                     aria-label="ماه بعد"
-                    style={{ padding: '4px 9px' }}
                   >
                     ›
                   </button>
                   {(chartYear !== currentJalaliYear || chartMonth !== currentJalaliMonth) ? (
                     <button
                       type="button"
-                      className="cat-mini"
+                      className="hy-month-today"
                       onClick={() => {
                         setChartYear(currentJalaliYear)
                         setChartMonth(currentJalaliMonth)
                       }}
-                      style={{ padding: '4px 10px' }}
                     >
                       ماه جاری
                     </button>
@@ -1128,23 +1123,21 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                 </p>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <div className="hy-month-nav">
                 <button
                   type="button"
-                  className="cat-mini"
+                  className="hy-month-step"
                   onClick={() => stepCatMonth(-1)}
                   title="ماه قبل"
                   aria-label="ماه قبل"
-                  style={{ padding: '4px 9px' }}
                 >
                   ‹
                 </button>
                 <select
-                  className="cat-mini"
+                  className="hy-month-select"
                   aria-label="انتخاب ماه دسته‌بندی"
                   value={catChartMonth}
                   onChange={(e) => setCatChartMonth(Number(e.target.value))}
-                  style={{ padding: '4px 8px' }}
                 >
                   {JALALI_MONTHS.map((name, idx) => (
                     <option key={idx + 1} value={idx + 1}>
@@ -1153,11 +1146,10 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                   ))}
                 </select>
                 <select
-                  className="cat-mini"
+                  className="hy-month-select is-year"
                   aria-label="انتخاب سال دسته‌بندی"
                   value={catChartYear}
                   onChange={(e) => setCatChartYear(Number(e.target.value))}
-                  style={{ padding: '4px 8px' }}
                 >
                   {yearOptions.map((y) => (
                     <option key={y} value={y}>
@@ -1167,23 +1159,21 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                 </select>
                 <button
                   type="button"
-                  className="cat-mini"
+                  className="hy-month-step"
                   onClick={() => stepCatMonth(1)}
                   title="ماه بعد"
                   aria-label="ماه بعد"
-                  style={{ padding: '4px 9px' }}
                 >
                   ›
                 </button>
                 {(catChartYear !== currentJalaliYear || catChartMonth !== currentJalaliMonth) ? (
                   <button
                     type="button"
-                    className="cat-mini"
+                    className="hy-month-today"
                     onClick={() => {
                       setCatChartYear(currentJalaliYear)
                       setCatChartMonth(currentJalaliMonth)
                     }}
-                    style={{ padding: '4px 10px' }}
                   >
                     ماه جاری
                   </button>
@@ -1317,11 +1307,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                           const account = accounts.find((a) => a.id === tx.accountId)
                           const title = txTitle(tx, accounts, customCategories)
                           return (
-                            <tr
-                              key={tx.id}
-                              onClick={() => actions?.editTransaction(tx.id)}
-                              title={`${title} — برای ویرایش کلیک کنید`}
-                            >
+                            <tr key={tx.id}>
                               <td className="col-title">
                                 {title}
                                 {tx.receiptPhoto ? ' 🧾' : ''}

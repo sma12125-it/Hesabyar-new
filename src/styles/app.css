@@ -4026,6 +4026,92 @@ select.cat-mini {
   border-radius: 10px;
 }
 
+/* Shared month/year navigator for dashboard chart widgets */
+.hy-month-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+button.hy-month-step {
+  min-width: 48px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--hy-radius-md, 10px);
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.32));
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--hy-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+button.hy-month-step:hover {
+  background: rgba(148, 163, 184, 0.26);
+  border-color: var(--hy-teal);
+}
+
+button.hy-month-step:focus-visible {
+  outline: none;
+  border-color: var(--hy-teal);
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.16);
+}
+
+select.hy-month-select {
+  height: 34px;
+  min-width: 92px;
+  padding: 0 10px;
+  border-radius: var(--hy-radius-md, 10px);
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.32));
+  background-color: rgba(148, 163, 184, 0.16);
+  color: var(--hy-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  outline: none;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+select.hy-month-select.is-year {
+  min-width: 76px;
+}
+
+select.hy-month-select:hover {
+  background-color: rgba(148, 163, 184, 0.24);
+}
+
+select.hy-month-select:focus-visible {
+  border-color: var(--hy-teal);
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.16);
+}
+
+button.hy-month-today {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: var(--hy-radius-md, 10px);
+  border: 1px solid rgba(13, 148, 136, 0.32);
+  background: rgba(13, 148, 136, 0.09);
+  color: var(--hy-teal);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms ease;
+}
+
+button.hy-month-today:hover {
+  background: rgba(13, 148, 136, 0.16);
+}
+
 .home-insight p {
   font-size: 13.5px;
   line-height: var(--hy-leading-relaxed, 1.75);
@@ -4424,16 +4510,11 @@ select.cat-mini {
 }
 
 .cat-chart-ledger-table tbody tr {
-  cursor: pointer;
-  transition: background 120ms ease;
+  cursor: default;
 }
 
 .cat-chart-ledger-table tbody tr:last-child td {
   border-bottom: none;
-}
-
-.cat-chart-ledger-table tbody tr:hover {
-  background: rgba(13, 148, 136, 0.08);
 }
 
 .cat-chart-ledger-table .col-title {
