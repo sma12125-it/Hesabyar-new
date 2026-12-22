@@ -36,6 +36,7 @@ export interface WindowPopupProps {
   title: string
   subtitle?: string
   icon?: string
+  iconNode?: ReactNode
   isOpen: boolean
   onClose: () => void
   children: ReactNode
@@ -143,6 +144,7 @@ export function WindowPopup({
   title,
   subtitle,
   icon = '📄',
+  iconNode,
   isOpen,
   onClose,
   children,
@@ -576,7 +578,7 @@ export function WindowPopup({
         >
           {/* Title and info */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <span style={{ fontSize: 22, lineHeight: 1 }}>{resolveEmojiIcon(icon)}</span>
+            {iconNode ?? <span style={{ fontSize: 22, lineHeight: 1 }}>{resolveEmojiIcon(icon)}</span>}
             <div style={{ minWidth: 0 }}>
               <div
                 style={{

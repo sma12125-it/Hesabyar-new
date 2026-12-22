@@ -44,6 +44,7 @@ export function AccountDetailPage({
   const { cards, formatMoney, unitLabel } = useExtras()
   const actions = useUiActions()
   const [menu, setMenu] = useState(false)
+  const [showCard, setShowCard] = useState(false)
   const [search, setSearch] = useState('')
   const [pocketFormOpen, setPocketFormOpen] = useState(false)
   const [editingPocket, setEditingPocket] = useState<Pocket | undefined>(undefined)
@@ -240,19 +241,19 @@ export function AccountDetailPage({
           <small>{unitLabel}</small>
         </div>
 
-        {/* Monthly Flow Strip inside Hero */}
+        {/* Monthly Flow Strip inside Hero — green/red highlights without +/- signs */}
         <div className="acd-hero-stats">
           <div className="acd-hero-stat">
             <span>ورودی این ماه</span>
-            <strong>+{formatMoney(monthStats.income, false)}</strong>
+            <strong className="acd-stat-pill is-income">{formatMoney(monthStats.income, false)}</strong>
           </div>
           <div className="acd-hero-stat-sep" aria-hidden="true" />
           <div className="acd-hero-stat">
             <span>خروجی این ماه</span>
-            <strong>−{formatMoney(monthStats.expense, false)}</strong>
+            <strong className="acd-stat-pill is-expense">{formatMoney(monthStats.expense, false)}</strong>
           </div>
           <div className="acd-hero-stat-sep" aria-hidden="true" />
-          <div className="acd-hero-stat">
+          <div className="acd-hero-stat is-count">
             <span>تراکنش‌های ماه</span>
             <strong>{toFaDigits(monthStats.count)}</strong>
           </div>
@@ -344,52 +345,94 @@ export function AccountDetailPage({
         )}
       </div>
 
-      {/* Linked Bank Card (fixed contrast bug — dedicated protected class) */}
+      {/* Collapsible Linked Bank Card — keeps transactions visible above the fold on mobile */}
       {linkedCard ? (
-        <section
-          className="acd-linked-card"
-          style={{
-            background: linkedCard.color || visual.bg,
-          }}
-        >
-          <div className="acd-card-top">
-            <span className="acd-card-bank">{linkedCard.bankName || account.name}</span>
-            <span className="acd-card-holder">{linkedCard.holder}</span>
-          </div>
-          {linkedCard.pan ? (
-            <div className="acd-card-pan">
-              {linkedCard.pan.replace(/\s+/g, '').replace(/(\d{4})/g, '$1 ').trim()}
-            </div>
+        <div className="acd-card-accordion">
+          <button
+            type="button"
+            className={`acd-card-toggle${showCard ? ' is-open' : ''}`}
+            onClick={() => setShowCard((v) => !v)}
+            aria-expanded={showCard}
+          >
+            <span
+              className="acd-card-toggle-chip"
+              aria-hidden="true"
+              style={{ background: linkedCard.color || visual.bg }}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                <path d="M2 10h20" />
+              </svg>
+            </span>
+            <span className="acd-card-toggle-text">
+              <strong>{showCard ? 'بستن مشخصات کارت' : 'مشاهده مشخصات کارت'}</strong>
+              {linkedCard.pan ? (
+                <small dir="ltr">•••• {toFaDigits(linkedCard.pan.replace(/\s+/g, '').slice(-4))}</small>
+              ) : null}
+            </span>
+            <svg
+              className="acd-card-toggle-chev"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+
+          {showCard ? (
+            <section
+              className="acd-linked-card is-revealed"
+              style={{
+                background: linkedCard.color || visual.bg,
+              }}
+            >
+              <div className="acd-card-top">
+                <span className="acd-card-bank">{linkedCard.bankName || account.name}</span>
+                <span className="acd-card-holder">{linkedCard.holder}</span>
+              </div>
+              {linkedCard.pan ? (
+                <div className="acd-card-pan">
+                  {linkedCard.pan.replace(/\s+/g, '').replace(/(\d{4})/g, '$1 ').trim()}
+                </div>
+              ) : null}
+              <div className="acd-card-actions">
+                {linkedCard.pan ? (
+                  <button
+                    type="button"
+                    className="acd-card-copy-btn"
+                    onClick={() => copyText(linkedCard.pan, 'شماره کارت')}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect width="14" height="14" x="8" y="8" rx="2" />
+                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                    </svg>
+                    <span>کپی شماره کارت</span>
+                  </button>
+                ) : null}
+                {linkedCard.sheba ? (
+                  <button
+                    type="button"
+                    className="acd-card-copy-btn"
+                    onClick={() => copyText(linkedCard.sheba, 'شماره شبا')}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect width="14" height="14" x="8" y="8" rx="2" />
+                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                    </svg>
+                    <span>کپی شبا</span>
+                  </button>
+                ) : null}
+              </div>
+            </section>
           ) : null}
-          <div className="acd-card-actions">
-            {linkedCard.pan ? (
-              <button
-                type="button"
-                className="acd-card-copy-btn"
-                onClick={() => copyText(linkedCard.pan, 'شماره کارت')}
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect width="14" height="14" x="8" y="8" rx="2" />
-                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                </svg>
-                <span>کپی شماره کارت</span>
-              </button>
-            ) : null}
-            {linkedCard.sheba ? (
-              <button
-                type="button"
-                className="acd-card-copy-btn"
-                onClick={() => copyText(linkedCard.sheba, 'شماره شبا')}
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect width="14" height="14" x="8" y="8" rx="2" />
-                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                </svg>
-                <span>کپی شبا</span>
-              </button>
-            ) : null}
-          </div>
-        </section>
+        </div>
       ) : null}
 
       {/* Pockets Section — Compact & Actionable */}

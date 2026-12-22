@@ -6,6 +6,7 @@ import { useScrollFocusedIntoView } from '../lib/keyboardInset'
 import { notifyUser } from '../lib/sync'
 import { useStore } from '../store/Store'
 import { useExtras } from '../store/Extras'
+import { getAccountVisual } from '../lib/accountVisual'
 import { AmountField } from './AmountField'
 import { DateField } from './DateField'
 import { PickerSheet } from './PickerSheet'
@@ -239,19 +240,36 @@ export function QuickEntrySheet({
     )
   }
 
+  const accountVisual = account ? getAccountVisual(account) : null
+
   return (
     <WindowPopup
       title={isEdit ? 'ویرایش تراکنش' : 'ثبت سریع تراکنش'}
       subtitle={kind === 'expense' ? 'ثبت هزینه جدید' : 'ثبت درآمد جدید'}
-      icon={kind === 'expense' ? '➖' : '➕'}
+      icon={kind === 'expense' ? 'receipt' : 'wallet'}
+      iconNode={
+        <span className={`qe-head-badge is-${kind}`} aria-hidden="true">
+          {kind === 'expense' ? (
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M7 17 17 7" />
+              <path d="M8 7h9v9" />
+            </svg>
+          ) : (
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M17 7 7 17" />
+              <path d="M16 17H7V8" />
+            </svg>
+          )}
+        </span>
+      }
       isOpen={true}
       onClose={onClose}
       onMinimize={onMinimize}
-      defaultWidth={540}
-      defaultHeight={640}
+      defaultWidth={520}
+      defaultHeight={630}
       footer={
         <button
-          className={`cta-confirm${disabled ? ' disabled' : ''}`}
+          className={`qe-submit-btn is-${kind}${disabled ? ' is-disabled' : ''}`}
           type="button"
           onClick={() => void submit()}
           disabled={disabled}
@@ -260,11 +278,12 @@ export function QuickEntrySheet({
         </button>
       }
     >
-      <div className="sheet-body-scroll">
-        <div className="seg" role="tablist" aria-label="نوع تراکنش">
-          <div className={`seg-thumb${kind === 'income' ? ' income' : ''}`} aria-hidden="true" />
+      <div className="sheet-body-scroll qe-body">
+        {/* Vibrant Segmented Mode Toggle */}
+        <div className={`qe-seg is-${kind}`} role="tablist" aria-label="نوع تراکنش">
+          <div className={`qe-seg-thumb${kind === 'income' ? ' is-income' : ''}`} aria-hidden="true" />
           <button
-            className={`seg-btn${kind === 'expense' ? ' active' : ''}`}
+            className={`qe-seg-btn${kind === 'expense' ? ' active is-expense' : ''}`}
             type="button"
             role="tab"
             aria-selected={kind === 'expense'}
@@ -273,7 +292,7 @@ export function QuickEntrySheet({
             هزینه
           </button>
           <button
-            className={`seg-btn${kind === 'income' ? ' active income' : ''}`}
+            className={`qe-seg-btn${kind === 'income' ? ' active is-income' : ''}`}
             type="button"
             role="tab"
             aria-selected={kind === 'income'}
@@ -283,192 +302,186 @@ export function QuickEntrySheet({
           </button>
         </div>
 
-        <AmountField
-          variant="hero"
-          value={amount}
-          onChange={setAmount}
-          autoFocus={!coarsePointer}
-          caret={kind === 'income' ? 'income' : 'expense'}
-          ariaLabel="مبلغ به ریال"
-        />
+        {/* Mode-Tinted Amount Hero Card */}
+        <div className={`qe-amount-card is-${kind}${over ? ' is-over' : ''}`}>
+          <AmountField
+            variant="hero"
+            value={amount}
+            onChange={setAmount}
+            autoFocus={!coarsePointer}
+            caret={kind === 'income' ? 'income' : 'expense'}
+            over={over}
+            ariaLabel="مبلغ به ریال"
+          />
+        </div>
 
         {error || over ? (
-          <div className="banner error">
+          <div className="banner error qe-error-banner">
             <span className="bico">⚠️</span>
             <span>{error || 'موجودی حساب کافی نیست'}</span>
           </div>
         ) : null}
 
-        <div className="field-stack">
-          <button className="field-chip" type="button" onClick={() => !linked && setPicker('category')} disabled={linked}>
-            <span className="ficon">{category?.icon ?? '💳'}</span>
-            <div>
-              <div className="flabel">دسته‌بندی</div>
-              <div className="fvalue">{category?.name ?? 'انتخاب کنید'}</div>
-            </div>
-            {linked ? <span className="readonly-tag">قفل</span> : <span className="fchev">‹</span>}
-          </button>
-          <button className="field-chip" type="button" onClick={() => setPicker('account')}>
-            <span className="ficon">🏦</span>
-            <div>
-              <div className="flabel">{kind === 'income' ? 'به حساب' : 'از حساب'}</div>
-              <div className={account ? 'fvalue' : 'fvalue placeholder-val'}>
-                {account?.name ?? 'حسابی انتخاب نشده'}
-              </div>
-            </div>
-            <span className="fchev">‹</span>
+        {/* Grouped Dashboard-Style Ledger Card for Core Fields */}
+        <div className="qe-group-card">
+          <button
+            className={`qe-row${linked ? ' is-readonly' : ''}`}
+            type="button"
+            onClick={() => !linked && setPicker('category')}
+            disabled={linked}
+          >
+            <span className="qe-row-ico tone-amber" aria-hidden="true">
+              <span className="qe-row-emoji">{category?.icon ?? '💳'}</span>
+            </span>
+            <span className="qe-row-body">
+              <span className="qe-row-label">دسته‌بندی</span>
+              <span className="qe-row-value">{category?.name ?? 'انتخاب کنید'}</span>
+            </span>
+            {linked ? <span className="readonly-tag">قفل</span> : <span className="qe-row-chev" aria-hidden="true">‹</span>}
           </button>
 
-          {/* Under «از حساب» row add a «از جیب» row if account has > 1 pocket */}
+          <button className="qe-row" type="button" onClick={() => setPicker('account')}>
+            {accountVisual ? (
+              <span
+                className="qe-row-ico qe-row-brand"
+                aria-hidden="true"
+                style={{ background: accountVisual.bg, boxShadow: `0 4px 10px -4px ${accountVisual.shadow}` }}
+              >
+                {accountVisual.kind === 'wallet' ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+                  </svg>
+                ) : (
+                  accountVisual.label
+                )}
+              </span>
+            ) : (
+              <span className="qe-row-ico tone-teal" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3" />
+                </svg>
+              </span>
+            )}
+            <span className="qe-row-body">
+              <span className="qe-row-label">{kind === 'income' ? 'به حساب' : 'از حساب'}</span>
+              <span className={`qe-row-value${account ? '' : ' is-placeholder'}`}>
+                {account?.name ?? 'حسابی انتخاب نشده'}
+              </span>
+            </span>
+            {account ? (
+              <span className="qe-row-meta">{formatMoney(account.balance, false)}</span>
+            ) : null}
+            <span className="qe-row-chev" aria-hidden="true">‹</span>
+          </button>
+
           {accountPockets.length > 1 ? (
-            <button className="field-chip" type="button" onClick={() => setPicker('pocket')}>
-              <span className="ficon">👛</span>
-              <div style={{ flex: 1 }}>
-                <div className="flabel">{kind === 'income' ? 'به جیب' : 'از جیب'}</div>
-                <div className="fvalue" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button className="qe-row" type="button" onClick={() => setPicker('pocket')}>
+              <span className="qe-row-ico tone-violet" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+                  <path d="M16 14h2" />
+                </svg>
+              </span>
+              <span className="qe-row-body">
+                <span className="qe-row-label">{kind === 'income' ? 'به جیب' : 'از جیب'}</span>
+                <span className="qe-row-value qe-row-value-inline">
                   <span>{selectedPocket?.name ?? 'جیب اصلی'}</span>
-                  {selectedPocket?.isMain ? <span className="badge" style={{ fontSize: 11.5 }}>اصلی</span> : null}
-                  {!selectedPocket?.isOwn ? (
-                    <span className="badge" style={{ fontSize: 11.5, background: '#ea580c', color: '#fff' }}>
-                      امانی
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <span className="fchev">‹</span>
+                  {selectedPocket?.isMain ? <span className="qe-mini-badge is-main">اصلی</span> : null}
+                  {!selectedPocket?.isOwn ? <span className="qe-mini-badge is-trust">امانی</span> : null}
+                </span>
+              </span>
+              <span className="qe-row-chev" aria-hidden="true">‹</span>
             </button>
           ) : null}
 
-          {/* Loan toggle: if expense and selected pocket has isOwn=false */}
-          {kind === 'expense' && selectedPocket && !selectedPocket.isOwn ? (
-            <div
-              style={{
-                padding: '10px 14px',
-                borderRadius: 16,
-                background: countAsLoan ? 'rgba(234, 88, 12, 0.15)' : 'var(--glass-chrome)',
-                border: countAsLoan ? '1px solid #ea580c' : 'var(--glass-border)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div>
-                <span style={{ fontSize: 13, fontWeight: 700, color: '#ea580c' }}>
-                  🤝 حساب شود قرض از این جیب
-                </span>
-                <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                  خرج از پول دیگران؛ به عنوان بدهی من به این جیب ثبت می‌شود.
-                </div>
-              </div>
-              <button
-                type="button"
-                className={`cat-mini${countAsLoan ? ' active' : ''}`}
-                style={{
-                  background: countAsLoan ? '#ea580c' : undefined,
-                  borderColor: countAsLoan ? '#ea580c' : undefined,
-                  color: countAsLoan ? '#fff' : undefined,
-                }}
-                onClick={() => setCountAsLoan((v) => !v)}
-              >
-                {countAsLoan ? 'فعال' : 'غیرفعال'}
-              </button>
-            </div>
-          ) : null}
+          <DateField label="تاریخ ثبت تراکنش" value={date} onChange={setDate} variant="ledger" />
 
-          {/* Repay toggle: if income and selected pocket has an open loan */}
-          {kind === 'income' && openLoans.length > 0 ? (
-            <div
-              style={{
-                padding: '10px 14px',
-                borderRadius: 16,
-                background: repayDebtId ? 'rgba(16, 185, 129, 0.15)' : 'var(--glass-chrome)',
-                border: repayDebtId ? '1px solid #10b981' : 'var(--glass-border)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div>
-                <span style={{ fontSize: 13, fontWeight: 700, color: '#10b981' }}>
-                  🔄 بازپرداخت بدهی به این جیب
-                </span>
-                <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                  مانده طلب این جیب: {formatMoney(openLoans[0].amount - (openLoans[0].repaidAmount || 0), true)}
-                </div>
-              </div>
-              <button
-                type="button"
-                className={`cat-mini${repayDebtId ? ' active' : ''}`}
-                onClick={() => setRepayDebtId((v) => (v ? undefined : openLoans[0].id))}
-              >
-                {repayDebtId ? 'فعال' : 'غیرفعال'}
-              </button>
-            </div>
-          ) : null}
-
-          <DateField label="تاریخ ثبت تراکنش" value={date} onChange={setDate} />
-          
           {/* Request 12: Note input must not be inside a button so spacebar never loses focus */}
-          <div className="field-chip" style={{ cursor: 'text' }}>
-            <span className="ficon">📝</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">توضیحات و یادداشت</div>
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-slate" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <path d="M14 2v6h6M8 13h8M8 17h5" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="qe-note-input">توضیحات و یادداشت</label>
               <input
-                className="field-input"
-                placeholder="توضیح اختیاری (مثلاً: خرید هفتگی)..."
+                id="qe-note-input"
+                className="qe-note-input"
+                placeholder="توضیح اختیاری (مثلاً: خرید هفتگی)…"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 onKeyDown={(e) => e.stopPropagation()}
-                style={{ width: '100%' }}
               />
             </div>
           </div>
+        </div>
 
-          {/* Tags / Hashtags */}
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: 16,
-              background: 'var(--glass-chrome)',
-              border: 'var(--glass-border)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <span style={{ fontSize: 13, fontWeight: 600 }}>
-                🏷️ برچسب‌ها (تگ)
+        {/* Loan toggle: if expense and selected pocket has isOwn=false */}
+        {kind === 'expense' && selectedPocket && !selectedPocket.isOwn ? (
+          <div className={`qe-toggle-card is-loan${countAsLoan ? ' is-active' : ''}`}>
+            <div className="qe-toggle-info">
+              <strong>حساب شود قرض از این جیب</strong>
+              <small>خرج از پول دیگران؛ به‌عنوان بدهی من به این جیب ثبت می‌شود.</small>
+            </div>
+            <button
+              type="button"
+              className={`qe-toggle-pill is-loan${countAsLoan ? ' active' : ''}`}
+              onClick={() => setCountAsLoan((v) => !v)}
+            >
+              {countAsLoan ? 'فعال' : 'غیرفعال'}
+            </button>
+          </div>
+        ) : null}
+
+        {/* Repay toggle: if income and selected pocket has an open loan */}
+        {kind === 'income' && openLoans.length > 0 ? (
+          <div className={`qe-toggle-card is-repay${repayDebtId ? ' is-active' : ''}`}>
+            <div className="qe-toggle-info">
+              <strong>بازپرداخت بدهی به این جیب</strong>
+              <small>
+                مانده طلب این جیب: {formatMoney(openLoans[0].amount - (openLoans[0].repaidAmount || 0), true)}
+              </small>
+            </div>
+            <button
+              type="button"
+              className={`qe-toggle-pill is-repay${repayDebtId ? ' active' : ''}`}
+              onClick={() => setRepayDebtId((v) => (v ? undefined : openLoans[0].id))}
+            >
+              {repayDebtId ? 'فعال' : 'غیرفعال'}
+            </button>
+          </div>
+        ) : null}
+
+        {/* Grouped Optional Extras Card (Tags & Receipt) */}
+        <div className="qe-group-card qe-extras-card">
+          <div className="qe-extra-section">
+            <div className="qe-extra-head">
+              <span className="qe-row-ico tone-teal is-sm" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z" />
+                  <path d="M7 7h.01" />
+                </svg>
               </span>
+              <span className="qe-extra-title">برچسب‌ها</span>
+              {tags.length > 0 ? (
+                <div className="qe-tag-chips">
+                  {tags.map((t) => (
+                    <span key={t} className="qe-tag-chip">
+                      #{t}
+                      <button type="button" onClick={() => removeTag(t)} aria-label={`حذف برچسب ${t}`}>
+                        ✕
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
             </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: tags.length ? 6 : 0 }}>
-              {tags.map((t) => (
-                <span
-                  key={t}
-                  style={{
-                    background: 'color-mix(in srgb, var(--hy-teal) 16%, transparent)',
-                    border: '1px solid var(--hy-teal)',
-                    borderRadius: 12,
-                    padding: '2px 8px',
-                    fontSize: 11,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                  }}
-                >
-                  #{t}
-                  <button
-                    type="button"
-                    onClick={() => removeTag(t)}
-                    style={{ background: 'none', border: 'none', color: 'var(--hy-text-tertiary)', cursor: 'pointer', padding: 0 }}
-                  >
-                    ✕
-                  </button>
-                </span>
-              ))}
-            </div>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div className="qe-tag-input-row">
               <input
-                className="field-input"
-                style={{ flex: 1, fontSize: 12, padding: '6px 10px' }}
-                placeholder="افزودن برچسب جدید (مثل سفر، تعمیرات)..."
+                className="qe-tag-input"
+                placeholder="افزودن برچسب (مثلاً سفر، تعمیرات)…"
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -478,55 +491,44 @@ export function QuickEntrySheet({
                   }
                 }}
               />
-              <button type="button" className="cat-mini" onClick={addTag}>
+              <button type="button" className="qe-inline-btn" onClick={addTag}>
                 + افزودن
               </button>
             </div>
           </div>
 
-          {/* Receipt Photo Attachment */}
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: 16,
-              background: 'var(--glass-chrome)',
-              border: 'var(--glass-border)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 13, fontWeight: 600 }}>
-                🧾 پیوست رسید یا فاکتور
-              </span>
-              <label
-                className="cat-mini"
-                style={{ cursor: 'pointer', margin: 0 }}
-              >
-                {receiptPhoto ? 'تغییر تصویر' : 'انتخاب تصویر'}
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePhotoUpload}
-                  style={{ display: 'none' }}
-                />
-              </label>
+          <div className="qe-extra-section qe-receipt-row">
+            <span className="qe-row-ico tone-violet is-sm" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+                <path d="M8 7h8M8 11h8M8 15h4" />
+              </svg>
+            </span>
+            <div className="qe-receipt-info">
+              <span className="qe-extra-title">پیوست رسید یا فاکتور</span>
+              {receiptPhoto ? <small>تصویر رسید پیوست شد</small> : null}
             </div>
             {receiptPhoto ? (
-              <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
-                <img
-                  src={receiptPhoto}
-                  alt="رسید"
-                  style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8, border: '1px solid rgba(255,255,255,0.4)' }}
-                />
-                <span style={{ fontSize: 12, color: 'var(--hy-text-secondary)', flex: 1 }}>تصویر رسید ذخیره شد</span>
+              <div className="qe-receipt-actions">
+                <img src={receiptPhoto} alt="رسید" className="qe-receipt-thumb" />
                 <button
                   type="button"
-                  className="cat-mini danger"
+                  className="qe-inline-btn is-danger"
                   onClick={() => setReceiptPhoto(undefined)}
                 >
-                  حذف تصویر
+                  حذف
                 </button>
               </div>
             ) : null}
+            <label className="qe-inline-btn is-file">
+              {receiptPhoto ? 'تغییر' : 'انتخاب تصویر'}
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoUpload}
+                style={{ display: 'none' }}
+              />
+            </label>
           </div>
         </div>
       </div>
@@ -651,9 +653,22 @@ function CategoryPicker({
 }
 
 function AccountPickRow({ account, onPick }: { account: Account; onPick: () => void }) {
+  const visual = getAccountVisual(account)
   return (
     <button type="button" className="option-item lg-light" onClick={onPick}>
-      <span className="oico">{account.type === 'cash' ? '💵' : '🏦'}</span>
+      <span
+        className="qe-row-ico qe-row-brand"
+        aria-hidden="true"
+        style={{ background: visual.bg, boxShadow: `0 4px 10px -4px ${visual.shadow}` }}
+      >
+        {visual.kind === 'wallet' ? (
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+          </svg>
+        ) : (
+          visual.label
+        )}
+      </span>
       <div>
         <div className="otitle">{account.name}</div>
         <div className="osub">{formatRial(account.balance)} ریال</div>
