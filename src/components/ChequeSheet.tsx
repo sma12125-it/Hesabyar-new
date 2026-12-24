@@ -61,7 +61,6 @@ export function ChequeSheet({
 
   function resolveNextStatus(): ChequeStatus {
     if (isGuarantee) return 'guarantee'
-    // Preserve terminal statuses when editing details; otherwise issuing a non-guarantee cheque sets it to pending
     if (
       cheque &&
       (cheque.status === 'cleared' || cheque.status === 'bounced' || cheque.status === 'cancelled')
@@ -147,9 +146,17 @@ export function ChequeSheet({
 
   const popupSubtitle = cheque?.serialNumber
     ? `سریال ${toFaDigits(cheque.serialNumber)}${cheque.leafIndex ? ` · برگ ${toFaDigits(cheque.leafIndex)}` : ''}`
+    : isGuarantee
+      ? 'چک ضمانت'
+      : direction === 'payable'
+        ? 'چک پرداختی (صادره)'
+        : 'چک دریافتی'
+
+  const amountCardTone = isGuarantee
+    ? 'is-amber'
     : direction === 'payable'
-      ? 'چک پرداختی (صادره)'
-      : 'چک دریافتی'
+      ? 'is-expense'
+      : 'is-income'
 
   return (
     <WindowPopup
@@ -173,13 +180,12 @@ export function ChequeSheet({
             بستن
           </button>
         ) : (
-          <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+          <div className="ins-sheet-footer">
             {isEdit && !cheque?.chequeBookId ? (
               <button
-                className="cat-mini danger"
+                className="ins-footer-danger"
                 type="button"
                 disabled={saving}
-                style={{ minWidth: 64 }}
                 onClick={() => void handleDelete()}
               >
                 حذف
@@ -187,10 +193,9 @@ export function ChequeSheet({
             ) : null}
             {isEdit && cheque && cheque.status !== 'unissued' ? (
               <button
-                className="cat-mini"
+                className="ins-footer-share"
                 type="button"
                 disabled={saving}
-                style={{ background: 'rgba(14, 165, 233, 0.15)', color: 'var(--hy-teal)', fontWeight: 700 }}
                 onClick={() => {
                   window.dispatchEvent(
                     new CustomEvent('hy-open-share', {
@@ -216,15 +221,14 @@ export function ChequeSheet({
                   onClose()
                 }}
               >
-                🤝 اشتراک
+                اشتراک
               </button>
             ) : null}
             <button
-              className="cta-confirm"
+              className={`cta-confirm ins-footer-primary${direction === 'payable' && !isGuarantee ? ' is-rose' : ''}`}
               type="button"
               disabled={saving || !canSubmit}
               onClick={() => void handleSave()}
-              style={{ flex: 1 }}
             >
               {saving
                 ? 'در حال ثبت…'
@@ -238,21 +242,22 @@ export function ChequeSheet({
         )
       }
     >
-      <div className="sheet-body-scroll chb-sheet-body">
+      <div className="sheet-body-scroll qe-body">
         {error ? (
-          <div className="banner error" style={{ marginBottom: 10 }}>
+          <div className="banner error qe-error-banner">
+            <span className="bico">⚠️</span>
             <span>{error}</span>
           </div>
         ) : null}
 
         {isIncomingShared && cheque ? (
-          <div className="banner archive" style={{ marginBottom: 12 }}>
+          <div className="banner archive">
             <span className="bico">🤝</span>
             <span>این چک توسط {cheque.ownerDisplayName || 'کاربر دیگر'} با شما به اشتراک گذاشته شده است (فقط‌خواندنی).</span>
           </div>
         ) : null}
 
-        {/* Current read-only status strip when editing an issued cheque */}
+        {/* Read-only status strip when editing an issued cheque */}
         {isEdit && currentDisplay && cheque && cheque.status !== 'unissued' ? (
           <div
             className="chb-current-status-bar"
@@ -270,18 +275,64 @@ export function ChequeSheet({
           </div>
         ) : null}
 
-        {/* Guarantee toggle is ONLY editable during issuance */}
+        {/* Direction Segmented Control */}
+        <div className="qe-seg" role="tablist" aria-label="نوع چک">
+          <div
+            className={`qe-seg-thumb${direction === 'receivable' ? ' is-income' : ' is-expense'}`}
+            aria-hidden="true"
+          />
+          <button
+            className={`qe-seg-btn${direction === 'payable' ? ' active is-expense' : ''}`}
+            type="button"
+            disabled={isIncomingShared}
+            onClick={() => setDirection('payable')}
+          >
+            چک پرداختی
+          </button>
+          <button
+            className={`qe-seg-btn${direction === 'receivable' ? ' active is-income' : ''}`}
+            type="button"
+            disabled={isIncomingShared}
+            onClick={() => setDirection('receivable')}
+          >
+            چک دریافتی
+          </button>
+        </div>
+
+        {/* Hero Amount Card */}
+        <div className={`qe-amount-card ${amountCardTone}`}>
+          <AmountField
+            variant="hero"
+            value={amount}
+            onChange={setAmount}
+            hint={
+              isGuarantee
+                ? 'مبلغ چک ضمانت (اختیاری)'
+                : direction === 'payable'
+                  ? 'مبلغ چک پرداختی (به ریال)'
+                  : 'مبلغ چک دریافتی (به ریال)'
+            }
+            caret={direction === 'payable' ? 'expense' : 'income'}
+          />
+        </div>
+
+        {/* Guarantee toggle (editable ONLY during issuance) */}
         {!cheque || cheque.status === 'unissued' ? (
           <label
-            className={`chb-guarantee-toggle${isGuarantee ? ' is-on' : ''}`}
+            className={`ins-switch-card${isGuarantee ? ' is-on is-amber' : ''}`}
             aria-label="ثبت به عنوان چک ضمانت"
           >
-            <div className="chb-guarantee-copy">
-              <span className="chb-guarantee-title">🛡️ ثبت به عنوان چک ضمانت</span>
+            <span className="qe-row-ico tone-amber" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+              </svg>
+            </span>
+            <div className="ins-switch-copy">
+              <strong>ثبت به عنوان چک ضمانت</strong>
               <small>
                 {isGuarantee
-                  ? 'در حالت ضمانت، مبلغ، طرف حساب و تاریخ سررسید اختیاری هستند.'
-                  : 'اگر این گزینه فعال نباشد، چک صادر شده به صورت خودکار «در جریان» محاسبه می‌شود.'}
+                  ? 'مبلغ، طرف حساب و سررسید اختیاری هستند.'
+                  : 'در صورت غیرفعال بودن، چک «در جریان» ثبت می‌شود.'}
               </small>
             </div>
             <input
@@ -302,144 +353,148 @@ export function ChequeSheet({
           </div>
         ) : null}
 
-        {/* Direction toggle */}
-        <div className="seg" role="tablist">
-          <button
-            className={`seg-btn${direction === 'payable' ? ' active' : ''}`}
-            type="button"
-            disabled={isIncomingShared}
-            onClick={() => setDirection('payable')}
-          >
-            چک پرداختی (صادره)
-          </button>
-          <button
-            className={`seg-btn${direction === 'receivable' ? ' active' : ''}`}
-            type="button"
-            disabled={isIncomingShared}
-            onClick={() => setDirection('receivable')}
-          >
-            چک دریافتی
-          </button>
-        </div>
-
-        {/* Amount */}
-        <AmountField
-          variant="hero"
-          value={amount}
-          onChange={setAmount}
-          hint={
-            isGuarantee
-              ? 'مبلغ چک ضمانت (اختیاری)'
-              : direction === 'payable'
-                ? 'مبلغ چک پرداختی'
-                : 'مبلغ چک دریافتی'
-          }
-          caret={direction === 'payable' ? 'expense' : 'income'}
-        />
-
-        <div className="chb-form-card">
-          <div className="chb-field-row">
-            <span className="chb-field-label">
-              طرف حساب ({direction === 'payable' ? 'در وجه / گیرنده' : 'صادرکننده'})
-              {isGuarantee ? ' (اختیاری)' : ' *'}
+        {/* Primary Cheque Info Ledger Card */}
+        <div className="qe-group-card">
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-violet" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
             </span>
-            <input
-              className="chb-field-input"
-              placeholder={
-                isGuarantee
-                  ? 'اختیاری (مثلاً: شرکت، موجر)'
-                  : direction === 'payable'
-                    ? 'مثلاً: شرکت الف، آقای محمدی'
-                    : 'مثلاً: علی رضایی'
-              }
-              value={party}
-              disabled={isIncomingShared}
-              onChange={(e) => setParty(e.target.value)}
-            />
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="chq-party-input">
+                {direction === 'payable' ? 'در وجه / گیرنده' : 'صادرکننده'}
+                {isGuarantee ? ' (اختیاری)' : ' *'}
+              </label>
+              <input
+                id="chq-party-input"
+                className="qe-note-input"
+                placeholder={
+                  isGuarantee
+                    ? 'اختیاری (مثلاً: موجر، شرکت)'
+                    : direction === 'payable'
+                      ? 'نام گیرنده یا شرکت…'
+                      : 'نام صادرکننده…'
+                }
+                value={party}
+                disabled={isIncomingShared}
+                onChange={(e) => setParty(e.target.value)}
+              />
+            </div>
           </div>
 
-          <div className="chb-field-row">
-            <div className="chb-label-with-action">
-              <span className="chb-field-label">
-                تاریخ سررسید چک {isGuarantee ? '(اختیاری)' : '*'}
-              </span>
-              {isGuarantee && dueDate && !isIncomingShared ? (
+          <div className="qe-row is-date">
+            <span className="qe-row-ico tone-blue" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="3" />
+                <path d="M16 2v4M8 2v4M3 10h18" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <div className="ins-row-label-bar">
+                <span className="qe-row-label">تاریخ سررسید {isGuarantee ? '(اختیاری)' : '*'}</span>
+                {isGuarantee && dueDate && !isIncomingShared ? (
+                  <button
+                    type="button"
+                    className="ins-inline-link is-rose"
+                    onClick={() => setDueDate('')}
+                  >
+                    حذف تاریخ
+                  </button>
+                ) : null}
+              </div>
+              {isGuarantee && !dueDate ? (
                 <button
                   type="button"
-                  className="chb-clear-date-btn"
-                  onClick={() => setDueDate('')}
+                  className="ins-inline-date-btn"
+                  disabled={isIncomingShared}
+                  onClick={() => setDueDate(todayIso())}
                 >
-                  حذف تاریخ
+                  بدون تاریخ سررسید · برای افزودن کلیک کنید
                 </button>
-              ) : null}
+              ) : (
+                <DateField
+                  label="تاریخ سررسید"
+                  value={dueDate || todayIso()}
+                  onChange={setDueDate}
+                  variant="ledger"
+                />
+              )}
             </div>
-            {isGuarantee && !dueDate ? (
-              <button
-                type="button"
-                className="chb-add-date-btn"
+          </div>
+
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-teal" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 21h18" />
+                <path d="M5 21V7l7-4 7 4v14" />
+                <path d="M9 9h1M14 9h1M9 13h1M14 13h1" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="chq-bank-select">بانک صادرکننده</label>
+              <select
+                id="chq-bank-select"
+                className="ins-ledger-select"
+                value={bankName}
                 disabled={isIncomingShared}
-                onClick={() => setDueDate(todayIso())}
+                onChange={(e) => setBankName(e.target.value)}
               >
-                📅 بدون تاریخ سررسید (برای افزودن تاریخ کلیک کنید)
-              </button>
-            ) : (
-              <DateField
-                label="تاریخ سررسید"
-                value={dueDate || todayIso()}
-                onChange={setDueDate}
-                variant="ledger"
-              />
-            )}
+                {COMMON_CHEQUE_BANKS.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <div className="chb-field-row">
-            <span className="chb-field-label">بانک صادرکننده</span>
-            <select
-              className="chb-field-input"
-              value={bankName}
-              disabled={isIncomingShared}
-              onChange={(e) => setBankName(e.target.value)}
-            >
-              {COMMON_CHEQUE_BANKS.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="chb-field-row">
-            <span className="chb-field-label">توضیحات کوتاه / بابت</span>
-            <input
-              className="chb-field-input"
-              placeholder={
-                isGuarantee
-                  ? 'مثلاً: ضمانت قرارداد اجاره / حسن انجام کار'
-                  : 'مثلاً: قسط قرارداد، رهن خانه، خرید تجهیزات'
-              }
-              value={note}
-              disabled={isIncomingShared}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </div>
-
-          <div className="chb-two-col">
-            <div className="chb-field-row">
-              <span className="chb-field-label">شماره سریال (اختیاری)</span>
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-amber" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="chq-note-input">بابت / توضیحات</label>
               <input
-                className="chb-field-input"
+                id="chq-note-input"
+                className="qe-note-input"
+                placeholder={
+                  isGuarantee
+                    ? 'مثلاً: ضمانت قرارداد اجاره…'
+                    : 'مثلاً: خرید تجهیزات، قسط قرارداد…'
+                }
+                value={note}
+                disabled={isIncomingShared}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Technical Identifiers Ledger Card */}
+        <div className="qe-group-card">
+          <div className="ins-split-row">
+            <div className="ins-split-cell">
+              <label className="qe-row-label" htmlFor="chq-serial-input">شماره سریال (اختیاری)</label>
+              <input
+                id="chq-serial-input"
+                className="qe-note-input"
                 dir="ltr"
-                placeholder="مثلاً: 123401"
+                placeholder="123401"
                 value={serialNumber}
                 disabled={isIncomingShared}
                 onChange={(e) => setSerialNumber(e.target.value)}
               />
             </div>
 
-            <div className="chb-field-row">
-              <span className="chb-field-label">شناسه صیاد (اختیاری)</span>
+            <div className="ins-split-cell">
+              <label className="qe-row-label" htmlFor="chq-sayad-input">
+                شناسه صیاد {sayadId ? `(${toFaDigits(digitsOnly(sayadId).length)}/۱۶)` : '(اختیاری)'}
+              </label>
               <input
-                className="chb-field-input"
+                id="chq-sayad-input"
+                className="qe-note-input"
                 dir="ltr"
                 inputMode="numeric"
                 maxLength={16}
@@ -452,38 +507,55 @@ export function ChequeSheet({
           </div>
 
           {chequeBooks.length > 0 && !isIncomingShared ? (
-            <div className="chb-field-row">
-              <span className="chb-field-label">متصل به دسته چک (اختیاری)</span>
-              <select
-                className="chb-field-input"
-                value={chequeBookId}
-                onChange={(e) => setChequeBookId(e.target.value)}
-              >
-                <option value="">-- چک تکی (خارج از دسته چک) --</option>
-                {chequeBooks.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.title} ({b.bankName})
-                  </option>
-                ))}
-              </select>
+            <div className="qe-row is-input">
+              <span className="qe-row-ico tone-emerald" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                </svg>
+              </span>
+              <div className="qe-row-body">
+                <label className="qe-row-label" htmlFor="chq-book-select">متصل به دسته‌چک (اختیاری)</label>
+                <select
+                  id="chq-book-select"
+                  className="ins-ledger-select"
+                  value={chequeBookId}
+                  onChange={(e) => setChequeBookId(e.target.value)}
+                >
+                  <option value="">چک تکی (خارج از دسته‌چک)</option>
+                  {chequeBooks.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.title} ({b.bankName})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           ) : null}
 
           {activeAccounts.length > 0 && !isIncomingShared ? (
-            <div className="chb-field-row">
-              <span className="chb-field-label">حساب بانکی متصل</span>
-              <select
-                className="chb-field-input"
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-              >
-                <option value="">-- بدون اتصال به حساب --</option>
-                {activeAccounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name} ({acc.type === 'bank' ? 'بانکی' : 'نقد'})
-                  </option>
-                ))}
-              </select>
+            <div className="qe-row is-input">
+              <span className="qe-row-ico tone-blue" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                  <path d="M2 10h20" />
+                </svg>
+              </span>
+              <div className="qe-row-body">
+                <label className="qe-row-label" htmlFor="chq-account-select">حساب بانکی متصل</label>
+                <select
+                  id="chq-account-select"
+                  className="ins-ledger-select"
+                  value={accountId}
+                  onChange={(e) => setAccountId(e.target.value)}
+                >
+                  <option value="">بدون اتصال به حساب</option>
+                  {activeAccounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name} ({acc.type === 'bank' ? 'بانکی' : 'نقد'})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           ) : null}
         </div>

@@ -35,7 +35,6 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
   const { saveDebt, deleteDebt, settleDebt, unsettleDebt, toggleDebtInstallment, debts, formatMoney } = useExtras()
   const { activeAccounts } = useStore()
 
-  // Keep reactive view when toggling individual installments on an existing debt
   const liveDebt = useMemo(() => {
     if (!initialDebt?.id) return initialDebt
     return debts.find((d) => d.id === initialDebt.id) ?? initialDebt
@@ -226,25 +225,100 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
 
   return (
     <WindowPopup
-      title={isEdit ? (direction === 'borrowed' ? 'ویرایش بدهی (قرض گرفته)' : 'ویرایش طلب (قرض داده)') : 'ثبت بدهی یا طلب جدید'}
-      subtitle="مدیریت پرداخت یکجا یا اقساطی بدهی و طلب"
+      title={isEdit ? (direction === 'borrowed' ? 'ویرایش بدهی' : 'ویرایش طلب') : 'ثبت بدهی یا طلب'}
+      subtitle="مدیریت پرداخت یکجا یا اقساطی"
       icon="🤝"
       isOpen={true}
       onClose={onClose}
       onMinimize={onMinimize}
       defaultWidth={540}
-      defaultHeight={680}
+      defaultHeight={700}
+      footer={
+        isIncomingShared ? (
+          <button className="home-pill ghost" type="button" onClick={onClose} style={{ width: '100%', justifyContent: 'center' }}>
+            بستن
+          </button>
+        ) : (
+          <div className="ins-sheet-footer">
+            {isEdit && !isIncomingShared ? (
+              <button
+                className="ins-footer-danger"
+                type="button"
+                disabled={saving}
+                onClick={() => void handleDelete()}
+              >
+                حذف
+              </button>
+            ) : null}
+            {isEdit && debt && !isIncomingShared ? (
+              <button
+                className="ins-footer-share"
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  window.dispatchEvent(
+                    new CustomEvent('hy-open-share', {
+                      detail: {
+                        kind: 'debt',
+                        item: {
+                          id: debt.id,
+                          name: `${debt.direction === 'borrowed' ? 'بدهی به' : 'طلب از'} ${debt.party}`,
+                          party: debt.party,
+                          direction: debt.direction,
+                          amount: debt.amount,
+                          dueDate: debt.dueDate,
+                          status: debt.status,
+                          note: debt.note,
+                          settledAt: debt.settledAt,
+                          repaidAmount: debt.repaidAmount,
+                          repaymentMode: debt.repaymentMode,
+                          installmentCount: debt.installmentCount,
+                          installmentStartDate: debt.installmentStartDate,
+                          installments: debt.installments,
+                          details: serializeDebtShareDetails(debt),
+                        },
+                      },
+                    }),
+                  )
+                  onClose()
+                }}
+              >
+                اشتراک
+              </button>
+            ) : null}
+            {!isLocked ? (
+              <button
+                className={`cta-confirm ins-footer-primary${direction === 'borrowed' ? ' is-rose' : ''}`}
+                type="button"
+                onClick={() => void handleSave()}
+                disabled={saving}
+              >
+                {saving ? 'در حال ذخیره…' : isEdit ? 'ذخیره تغییرات' : 'ثبت بدهی / طلب'}
+              </button>
+            ) : isSettled ? (
+              <button
+                className="cta-confirm ins-footer-primary is-blue"
+                type="button"
+                onClick={() => void handleUnsettle()}
+                disabled={saving}
+              >
+                بازگردانی به جاری
+              </button>
+            ) : null}
+          </div>
+        )
+      }
     >
-      <div className="sheet-body-scroll" style={{ padding: '4px 0' }}>
+      <div className="sheet-body-scroll qe-body">
         {error ? (
-          <div className="banner error" style={{ marginBottom: 12 }}>
-            <span className="bico">⚠</span>
+          <div className="banner error qe-error-banner">
+            <span className="bico">⚠️</span>
             <span>{error}</span>
           </div>
         ) : null}
 
         {isIncomingShared && debt ? (
-          <div className="banner archive" style={{ marginBottom: 12 }}>
+          <div className="banner archive">
             <span className="bico">🤝</span>
             <span>
               این {debt.direction === 'borrowed' ? 'بدهی' : 'طلب'} توسط {debt.ownerDisplayName || 'کاربر دیگر'} با شما به اشتراک گذاشته شده است (فقط‌خواندنی).
@@ -253,66 +327,92 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
         ) : null}
 
         {isSettled && debt ? (
-          <div className="banner ok" style={{ marginBottom: 12 }}>
+          <div className="banner ok">
             <span className="bico">✓</span>
-            <span>این مورد در تاریخ {formatPersianDateFull(debt.settledAt || '')} به طور کامل تسویه شده است.</span>
+            <span>این مورد در تاریخ {formatPersianDateFull(debt.settledAt || '')} تسویه شده است.</span>
           </div>
         ) : null}
 
-        {/* Direction Toggle */}
+        {/* Direction Segmented Toggle */}
         {!isLocked ? (
-          <div className="seg" role="tablist" style={{ marginBottom: 12 }}>
+          <div className="qe-seg" role="tablist" aria-label="نوع بدهی یا طلب">
+            <div
+              className={`qe-seg-thumb${direction === 'lent' ? ' is-income' : ' is-expense'}`}
+              aria-hidden="true"
+            />
             <button
-              className={`seg-btn${direction === 'borrowed' ? ' active' : ''}`}
+              className={`qe-seg-btn${direction === 'borrowed' ? ' active is-expense' : ''}`}
               type="button"
               onClick={() => setDirection('borrowed')}
-              style={direction === 'borrowed' ? { background: 'rgba(239, 68, 68, 0.18)', color: 'var(--hy-expense)' } : undefined}
             >
-              🔴 بدهی من (قرض گرفتم)
+              بدهی من (قرض گرفتم)
             </button>
             <button
-              className={`seg-btn${direction === 'lent' ? ' active' : ''}`}
+              className={`qe-seg-btn${direction === 'lent' ? ' active is-income' : ''}`}
               type="button"
               onClick={() => setDirection('lent')}
-              style={direction === 'lent' ? { background: 'rgba(16, 185, 129, 0.18)', color: 'var(--hy-income)' } : undefined}
             >
-              🟢 طلب من (قرض دادم)
+              طلب من (قرض دادم)
             </button>
           </div>
         ) : null}
 
-        {/* Repayment Mode Toggle: Lump-Sum vs Installment */}
+        {/* Hero Amount Card */}
+        <div className={`qe-amount-card ${direction === 'borrowed' ? 'is-expense' : 'is-income'}`}>
+          <AmountField
+            variant="hero"
+            value={amount}
+            onChange={setAmount}
+            caret={direction === 'borrowed' ? 'expense' : 'income'}
+            hint={direction === 'borrowed' ? 'مبلغ کل بدهی (به ریال)' : 'مبلغ کل طلب (به ریال)'}
+            ariaLabel="مبلغ به ریال"
+          />
+        </div>
+
+        {/* Repayment Mode Toggle */}
         {!isLocked ? (
-          <div className="seg" role="tablist" style={{ marginBottom: 14 }}>
+          <div className="qe-seg" role="tablist" aria-label="نحوه بازپرداخت">
+            <div
+              className={`qe-seg-thumb is-violet${repaymentMode === 'installment' ? ' is-left' : ''}`}
+              aria-hidden="true"
+            />
             <button
-              className={`seg-btn${repaymentMode === 'lump-sum' ? ' active' : ''}`}
+              className={`qe-seg-btn${repaymentMode === 'lump-sum' ? ' active is-violet' : ''}`}
               type="button"
               onClick={() => setRepaymentMode('lump-sum')}
             >
-              💵 پرداخت یکجا
+              پرداخت یکجا
             </button>
             <button
-              className={`seg-btn${repaymentMode === 'installment' ? ' active' : ''}`}
+              className={`qe-seg-btn${repaymentMode === 'installment' ? ' active is-violet' : ''}`}
               type="button"
               onClick={() => {
                 setRepaymentMode('installment')
                 if (!installmentStartDate) setInstallmentStartDate(defaultStartDate())
               }}
             >
-              📅 پرداخت اقساطی
+              پرداخت اقساطی
             </button>
           </div>
         ) : null}
 
-        <div className="field-stack">
-          {/* Party Name */}
-          <div className="field-chip">
-            <span className="ficon">👤</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">{direction === 'borrowed' ? 'طلبکار (از چه کسی قرض گرفتید؟)' : 'بدهکار (به چه کسی قرض دادید؟)'}</div>
+        {/* Party & Account & Note Ledger Card */}
+        <div className="qe-group-card">
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-violet" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="dbt-party-input">
+                {direction === 'borrowed' ? 'طلبکار (از چه کسی قرض گرفتید؟)' : 'بدهکار (به چه کسی قرض دادید؟)'}
+              </label>
               <input
-                className="field-input"
-                placeholder="مثلاً علی رضایی، دایی، دوست..."
+                id="dbt-party-input"
+                className="qe-note-input"
+                placeholder="مثلاً علی رضایی، دایی، دوست…"
                 value={party}
                 onChange={(e) => setParty(e.target.value)}
                 autoFocus={!isEdit}
@@ -321,223 +421,22 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
             </div>
           </div>
 
-          {/* Amount */}
-          <div className="field-chip">
-            <span className="ficon">💰</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">مبلغ کل {direction === 'borrowed' ? 'بدهی' : 'طلب'}</div>
-              <AmountField
-                value={amount}
-                onChange={setAmount}
-                ariaLabel="مبلغ به ریال"
-              />
-            </div>
-            <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--hy-text-tertiary)' }}>ریال</span>
-          </div>
-
-          {/* Repayment Schedule Section */}
-          {repaymentMode === 'lump-sum' ? (
-            <div
-              style={{
-                padding: '10px 14px',
-                borderRadius: 16,
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '0.5px solid rgba(255, 255, 255, 0.5)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span>📅</span>
-                  <span style={{ fontSize: 13, fontWeight: 600 }}>تعیین تاریخ موعد بازپرداخت</span>
-                </div>
-                <button
-                  type="button"
-                  className={`cat-mini${hasDueDate ? ' active' : ''}`}
-                  onClick={() => {
-                    setHasDueDate((v) => !v)
-                    if (!hasDueDate && !dueDate) {
-                      setDueDate(defaultStartDate())
-                    }
-                  }}
-                  disabled={isLocked}
-                >
-                  {hasDueDate ? 'دارد' : 'بدون موعد مشخص'}
-                </button>
-              </div>
-              {hasDueDate ? (
-                <div style={{ marginTop: 10 }}>
-                  <DateField label="تاریخ سررسید بازپرداخت" value={dueDate} onChange={setDueDate} />
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <div
-              style={{
-                padding: '12px 14px',
-                borderRadius: 16,
-                background: 'rgba(13, 148, 136, 0.08)',
-                border: '1px solid rgba(13, 148, 136, 0.25)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-              }}
-            >
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(110px, 1fr) minmax(160px, 1.4fr)', gap: 10, alignItems: 'end' }}>
-                <div>
-                  <label style={{ fontSize: 11.5, fontWeight: 700, marginBottom: 4, display: 'block', color: 'var(--hy-text-secondary)' }}>
-                    تعداد اقساط
-                  </label>
-                  <input
-                    className="field-input"
-                    type="number"
-                    min={2}
-                    max={120}
-                    value={installmentCount}
-                    onChange={(e) => setInstallmentCount(Number(e.target.value))}
-                    onBlur={() => setInstallmentCount((v) => clampInstallmentCount(v))}
-                    disabled={isLocked}
-                    style={{ textAlign: 'center', fontWeight: 700 }}
-                  />
-                </div>
-                <div>
-                  <DateField
-                    label="تاریخ سررسید اولین قسط"
-                    value={installmentStartDate}
-                    onChange={setInstallmentStartDate}
-                  />
-                </div>
-              </div>
-
-              {previewInstallments.length > 0 ? (
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: 'var(--hy-teal)',
-                    background: 'rgba(13, 148, 136, 0.1)',
-                    padding: '8px 10px',
-                    borderRadius: 10,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 6,
-                    fontWeight: 700,
-                  }}
-                >
-                  <span>مبلغ هر قسط: {formatMoney(previewInstallments[0]!.amount)}</span>
-                  <span>
-                    {toFaDigits(previewInstallments.length)} قسط ماهانه
-                  </span>
-                </div>
-              ) : (
-                <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>
-                  با وارد کردن مبلغ کل، زمان‌بندی اقساط ماهانه به‌صورت خودکار محاسبه می‌شود.
-                </div>
-              )}
-
-              {/* Interactive Checklist for Existing Installment Debts */}
-              {showInteractiveChecklist && debt ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, fontWeight: 700, flexWrap: 'wrap', gap: 6 }}>
-                    <span>
-                      وضعیت اقساط: {toFaDigits(paidItemsCount)} از {toFaDigits(activeInstallments.length)} قسط پرداخت شده
-                    </span>
-                    <span style={{ color: 'var(--hy-text-secondary)' }}>
-                      مانده: {formatMoney(remainingTotal)}
-                    </span>
-                  </div>
-                  <div className="progress-track" style={{ height: 6 }}>
-                    <div className="progress-fill" style={{ width: `${progressPct}%` }} />
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto', paddingLeft: 2 }}>
-                    {activeInstallments.map((item) => {
-                      const isPaid = item.status === 'paid'
-                      const isOverdue = !isPaid && item.dueDate < today
-                      return (
-                        <div
-                          key={item.id}
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: 8,
-                            padding: '8px 10px',
-                            borderRadius: 12,
-                            background: isPaid
-                              ? 'rgba(16, 185, 129, 0.12)'
-                              : isOverdue
-                                ? 'rgba(239, 68, 68, 0.1)'
-                                : 'rgba(255, 255, 255, 0.06)',
-                            border: isPaid
-                              ? '1px solid rgba(16, 185, 129, 0.25)'
-                              : isOverdue
-                                ? '1px solid rgba(239, 68, 68, 0.25)'
-                                : '1px solid rgba(255, 255, 255, 0.12)',
-                          }}
-                        >
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: 12.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                              <span>قسط {toFaDigits(item.index)}</span>
-                              <span style={{ fontWeight: 600, color: 'var(--hy-text-secondary)', fontSize: 11 }}>
-                                {formatPersianDateFull(item.dueDate)}
-                              </span>
-                              {isOverdue ? (
-                                <span className="badge overdue" style={{ fontSize: 11 }}>معوق</span>
-                              ) : null}
-                            </div>
-                            <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                              {formatMoney(item.amount)}
-                              {isPaid && item.paidAt ? ` · پرداخت در ${formatPersianDateFull(item.paidAt)}` : ''}
-                            </div>
-                          </div>
-
-                          {!isIncomingShared ? (
-                            <button
-                              type="button"
-                              className="cat-mini"
-                              disabled={togglingId === item.id}
-                              onClick={() => void handleToggleInstallment(item)}
-                              style={{
-                                whiteSpace: 'nowrap',
-                                flexShrink: 0,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                background: isPaid ? 'rgba(16, 185, 129, 0.2)' : 'var(--hy-accent)',
-                                color: isPaid ? 'var(--hy-income)' : '#fff',
-                              }}
-                            >
-                              {togglingId === item.id
-                                ? '…'
-                                : isPaid
-                                  ? '✓ پرداخت شد'
-                                  : 'ثبت پرداخت'}
-                            </button>
-                          ) : (
-                            <span style={{ fontSize: 11, fontWeight: 700, color: isPaid ? 'var(--hy-income)' : 'var(--hy-text-secondary)' }}>
-                              {isPaid ? '✓ پرداخت شده' : 'در انتظار'}
-                            </span>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          )}
-
-          {/* Account Selection */}
           {activeAccounts.length > 0 && !isIncomingShared ? (
-            <div className="field-chip">
-              <span className="ficon">💳</span>
-              <div style={{ flex: 1 }}>
-                <div className="flabel">حساب بانکی / نقدی مرتبط</div>
+            <div className="qe-row is-input">
+              <span className="qe-row-ico tone-blue" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                  <path d="M2 10h20" />
+                </svg>
+              </span>
+              <div className="qe-row-body">
+                <label className="qe-row-label" htmlFor="dbt-account-select">حساب بانکی / نقدی مرتبط</label>
                 <select
-                  className="field-input"
+                  id="dbt-account-select"
+                  className="ins-ledger-select"
                   value={accountId}
                   onChange={(e) => setAccountId(e.target.value)}
                   disabled={isLocked}
-                  style={{ background: 'transparent', border: 'none', padding: 0 }}
                 >
                   <option value="">بدون انتخاب حساب</option>
                   {activeAccounts.map((a) => (
@@ -550,14 +449,18 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
             </div>
           ) : null}
 
-          {/* Notes */}
-          <div className="field-chip">
-            <span className="ficon">📝</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">شرح یا توضیحات تکمیلی</div>
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-amber" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="dbt-note-input">توضیحات تکمیلی</label>
               <input
-                className="field-input"
-                placeholder="توضیح دلخواه، بابت چی..."
+                id="dbt-note-input"
+                className="qe-note-input"
+                placeholder="توضیح دلخواه، بابت چی…"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 disabled={isLocked}
@@ -566,122 +469,150 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 20 }}>
-          {!isLocked ? (
-            <button
-              className="cta-confirm"
-              type="button"
-              onClick={() => void handleSave()}
-              disabled={saving}
-            >
-              {saving ? 'در حال ذخیره…' : isEdit ? 'ذخیره تغییرات' : 'ثبت بدهی / طلب'}
-            </button>
-          ) : null}
+        {/* Schedule Section */}
+        {repaymentMode === 'lump-sum' ? (
+          <div className="qe-group-card">
+            <div className="qe-row is-input">
+              <span className="qe-row-ico tone-teal" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="3" />
+                  <path d="M16 2v4M8 2v4M3 10h18" />
+                </svg>
+              </span>
+              <div className="qe-row-body">
+                <span className="qe-row-label">تاریخ موعد بازپرداخت</span>
+                <strong className={hasDueDate ? 'qe-row-val' : 'qe-row-val is-muted'}>
+                  {hasDueDate && dueDate ? formatPersianDateFull(dueDate) : 'بدون موعد مشخص'}
+                </strong>
+              </div>
+              <button
+                type="button"
+                className={`ins-pill${hasDueDate ? ' active' : ''}`}
+                disabled={isLocked}
+                onClick={() => {
+                  const next = !hasDueDate
+                  setHasDueDate(next)
+                  if (next && !dueDate) setDueDate(defaultStartDate())
+                }}
+              >
+                {hasDueDate ? 'دارد' : 'افزودن موعد'}
+              </button>
+            </div>
+            {hasDueDate ? (
+              <div className="qe-row is-date">
+                <div className="qe-row-body">
+                  <DateField
+                    label="تاریخ سررسید بازپرداخت"
+                    value={dueDate || defaultStartDate()}
+                    onChange={setDueDate}
+                    variant="ledger"
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="qe-group-card ins-inst-box">
+            <div className="ins-split-row">
+              <div className="ins-split-cell">
+                <label className="qe-row-label" htmlFor="dbt-count-input">تعداد اقساط</label>
+                <input
+                  id="dbt-count-input"
+                  className="qe-note-input"
+                  type="number"
+                  min={2}
+                  max={120}
+                  dir="ltr"
+                  value={installmentCount}
+                  onChange={(e) => setInstallmentCount(Number(e.target.value))}
+                  onBlur={() => setInstallmentCount((v) => clampInstallmentCount(v))}
+                  disabled={isLocked}
+                />
+              </div>
+              <div className="ins-split-cell">
+                <span className="qe-row-label">سررسید اولین قسط</span>
+                <DateField
+                  label="اولین قسط"
+                  value={installmentStartDate}
+                  onChange={setInstallmentStartDate}
+                  variant="ledger"
+                />
+              </div>
+            </div>
 
-          {isEdit && debt && !isIncomingShared ? (
-            <button
-              className="action-chip lg-light"
-              type="button"
-              style={{
-                justifyContent: 'center',
-                minHeight: 44,
-                padding: '10px 14px',
-                flexDirection: 'row',
-                background: 'rgba(14, 165, 233, 0.14)',
-                color: 'var(--hy-teal)',
-                borderColor: 'rgba(14, 165, 233, 0.3)',
-                fontWeight: 700,
-                fontSize: 13,
-              }}
-              onClick={() => {
-                window.dispatchEvent(
-                  new CustomEvent('hy-open-share', {
-                    detail: {
-                      kind: 'debt',
-                      item: {
-                        id: debt.id,
-                        name: `${debt.direction === 'borrowed' ? 'بدهی به' : 'طلب از'} ${debt.party}`,
-                        party: debt.party,
-                        direction: debt.direction,
-                        amount: debt.amount,
-                        dueDate: debt.dueDate,
-                        status: debt.status,
-                        note: debt.note,
-                        settledAt: debt.settledAt,
-                        repaidAmount: debt.repaidAmount,
-                        repaymentMode: debt.repaymentMode,
-                        installmentCount: debt.installmentCount,
-                        installmentStartDate: debt.installmentStartDate,
-                        installments: debt.installments,
-                        details: serializeDebtShareDetails(debt),
-                      },
-                    },
-                  }),
-                )
-                onClose()
-              }}
-            >
-              🤝 اشتراک‌گذاری با دیگران
-            </button>
-          ) : null}
+            {previewInstallments.length > 0 ? (
+              <div className="ins-inst-summary">
+                <span>هر قسط: <strong>{formatMoney(previewInstallments[0]!.amount)}</strong></span>
+                <span>{toFaDigits(previewInstallments.length)} قسط ماهانه</span>
+              </div>
+            ) : (
+              <div className="ins-hint-line" style={{ padding: '0 14px 12px' }}>
+                با وارد کردن مبلغ کل، زمان‌بندی اقساط به‌صورت خودکار محاسبه می‌شود.
+              </div>
+            )}
 
-          {isEdit && !isLocked ? (
-            <button
-              className="action-chip lg-light"
-              type="button"
-              style={{
-                justifyContent: 'center',
-                minHeight: 44,
-                padding: '10px 14px',
-                flexDirection: 'row',
-                background: 'rgba(16, 185, 129, 0.15)',
-                color: 'var(--hy-income)',
-                borderColor: 'rgba(16, 185, 129, 0.3)',
-                fontWeight: 700,
-                fontSize: 13,
-              }}
-              onClick={() => void handleSettle()}
-              disabled={saving}
-            >
-              ✓ تسویه کامل و مختومه کردن
-            </button>
-          ) : null}
+            {showInteractiveChecklist && debt ? (
+              <div className="ins-checklist-wrap">
+                <div className="ins-checklist-head">
+                  <span>{toFaDigits(paidItemsCount)} از {toFaDigits(activeInstallments.length)} پرداخت‌شده</span>
+                  <span>مانده: {formatMoney(remainingTotal)}</span>
+                </div>
+                <div className="ins-progress">
+                  <span className="is-emerald" style={{ width: `${progressPct}%` }} />
+                </div>
+                <div className="ins-subinst-list is-scroll">
+                  {activeInstallments.map((item) => {
+                    const isPaid = item.status === 'paid'
+                    const isOverdue = !isPaid && item.dueDate < today
+                    return (
+                      <div
+                        key={item.id}
+                        className={`ins-subinst-row${isPaid ? ' is-paid' : isOverdue ? ' is-overdue' : ''}`}
+                      >
+                        <div className="ins-subinst-info">
+                          <strong>قسط {toFaDigits(item.index)}</strong>
+                          <span>
+                            {formatPersianDateFull(item.dueDate)} · {formatMoney(item.amount)}
+                          </span>
+                        </div>
 
-          {isEdit && isSettled && !isIncomingShared ? (
-            <button
-              className="action-chip lg-light"
-              type="button"
-              style={{
-                justifyContent: 'center',
-                minHeight: 44,
-                padding: '10px 14px',
-                flexDirection: 'row',
-                background: 'rgba(59, 130, 246, 0.15)',
-                color: '#2563eb',
-                borderColor: 'rgba(59, 130, 246, 0.3)',
-                fontWeight: 700,
-                fontSize: 13,
-              }}
-              onClick={() => void handleUnsettle()}
-              disabled={saving}
-            >
-              ↩️ بازگردانی به وضعیت پرداخت‌نشده (جاری)
-            </button>
-          ) : null}
+                        {!isIncomingShared ? (
+                          <button
+                            type="button"
+                            className={`ins-subinst-btn${isPaid ? ' is-paid' : ''}`}
+                            disabled={togglingId === item.id}
+                            onClick={() => void handleToggleInstallment(item)}
+                          >
+                            {togglingId === item.id ? '…' : isPaid ? '✓ پرداخت شد' : 'پرداخت'}
+                          </button>
+                        ) : (
+                          <span className={`ins-subinst-state${isPaid ? ' is-paid' : ''}`}>
+                            {isPaid ? '✓ پرداخت شده' : 'در انتظار'}
+                          </span>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
 
-          {isEdit && !isIncomingShared ? (
-            <button
-              className="btn-ghost-danger"
-              type="button"
-              onClick={() => void handleDelete()}
-              disabled={saving}
-              style={{ minHeight: 40 }}
-            >
-              🗑️ حذف این ردیف
-            </button>
-          ) : null}
-        </div>
+        {/* Quick Settle Button when editing an active debt */}
+        {isEdit && !isLocked ? (
+          <button
+            className="ins-settle-btn"
+            type="button"
+            onClick={() => void handleSettle()}
+            disabled={saving}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+            <span>تسویه کامل و مختومه کردن</span>
+          </button>
+        ) : null}
       </div>
     </WindowPopup>
   )

@@ -48,6 +48,16 @@ export function AccountsPage({
   const myUserId = getStableUserId()
 
   const [revealed, setRevealed] = useState<string | null>(null)
+  const [activeCardMenuId, setActiveCardMenuId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!activeCardMenuId) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveCardMenuId(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [activeCardMenuId])
 
   useEffect(() => {
     if (subTab === 'cards' && !unlocked) {
@@ -78,6 +88,12 @@ export function AccountsPage({
       return []
     }
   })
+
+  useEffect(() => {
+    if (cardEditingOrder || subTab !== 'cards') {
+      setActiveCardMenuId(null)
+    }
+  }, [cardEditingOrder, subTab])
 
   useEffect(() => {
     const open = () => setCardId(null)
@@ -847,8 +863,17 @@ export function AccountsPage({
                 ref={cardDrag.containerRef}
                 className={`card-gallery${cardEditingOrder ? ' is-reorder-mode' : ''}${isCardDraggingAny ? ' is-cards-compact' : ''}`}
               >
+                {activeCardMenuId ? (
+                  <div
+                    className="acc-card-menu-scrim"
+                    onClick={() => setActiveCardMenuId(null)}
+                    aria-hidden="true"
+                  />
+                ) : null}
+
                 {currentTabCards.map((card, idx) => {
                   const isDragging = cardDrag.dragState?.id === card.id
+                  const isMenuOpen = !cardEditingOrder && !isCardDraggingAny && activeCardMenuId === card.id
                   const jigglePhase = cardEditingOrder && !isDragging && !isCardDraggingAny ? ` jiggle-phase-${idx % 3} is-jiggling` : ''
                   const showDropBefore =
                     cardDrag.dragState !== null &&
@@ -860,15 +885,21 @@ export function AccountsPage({
                     cardDrag.dragState.insertIndex === currentTabCards.length &&
                     cardDrag.dragState.id !== card.id
                   const last4 = (card.pan || '').replace(/\D/g, '').slice(-4)
+                  const linkedAccount = card.accountId ? accounts.find((a) => a.id === card.accountId) : undefined
+                  const incoming = isIncomingSharedAsset(card, myUserId)
+
                   return (
-                    <div key={card.id} className="acc-card-drag-wrap">
+                    <div key={card.id} className={`acc-card-drag-wrap${isMenuOpen ? ' is-menu-open' : ''}`}>
                       {showDropBefore ? (
                         <div className="acc-drop-slot is-card" aria-hidden="true">رها کنید تا اینجا قرار گیرد</div>
                       ) : null}
                       <div
                         ref={cardDrag.registerItemRef(card.id)}
-                        className={`acc-card-slot${isDragging ? ' is-dragging' : ''}${cardEditingOrder ? ' is-movable' : ''}${jigglePhase}`}
-                        onPointerDown={(e) => cardDrag.startLongPressDrag(e, card.id)}
+                        className={`acc-card-slot${isDragging ? ' is-dragging' : ''}${cardEditingOrder ? ' is-movable' : ''}${isMenuOpen ? ' is-menu-open' : ''}${jigglePhase}`}
+                        onPointerDown={(e) => {
+                          if ((e.target as HTMLElement | null)?.closest('.acc-card-pop-menu')) return
+                          cardDrag.startLongPressDrag(e, card.id)
+                        }}
                       >
                         {isCardDraggingAny ? (
                           <div
@@ -911,71 +942,179 @@ export function AccountsPage({
                               </button>
                             ) : null}
 
-                            <BankCardFace card={card} revealed={revealed === card.id} />
+                            <div
+                              className={`acc-card-interactive${isMenuOpen ? ' is-pressed' : ''}`}
+                              role={cardEditingOrder ? undefined : 'button'}
+                              tabIndex={cardEditingOrder ? undefined : 0}
+                              aria-expanded={cardEditingOrder ? undefined : isMenuOpen}
+                              aria-label={cardEditingOrder ? undefined : `منوی کارت ${card.bankName || ''}`}
+                              onClick={() => {
+                                if (cardEditingOrder || cardDrag.dragState) return
+                                setActiveCardMenuId((prev) => (prev === card.id ? null : card.id))
+                              }}
+                              onKeyDown={(e) => {
+                                if (cardEditingOrder) return
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault()
+                                  setActiveCardMenuId((prev) => (prev === card.id ? null : card.id))
+                                }
+                              }}
+                            >
+                              <BankCardFace card={card} revealed={revealed === card.id} />
+                            </div>
 
-                            {card.accountId ? (
-                              <div className="plan-meta" style={{ textAlign: 'center' }}>
-                                متصل به حساب: {accounts.find((a) => a.id === card.accountId)?.name || 'نامشخص'}
-                              </div>
-                            ) : null}
-
-                            {!cardEditingOrder ? (
-                              <div className="cat-actions" style={{ justifyContent: 'center' }}>
-                                <button
-                                  className="cat-mini"
-                                  type="button"
-                                  onClick={() => setRevealed(revealed === card.id ? null : card.id)}
-                                >
-                                  {revealed === card.id ? 'پوشاندن' : 'نمایش اطلاعات'}
-                                </button>
-                                {isIncomingSharedAsset(card, myUserId) ? (
-                                  <button
-                                    className="cat-mini acc-shared-info-btn"
-                                    type="button"
-                                    onClick={() => setSelectedSharedAsset({ kind: 'card', card })}
-                                  >
-                                    مشخصات اشتراک
-                                  </button>
-                                ) : (
-                                  <>
+                            {isMenuOpen ? (
+                              <div
+                                className="acc-card-pop-menu"
+                                role="menu"
+                                aria-label={`گزینه‌های کارت ${card.bankName || ''}`}
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {/* Linked account header */}
+                                <div className={`acc-card-pop-head${linkedAccount ? ' is-linked' : ''}`}>
+                                  <span className="acc-card-pop-dot" aria-hidden="true" />
+                                  <span className="acc-card-pop-link-text">
+                                    {linkedAccount
+                                      ? `متصل به حساب: ${linkedAccount.name}`
+                                      : card.accountId
+                                        ? 'متصل به حساب: نامشخص'
+                                        : 'متصل به حسابی نیست'}
+                                  </span>
+                                  {linkedAccount ? (
                                     <button
-                                      className="cat-mini"
                                       type="button"
-                                      onClick={() =>
-                                        window.dispatchEvent(
-                                          new CustomEvent('hy-open-share', {
-                                            detail: {
-                                              kind: 'card',
-                                              item: {
-                                                id: card.id,
-                                                name: card.bankName || 'کارت بانکی',
-                                                bankName: card.bankName,
-                                                pan: card.pan,
-                                                accountNumber: card.accountNumber,
-                                              },
-                                            },
-                                          }),
-                                        )
-                                      }
-                                    >
-                                      اشتراک
-                                    </button>
-                                    <button className="cat-mini" type="button" onClick={() => setCardId(card.id)}>
-                                      ویرایش
-                                    </button>
-                                    <button
-                                      className="cat-mini danger"
-                                      type="button"
+                                      className="acc-card-pop-jump"
                                       onClick={() => {
-                                        if (confirm('آیا از حذف این کارت اطمینان دارید؟')) {
-                                          void deleteCard(card.id)
-                                        }
+                                        setActiveCardMenuId(null)
+                                        navigate(`/accounts/${linkedAccount.id}`)
                                       }}
                                     >
-                                      حذف
+                                      مشاهده
                                     </button>
-                                  </>
-                                )}
+                                  ) : null}
+                                </div>
+
+                                <div className="acc-card-pop-actions">
+                                  <button
+                                    type="button"
+                                    className="acc-card-pop-btn"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setRevealed((prev) => (prev === card.id ? null : card.id))
+                                      setActiveCardMenuId(null)
+                                    }}
+                                  >
+                                    <span className="acc-card-pop-ico tone-teal" aria-hidden="true">
+                                      {revealed === card.id ? (
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                                          <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.8 21.8 0 0 1 5.06-5.94" />
+                                          <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19" />
+                                          <path d="m1 1 22 22" />
+                                        </svg>
+                                      ) : (
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                                          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                                          <circle cx="12" cy="12" r="3" />
+                                        </svg>
+                                      )}
+                                    </span>
+                                    <span>{revealed === card.id ? 'پوشاندن اطلاعات' : 'نمایش اطلاعات'}</span>
+                                  </button>
+
+                                  {incoming ? (
+                                    <button
+                                      type="button"
+                                      className="acc-card-pop-btn"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setActiveCardMenuId(null)
+                                        setSelectedSharedAsset({ kind: 'card', card })
+                                      }}
+                                    >
+                                      <span className="acc-card-pop-ico tone-emerald" aria-hidden="true">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                                          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                                          <circle cx="9" cy="7" r="4" />
+                                        </svg>
+                                      </span>
+                                      <span>مشخصات اشتراک</span>
+                                    </button>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="acc-card-pop-btn"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          setActiveCardMenuId(null)
+                                          window.dispatchEvent(
+                                            new CustomEvent('hy-open-share', {
+                                              detail: {
+                                                kind: 'card',
+                                                item: {
+                                                  id: card.id,
+                                                  name: card.bankName || 'کارت بانکی',
+                                                  bankName: card.bankName,
+                                                  pan: card.pan,
+                                                  accountNumber: card.accountNumber,
+                                                },
+                                              },
+                                            }),
+                                          )
+                                        }}
+                                      >
+                                        <span className="acc-card-pop-ico tone-emerald" aria-hidden="true">
+                                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                                            <circle cx="9" cy="7" r="4" />
+                                            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                                          </svg>
+                                        </span>
+                                        <span>اشتراک</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        className="acc-card-pop-btn"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          setActiveCardMenuId(null)
+                                          setCardId(card.id)
+                                        }}
+                                      >
+                                        <span className="acc-card-pop-ico tone-amber" aria-hidden="true">
+                                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                                          </svg>
+                                        </span>
+                                        <span>ویرایش</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        className="acc-card-pop-btn is-danger"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          setActiveCardMenuId(null)
+                                          if (confirm('آیا از حذف این کارت اطمینان دارید؟')) {
+                                            void deleteCard(card.id)
+                                          }
+                                        }}
+                                      >
+                                        <span className="acc-card-pop-ico tone-red" aria-hidden="true">
+                                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M3 6h18" />
+                                            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                                            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                                          </svg>
+                                        </span>
+                                        <span>حذف</span>
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
                               </div>
                             ) : null}
                           </>

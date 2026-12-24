@@ -108,14 +108,28 @@ export function AccountFormSheet({
       defaultHeight={640}
       footer={
         isEdit || source === 'fresh' ? (
-          <button
-            className={`qe-submit-btn is-income${canSave ? '' : ' is-disabled'}`}
-            type="button"
-            disabled={!canSave}
-            onClick={() => void save()}
-          >
-            {saving ? 'در حال ذخیره…' : isEdit ? 'ذخیره تغییرات' : 'ایجاد حساب'}
-          </button>
+          <div className="pk-footer-row">
+            {!isEdit ? (
+              <button
+                type="button"
+                className="pk-secondary-btn"
+                onClick={() => {
+                  setError(null)
+                  setSource('pick')
+                }}
+              >
+                بازگشت
+              </button>
+            ) : null}
+            <button
+              className={`qe-submit-btn is-income${canSave ? '' : ' is-disabled'}`}
+              type="button"
+              disabled={!canSave}
+              onClick={() => void save()}
+            >
+              {saving ? 'در حال ذخیره…' : isEdit ? 'ذخیره تغییرات' : 'ایجاد حساب'}
+            </button>
+          </div>
         ) : (
           <button
             className="qe-submit-btn is-income"
@@ -139,9 +153,15 @@ export function AccountFormSheet({
         ) : null}
 
         {!isEdit && source === 'pick' ? (
-          <>
+          <div className="af-pick-section">
+            <div className="af-pick-head">
+              <h2>اتصال به کارت آزاد</h2>
+              {freeCards.length > 0 ? (
+                <span className="acd-section-count">{freeCards.length.toLocaleString('fa-IR')} کارت</span>
+              ) : null}
+            </div>
             <p className="af-intro">
-              می‌توانید حساب را به یکی از کارت‌های آزاد متصل کنید یا یک حساب تازه بسازید.
+              برای ساخت حساب جدید می‌توانید یکی از کارت‌های آزاد زیر را انتخاب کنید یا با دکمه پایین یک حساب تازه بسازید.
             </p>
             {freeCards.length === 0 ? (
               <div className="pk-empty-card">
@@ -159,21 +179,30 @@ export function AccountFormSheet({
                 {freeCards.map((card) => (
                   <button
                     key={card.id}
-                    className="card-pick"
+                    className="af-card-pick-item"
                     type="button"
                     onClick={() => {
                       setPicked(card)
                       setSource('fresh')
                       setType('bank')
+                      setClassification(card.classification ?? 'cash')
+                      setAccountNumber(card.accountNumber ?? '')
+                      setSmsSendersInput(card.smsSenders?.join('، ') ?? '')
                       setName(`${card.bankName} ${card.pan.slice(-4)}`)
                     }}
                   >
-                    <BankCardFace card={card} />
+                    <div className="af-card-pick-face">
+                      <BankCardFace card={card} />
+                    </div>
+                    <div className="af-card-pick-foot">
+                      <span>ساخت حساب از این کارت</span>
+                      <span className="af-card-pick-chev" aria-hidden="true">‹</span>
+                    </div>
                   </button>
                 ))}
               </div>
             )}
-          </>
+          </div>
         ) : null}
 
         {isEdit || source === 'fresh' ? (

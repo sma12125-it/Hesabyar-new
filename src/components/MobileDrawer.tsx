@@ -146,7 +146,7 @@ export function MobileDrawer() {
             onClick={() => setIsOpen(false)}
           >
             <span style={{ fontSize: 18 }}>🗓️</span>
-            <span>اقساط، وام و چک</span>
+            <span>تعهدات</span>
           </NavLink>
 
           <NavLink

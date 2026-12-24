@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { toJalaali } from '../lib/jalaali'
 import { validateCard } from '../lib/vault'
-import { digitsOnly } from '../lib/money'
+import { digitsOnly, toFaDigits } from '../lib/money'
 import { notifyUser } from '../lib/sync'
 import { useExtras } from '../store/Extras'
 import { detectBankFromPan } from '../lib/bankDetector'
+import { BankCardFace } from './BankCardFace'
 import { WindowPopup } from './WindowPopup'
 import type { AccountClassification, BankCard } from '../types'
 
@@ -12,39 +13,45 @@ const COLOR_PALETTES = [
   {
     name: 'کلاسیک و لوکس',
     colors: [
-      'linear-gradient(135deg, #0f766e 0%, #115e59 48%, #1e1b4b 100%)', // زمردی تیره
-      'linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 50%, #0f172a 100%)', // لاجوردی شیک
-      'linear-gradient(135deg, #b45309 0%, #9a3412 50%, #7c2d12 100%)', // برنزی کهربایی
-      'linear-gradient(135deg, #be123c 0%, #9f1239 48%, #4c0519 100%)', // یاقوتی سلطنتی
-      'linear-gradient(135deg, #6d28d9 0%, #4c1d95 50%, #1e1b4b 100%)', // بنفش سلطنتی
-      'linear-gradient(135deg, #0f172a 0%, #334155 100%)', // تیتانیوم دودی
+      'linear-gradient(135deg, #0f766e 0%, #115e59 48%, #1e1b4b 100%)',
+      'linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 50%, #0f172a 100%)',
+      'linear-gradient(135deg, #b45309 0%, #9a3412 50%, #7c2d12 100%)',
+      'linear-gradient(135deg, #be123c 0%, #9f1239 48%, #4c0519 100%)',
+      'linear-gradient(135deg, #6d28d9 0%, #4c1d95 50%, #1e1b4b 100%)',
+      'linear-gradient(135deg, #0f172a 0%, #334155 100%)',
     ],
   },
   {
     name: 'مدرن و نئونی',
     colors: [
-      'linear-gradient(135deg, #06b6d4 0%, #3b82f6 50%, #6366f1 100%)', // سایبرپانک
-      'linear-gradient(135deg, #ec4899 0%, #8b5cf6 50%, #3b82f6 100%)', // بنفش صورتی
-      'linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)', // زمرد درخشان
-      'linear-gradient(135deg, #f59e0b 0%, #d97706 50%, #b45309 100%)', // طلای براق
-      'linear-gradient(135deg, #f43f5e 0%, #e11d48 50%, #be123c 100%)', // مرجانی پرحرارت
-      'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 50%, #4c1d95 100%)', // ارغوانی فضایی
+      'linear-gradient(135deg, #06b6d4 0%, #3b82f6 50%, #6366f1 100%)',
+      'linear-gradient(135deg, #ec4899 0%, #8b5cf6 50%, #3b82f6 100%)',
+      'linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)',
+      'linear-gradient(135deg, #f59e0b 0%, #d97706 50%, #b45309 100%)',
+      'linear-gradient(135deg, #f43f5e 0%, #e11d48 50%, #be123c 100%)',
+      'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 50%, #4c1d95 100%)',
     ],
   },
   {
     name: 'مات و مینی‌مال',
     colors: [
-      'linear-gradient(135deg, #18181b 0%, #27272a 100%)', // مشکی مات
-      'linear-gradient(135deg, #334155 0%, #1e293b 100%)', // طوسی زغالی
-      'linear-gradient(135deg, #1e3a5f 0%, #0f172a 100%)', // سرمه‌ای اقیانوسی
-      'linear-gradient(135deg, #14532d 0%, #052e16 100%)', // زیتونی جنگلی
-      'linear-gradient(135deg, #701a75 0%, #4a044e 100%)', // مخملی تمشکی
-      'linear-gradient(135deg, #78350f 0%, #451a03 100%)', // چرم قهوه‌ای
+      'linear-gradient(135deg, #18181b 0%, #27272a 100%)',
+      'linear-gradient(135deg, #334155 0%, #1e293b 100%)',
+      'linear-gradient(135deg, #1e3a5f 0%, #0f172a 100%)',
+      'linear-gradient(135deg, #14532d 0%, #052e16 100%)',
+      'linear-gradient(135deg, #701a75 0%, #4a044e 100%)',
+      'linear-gradient(135deg, #78350f 0%, #451a03 100%)',
     ],
   },
 ]
 
 const ALL_PRESET_COLORS = COLOR_PALETTES.flatMap((p) => p.colors)
+
+const CLASSIFICATIONS: Array<{ id: AccountClassification; label: string; dot: string }> = [
+  { id: 'cash', label: 'نقدی و جاری', dot: '#0d9488' },
+  { id: 'credit', label: 'اعتباری / خرید', dot: '#2563eb' },
+  { id: 'investment', label: 'پس‌انداز / سرمایه', dot: '#7c3aed' },
+]
 
 export const IRAN_BANKS = [
   'بانک ملی ایران',
@@ -171,11 +178,34 @@ export function CardFormSheet({
     }
   }
 
+  const previewCard: BankCard = {
+    id: card?.id ?? 'preview',
+    bankName: bankName.trim() || 'نام بانک',
+    holder: holder.trim() || 'نام صاحب کارت',
+    pan: digitsOnly(pan).padEnd(16, '•'),
+    expiry: `${month}/${year}`,
+    cvv: cvv || '•••',
+    sheba: shebaDigits ? `IR${shebaDigits}` : '',
+    note: '',
+    color,
+    classification,
+    accountNumber: accountNumber.trim() || undefined,
+    createdAt: card?.createdAt ?? 0,
+  }
+
   return (
     <WindowPopup
       title={card ? 'ویرایش کارت بانکی' : 'کارت بانکی جدید'}
-      subtitle={bankChoice !== 'سایر' ? bankChoice : undefined}
-      icon="💳"
+      subtitle={bankChoice !== 'سایر' ? bankChoice : bankName || undefined}
+      icon="card"
+      iconNode={
+        <span className="qe-head-badge is-income" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="2.5" />
+            <path d="M2 10h20" />
+          </svg>
+        </span>
+      }
       isOpen={true}
       onClose={onClose}
       onMinimize={onMinimize}
@@ -183,7 +213,7 @@ export function CardFormSheet({
       defaultHeight={680}
       footer={
         <button
-          className="cta-confirm"
+          className="qe-submit-btn is-income"
           type="button"
           onClick={() => void save()}
         >
@@ -191,314 +221,347 @@ export function CardFormSheet({
         </button>
       }
     >
-      <div className="sheet-body-scroll" style={{ padding: '8px 2px' }}>
-        {error ? <div className="banner error"><span>{error}</span></div> : null}
-        <div className="field-stack">
-          {/* Classification segment - Request 6 */}
-          <div style={{ margin: '2px 0', fontSize: 12, fontWeight: 600, color: 'var(--hy-text-tertiary)' }}>
-            دسته‌بندی کارت و حساب
+      <div className="sheet-body-scroll qe-body">
+        {/* Live Card Preview */}
+        <div className="cf-preview-wrap">
+          <BankCardFace card={previewCard} revealed={digitsOnly(pan).length > 0} />
+        </div>
+
+        {error ? (
+          <div className="banner error qe-error-banner">
+            <span className="bico">⚠️</span>
+            <span>{error}</span>
           </div>
-          <div className="seg" role="tablist">
-            <button
-              className={`seg-btn${classification === 'cash' ? ' active' : ''}`}
-              type="button"
-              onClick={() => setClassification('cash')}
-              style={{ fontSize: 11, padding: '6px 4px' }}
-            >
-              نقدی و جاری
-            </button>
-            <button
-              className={`seg-btn${classification === 'credit' ? ' active' : ''}`}
-              type="button"
-              onClick={() => setClassification('credit')}
-              style={{ fontSize: 11, padding: '6px 4px' }}
-            >
-              اعتباری / خرید
-            </button>
-            <button
-              className={`seg-btn${classification === 'investment' ? ' active' : ''}`}
-              type="button"
-              onClick={() => setClassification('investment')}
-              style={{ fontSize: 11, padding: '6px 4px' }}
-            >
-              پس‌انداز / سرمایه
-            </button>
+        ) : null}
+
+        {/* Classification selector matching AccountFormSheet */}
+        <div className="qe-group-card af-options-card">
+          <div className="af-option-group">
+            <span className="qe-row-label">دسته‌بندی کارت و حساب</span>
+            <div className="af-class-grid" role="tablist" aria-label="دسته‌بندی کارت و حساب">
+              {CLASSIFICATIONS.map((c) => {
+                const active = classification === c.id
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`af-class-btn${active ? ' active' : ''}`}
+                    onClick={() => setClassification(c.id)}
+                  >
+                    <span className="af-class-dot" style={{ background: c.dot }} aria-hidden="true" />
+                    <span>{c.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Grouped Bank & Card Identity Card */}
+        <div className="qe-group-card">
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-teal" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="cf-bank-select">بانک</label>
+              <select
+                id="cf-bank-select"
+                className="cf-select"
+                value={bankChoice}
+                onChange={(e) => setBankChoice(e.target.value)}
+              >
+                {IRAN_BANKS.map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+                <option value="سایر">سایر</option>
+              </select>
+            </div>
           </div>
 
-          <select className="field-input" value={bankChoice} onChange={(e) => setBankChoice(e.target.value)}>
-            {IRAN_BANKS.map((name) => <option key={name} value={name}>{name}</option>)}
-            <option value="سایر">سایر</option>
-          </select>
           {bankChoice === 'سایر' ? (
-            <input className="field-input" placeholder="نام بانک" value={customBank} onChange={(e) => setCustomBank(e.target.value)} />
-          ) : null}
-          <input className="field-input" placeholder="صاحب کارت" value={holder} onChange={(e) => setHolder(e.target.value)} />
-          <input
-            className="field-input"
-            inputMode="numeric"
-            placeholder="شماره کارت: ۱۲۳۴ ۵۶۷۸ ۹۰۱۲ ۳۴۵۶"
-            dir="ltr"
-            value={pan}
-            onChange={(e) => onPanChange(e.target.value)}
-          />
-
-          {/* Request 11: Bank Account Number field */}
-          <input
-            className="field-input"
-            inputMode="numeric"
-            placeholder="شماره حساب بانکی (اختیاری)"
-            dir="ltr"
-            value={accountNumber}
-            onChange={(e) => setAccountNumber(digitsOnly(e.target.value))}
-          />
-          <input
-            className="field-input"
-            placeholder="شماره‌های ارسال پیامک بانکی (مثلاً: 20004000، 9820004000)"
-            dir="ltr"
-            value={smsSendersInput}
-            onChange={(e) => setSmsSendersInput(e.target.value)}
-          />
-          <div className="expiry-row">
-            <label>
-              ماه
-              <select value={month} onChange={(e) => setMonth(e.target.value)}>
-                {months.map((item) => <option key={item} value={item}>{item}</option>)}
-              </select>
-            </label>
-            <label>
-              سال شمسی
-              <select value={year} onChange={(e) => setYear(e.target.value)}>
-                {years.map((item) => <option key={item.label} value={item.value}>{item.label}</option>)}
-              </select>
-            </label>
-          </div>
-          <input className="field-input" inputMode="numeric" placeholder="CVV" value={cvv} onChange={(e) => setCvv(digitsOnly(e.target.value).slice(0, 4))} />
-          <div className="sheba-row">
-            <span>IR</span>
-            <input
-              className="field-input"
-              inputMode="numeric"
-              placeholder="۲۴ رقم"
-              dir="ltr"
-              value={shebaDigits}
-              onChange={(e) => setShebaDigits(digitsOnly(e.target.value).slice(0, 24))}
-            />
-          </div>
-          {/* Color Palettes and Custom Color Creator */}
-          <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--hy-text-tertiary)' }}>
-                🎨 رنگ و پالت ظاهری کارت
+            <div className="qe-row is-input">
+              <span className="qe-row-ico tone-amber" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                </svg>
               </span>
-              <button
-                type="button"
-                className="cat-mini"
-                onClick={() => setShowCustomBuilder((v) => !v)}
-                style={{
-                  fontSize: 11,
-                  padding: '4px 10px',
-                  borderRadius: 8,
-                  background: showCustomBuilder ? 'rgba(15, 118, 110, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-                  color: showCustomBuilder ? 'var(--hy-teal)' : 'inherit',
-                  border: '1px solid var(--hy-border-subtle)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                }}
-              >
-                {showCustomBuilder ? '✕ بستن رنگ سفارشی' : '🎛️ ساخت رنگ دلخواه'}
-              </button>
-            </div>
-
-            {/* Palette Selection Tabs */}
-            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
-              {COLOR_PALETTES.map((pal, idx) => (
-                <button
-                  key={pal.name}
-                  type="button"
-                  className={`cat-mini${activePaletteIndex === idx ? ' active' : ''}`}
-                  onClick={() => setActivePaletteIndex(idx)}
-                  style={{
-                    fontSize: 11,
-                    padding: '5px 12px',
-                    borderRadius: 10,
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {pal.name}
-                </button>
-              ))}
-            </div>
-
-            {/* Swatch row for active palette */}
-            <div
-              className="swatch-row"
-              aria-label="رنگ کارت"
-              style={{
-                display: 'flex',
-                gap: 10,
-                flexWrap: 'wrap',
-                padding: '8px 10px',
-                background: 'rgba(255, 255, 255, 0.03)',
-                borderRadius: 14,
-                border: '1px solid rgba(255, 255, 255, 0.06)',
-              }}
-            >
-              {COLOR_PALETTES[activePaletteIndex]!.colors.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  className={`swatch${color === item ? ' on' : ''}`}
-                  style={{
-                    background: item,
-                    width: 38,
-                    height: 38,
-                    borderRadius: '50%',
-                    cursor: 'pointer',
-                    boxShadow: color === item ? '0 0 0 3px var(--hy-teal), 0 4px 10px rgba(0,0,0,0.3)' : '0 2px 5px rgba(0,0,0,0.2)',
-                    transition: 'transform 0.15s ease',
-                  }}
-                  onClick={() => setColor(item)}
-                  title="انتخاب رنگ"
+              <div className="qe-row-body">
+                <label className="qe-row-label" htmlFor="cf-custom-bank">نام بانک</label>
+                <input
+                  id="cf-custom-bank"
+                  className="qe-note-input"
+                  placeholder="نام بانک را بنویسید…"
+                  value={customBank}
+                  onChange={(e) => setCustomBank(e.target.value)}
                 />
-              ))}
-            </div>
-
-            {/* Custom Color / Gradient Creator */}
-            {showCustomBuilder ? (
-              <div
-                style={{
-                  padding: '12px 14px',
-                  borderRadius: 16,
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                }}
-              >
-                <div style={{ fontSize: 12, fontWeight: 700 }}>
-                  ابزار ترکیب و ساخت گرادیانت کارت
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  <label className="field-stack" style={{ margin: 0 }}>
-                    <span style={{ fontSize: 11 }}>رنگ شروع</span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <input
-                        type="color"
-                        value={customStart}
-                        onChange={(e) => {
-                          const val = e.target.value
-                          setCustomStart(val)
-                          setColor(`linear-gradient(${customAngle}deg, ${val} 0%, ${customEnd} 100%)`)
-                        }}
-                        style={{
-                          width: 36,
-                          height: 36,
-                          borderRadius: 8,
-                          border: 'none',
-                          cursor: 'pointer',
-                          background: 'transparent',
-                        }}
-                      />
-                      <span dir="ltr" style={{ fontSize: 11, fontFamily: 'monospace' }}>
-                        {customStart}
-                      </span>
-                    </div>
-                  </label>
-
-                  <label className="field-stack" style={{ margin: 0 }}>
-                    <span style={{ fontSize: 11 }}>رنگ پایان</span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <input
-                        type="color"
-                        value={customEnd}
-                        onChange={(e) => {
-                          const val = e.target.value
-                          setCustomEnd(val)
-                          setColor(`linear-gradient(${customAngle}deg, ${customStart} 0%, ${val} 100%)`)
-                        }}
-                        style={{
-                          width: 36,
-                          height: 36,
-                          borderRadius: 8,
-                          border: 'none',
-                          cursor: 'pointer',
-                          background: 'transparent',
-                        }}
-                      />
-                      <span dir="ltr" style={{ fontSize: 11, fontFamily: 'monospace' }}>
-                        {customEnd}
-                      </span>
-                    </div>
-                  </label>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}>
-                  <span style={{ fontSize: 11, minWidth: 60 }}>زاویه تابش:</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={360}
-                    step={15}
-                    value={customAngle}
-                    onChange={(e) => {
-                      const angle = Number(e.target.value)
-                      setCustomAngle(angle)
-                      setColor(`linear-gradient(${angle}deg, ${customStart} 0%, ${customEnd} 100%)`)
-                    }}
-                    style={{ flex: 1 }}
-                  />
-                  <span dir="ltr" style={{ fontSize: 11, width: 36, textAlign: 'center' }}>
-                    {customAngle}°
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                  <button
-                    type="button"
-                    className="cat-mini"
-                    onClick={() => {
-                      setColor(customStart)
-                    }}
-                    style={{ fontSize: 11, padding: '4px 10px', flex: 1 }}
-                  >
-                    استفاده به صورت تک‌رنگ ساده
-                  </button>
-                  <button
-                    type="button"
-                    className="cat-mini active"
-                    onClick={() => {
-                      setColor(`linear-gradient(${customAngle}deg, ${customStart} 0%, ${customEnd} 100%)`)
-                    }}
-                    style={{ fontSize: 11, padding: '4px 10px', flex: 1 }}
-                  >
-                    اعمال گرادیانت سفارشی
-                  </button>
-                </div>
               </div>
-            ) : null}
+            </div>
+          ) : null}
 
-            {/* Live Mini Preview of Selected Card Color */}
-            <div
-              style={{
-                height: 34,
-                borderRadius: 10,
-                background: color,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#fff',
-                fontSize: 11,
-                fontWeight: 700,
-                letterSpacing: 0.5,
-                boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.2), 0 2px 6px rgba(0,0,0,0.2)',
-              }}
-            >
-              پیش‌نمایش پس‌زمینه کارت
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-slate" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21v-1a6 6 0 0 1 12 0v1" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="cf-holder">صاحب کارت</label>
+              <input
+                id="cf-holder"
+                className="qe-note-input"
+                placeholder="نام و نام خانوادگی روی کارت…"
+                value={holder}
+                onChange={(e) => setHolder(e.target.value)}
+              />
             </div>
           </div>
+
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-blue" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                <path d="M2 10h20" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="cf-pan">شماره کارت ۱۶ رقمی</label>
+              <input
+                id="cf-pan"
+                className="qe-note-input tabular-nums"
+                inputMode="numeric"
+                placeholder="1234 5678 9012 3456"
+                dir="ltr"
+                value={pan}
+                onChange={(e) => onPanChange(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-violet" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="cf-accno">شماره حساب بانکی (اختیاری)</label>
+              <input
+                id="cf-accno"
+                className="qe-note-input tabular-nums"
+                inputMode="numeric"
+                placeholder="مثال: 1029384756"
+                dir="ltr"
+                value={accountNumber}
+                onChange={(e) => setAccountNumber(digitsOnly(e.target.value))}
+              />
+            </div>
+          </div>
+
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-amber" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="5" y="2" width="14" height="20" rx="2.5" />
+                <path d="M12 18h.01" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="cf-sms">شماره‌های پیامک بانکی (اختیاری)</label>
+              <input
+                id="cf-sms"
+                className="qe-note-input"
+                placeholder="20004000, 9820004000"
+                dir="ltr"
+                value={smsSendersInput}
+                onChange={(e) => setSmsSendersInput(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Grouped Expiry, CVV & Sheba Card */}
+        <div className="qe-group-card cf-security-card">
+          <div className="cf-sec-grid">
+            <div className="cf-mini-field">
+              <label className="qe-row-label" htmlFor="cf-month">ماه انقضا</label>
+              <select
+                id="cf-month"
+                className="cf-box-input tabular-nums"
+                value={month}
+                onChange={(e) => setMonth(e.target.value)}
+              >
+                {months.map((item) => (
+                  <option key={item} value={item}>{toFaDigits(item)}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="cf-mini-field">
+              <label className="qe-row-label" htmlFor="cf-year">سال شمسی</label>
+              <select
+                id="cf-year"
+                className="cf-box-input tabular-nums"
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+              >
+                {years.map((item) => (
+                  <option key={item.label} value={item.value}>{toFaDigits(item.label)}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="cf-mini-field">
+              <label className="qe-row-label" htmlFor="cf-cvv">CVV</label>
+              <input
+                id="cf-cvv"
+                className="cf-box-input tabular-nums"
+                inputMode="numeric"
+                dir="ltr"
+                placeholder="•••"
+                value={cvv}
+                onChange={(e) => setCvv(digitsOnly(e.target.value).slice(0, 4))}
+              />
+            </div>
+          </div>
+
+          <div className="cf-sheba-wrap">
+            <div className="cf-sheba-head">
+              <label className="qe-row-label" htmlFor="cf-sheba">شماره شبا (اختیاری)</label>
+              <span className="cf-sheba-count">{toFaDigits(shebaDigits.length)} / ۲۴</span>
+            </div>
+            <div className="cf-sheba-box" dir="ltr">
+              <span className="cf-sheba-prefix">IR</span>
+              <input
+                id="cf-sheba"
+                className="cf-sheba-input tabular-nums"
+                inputMode="numeric"
+                placeholder="24 digit IBAN number"
+                dir="ltr"
+                value={shebaDigits}
+                onChange={(e) => setShebaDigits(digitsOnly(e.target.value).slice(0, 24))}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Palette & Custom Gradient Card */}
+        <div className="qe-group-card cf-palette-card">
+          <div className="cf-pal-head">
+            <span className="cf-pal-title">رنگ و ظاهر کارت</span>
+            <button
+              type="button"
+              className={`qe-inline-btn is-sm${showCustomBuilder ? ' is-active' : ''}`}
+              onClick={() => setShowCustomBuilder((v) => !v)}
+            >
+              {showCustomBuilder ? 'بستن رنگ دلخواه' : 'رنگ دلخواه'}
+            </button>
+          </div>
+
+          <div className="cf-pal-tabs" role="tablist" aria-label="پالت رنگ کارت">
+            {COLOR_PALETTES.map((pal, idx) => (
+              <button
+                key={pal.name}
+                type="button"
+                role="tab"
+                aria-selected={activePaletteIndex === idx}
+                className={`cf-pal-tab${activePaletteIndex === idx ? ' active' : ''}`}
+                onClick={() => setActivePaletteIndex(idx)}
+              >
+                {pal.name}
+              </button>
+            ))}
+          </div>
+
+          <div className="cf-swatch-row" aria-label="رنگ کارت">
+            {COLOR_PALETTES[activePaletteIndex]!.colors.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={`cf-swatch${color === item ? ' on' : ''}`}
+                style={{ background: item }}
+                onClick={() => setColor(item)}
+                title="انتخاب رنگ"
+                aria-label="انتخاب رنگ کارت"
+              />
+            ))}
+          </div>
+
+          {showCustomBuilder ? (
+            <div className="cf-custom-box">
+              <div className="cf-custom-colors">
+                <label className="cf-color-pick">
+                  <span>رنگ شروع</span>
+                  <div className="cf-color-chip">
+                    <input
+                      type="color"
+                      value={customStart}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setCustomStart(val)
+                        setColor(`linear-gradient(${customAngle}deg, ${val} 0%, ${customEnd} 100%)`)
+                      }}
+                    />
+                    <span dir="ltr">{customStart}</span>
+                  </div>
+                </label>
+
+                <label className="cf-color-pick">
+                  <span>رنگ پایان</span>
+                  <div className="cf-color-chip">
+                    <input
+                      type="color"
+                      value={customEnd}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setCustomEnd(val)
+                        setColor(`linear-gradient(${customAngle}deg, ${customStart} 0%, ${val} 100%)`)
+                      }}
+                    />
+                    <span dir="ltr">{customEnd}</span>
+                  </div>
+                </label>
+              </div>
+
+              <div className="cf-angle-row">
+                <span>زاویه تابش</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={360}
+                  step={15}
+                  value={customAngle}
+                  onChange={(e) => {
+                    const angle = Number(e.target.value)
+                    setCustomAngle(angle)
+                    setColor(`linear-gradient(${angle}deg, ${customStart} 0%, ${customEnd} 100%)`)
+                  }}
+                />
+                <span dir="ltr" className="tabular-nums">{customAngle}°</span>
+              </div>
+
+              <div className="cf-custom-actions">
+                <button
+                  type="button"
+                  className="pk-secondary-btn is-compact"
+                  onClick={() => setColor(customStart)}
+                >
+                  تک‌رنگ ساده
+                </button>
+                <button
+                  type="button"
+                  className="qe-submit-btn is-income is-compact"
+                  onClick={() => setColor(`linear-gradient(${customAngle}deg, ${customStart} 0%, ${customEnd} 100%)`)}
+                >
+                  اعمال گرادیانت
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
     </WindowPopup>

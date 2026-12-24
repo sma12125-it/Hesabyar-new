@@ -220,7 +220,7 @@ export function InstallmentPlanSheet({
   return (
     <WindowPopup
       title={plan ? 'ویرایش برنامه اقساط' : 'برنامه جدید اقساط و وام'}
-      subtitle={plan ? plan.name : `${activeCount} برنامه فعال در حال حاضر`}
+      subtitle={plan ? plan.name : `${toFaDigits(activeCount)} برنامه فعال در حال حاضر`}
       icon="🗓️"
       isOpen={true}
       onClose={onClose}
@@ -233,58 +233,94 @@ export function InstallmentPlanSheet({
           type="button"
           disabled={ctaDisabled}
           onClick={() => void save()}
+          style={{ width: '100%' }}
         >
           {saving ? 'در حال ذخیره…' : plan ? 'ذخیره تغییرات' : 'ذخیره برنامه اقساط'}
         </button>
       }
     >
-      <div className="sheet-body-scroll" style={{ padding: '4px 0 16px' }}>
+      <div className="sheet-body-scroll qe-body">
         {error ? (
-          <div className="banner error" style={{ marginBottom: 12 }}>
+          <div className="banner error qe-error-banner">
             <span className="bico">⚠️</span>
             <span>{error}</span>
           </div>
         ) : null}
 
-        {/* Lump sum debt quick toggle banner */}
+        {/* Quick switch to lump-sum debt */}
         {!plan ? (
-          <div
-            style={{
-              marginBottom: 14,
-              padding: '10px 12px',
-              borderRadius: 14,
-              background: 'rgba(59, 130, 246, 0.08)',
-              border: '1px solid rgba(59, 130, 246, 0.2)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <div style={{ fontSize: 12, color: 'var(--hy-text)' }}>
-                <strong>قرض یا بدهی یکجاست (اقساطی نیست)؟</strong>
-              </div>
-              <button
-                type="button"
-                className="cat-mini"
-                style={{ background: 'rgba(59, 130, 246, 0.16)', color: '#2563eb', fontWeight: 700, whiteSpace: 'nowrap' }}
-                onClick={() => void convertToDebt()}
-              >
-                🤝 ثبت در بدهی‌ها و مطالبات
-              </button>
-            </div>
+          <div className="ins-callout-row">
+            <span>قرض یا بدهی یکجاست؟</span>
+            <button
+              type="button"
+              className="ins-callout-btn"
+              onClick={() => void convertToDebt()}
+            >
+              ثبت در بدهی و طلب ←
+            </button>
           </div>
         ) : null}
 
         {locked ? (
-          <p className="sheet-sub">پس از اولین پرداخت فقط نام و حساب پرداخت قابل تغییر است.</p>
+          <div className="ins-lock-note">
+            پس از اولین پرداخت، فقط نام و حساب پرداخت قابل ویرایش است.
+          </div>
         ) : null}
 
-        <div className="field-stack">
-          <div className="field-chip">
-            <span className="ficon">✏️</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">نام برنامه</div>
+        {/* Plan Kind Segmented Toggle */}
+        {!locked ? (
+          <div className="qe-seg" role="tablist" aria-label="نوع برنامه">
+            <div className={`qe-seg-thumb is-teal${kind === 'loan' ? ' is-left' : ''}`} aria-hidden="true" />
+            <button
+              className={`qe-seg-btn${kind === 'fixed' ? ' active is-teal' : ''}`}
+              type="button"
+              onClick={() => setKind('fixed')}
+            >
+              قسط ثابت
+            </button>
+            <button
+              className={`qe-seg-btn${kind === 'loan' ? ' active is-teal' : ''}`}
+              type="button"
+              onClick={() => setKind('loan')}
+            >
+              وام بانکی
+            </button>
+          </div>
+        ) : null}
+
+        {/* Hero Amount Card */}
+        {!locked ? (
+          <div className={`qe-amount-card ${kind === 'loan' ? 'is-transfer' : 'is-income'}`}>
+            <AmountField
+              variant="hero"
+              value={kind === 'loan' ? principal : amount}
+              onChange={kind === 'loan' ? setPrincipal : setAmount}
+              caret={kind === 'loan' ? 'transfer' : 'income'}
+              hint={kind === 'loan' ? 'مبلغ اصل وام (به ریال)' : 'مبلغ هر قسط (به ریال)'}
+              ariaLabel={kind === 'loan' ? 'مبلغ اصل وام به ریال' : 'مبلغ هر قسط به ریال'}
+            />
+          </div>
+        ) : (
+          <div className="ins-locked-hero">
+            <span>{kind === 'loan' ? 'قسط ماهانه' : 'مبلغ هر قسط'}</span>
+            <strong>{formatRial(plan?.installmentAmount ?? amount)} <small>ریال</small></strong>
+          </div>
+        )}
+
+        {/* Primary Plan Details Ledger Card */}
+        <div className="qe-group-card">
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-amber" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="ip-name-input">نام برنامه</label>
               <input
-                className="field-input"
-                placeholder="مثلاً قسط لپ‌تاپ، وام مسکن، قرض..."
+                id="ip-name-input"
+                className="qe-note-input"
+                placeholder="مثلاً قسط لپ‌تاپ، وام مسکن…"
                 value={name}
                 autoFocus
                 onChange={(e) => setName(e.target.value)}
@@ -292,163 +328,134 @@ export function InstallmentPlanSheet({
             </div>
           </div>
 
-          {!locked ? (
-            <div className="seg type-seg" role="tablist" aria-label="نوع برنامه">
-              <div className={`seg-thumb${kind === 'loan' ? ' type-bank' : ''}`} aria-hidden="true" />
-              <button
-                className={`seg-btn cash${kind === 'fixed' ? ' active' : ''}`}
-                type="button"
-                onClick={() => setKind('fixed')}
-              >
-                قسط ثابت
-              </button>
-              <button
-                className={`seg-btn bank${kind === 'loan' ? ' active' : ''}`}
-                type="button"
-                onClick={() => setKind('loan')}
-              >
-                وام بانکی
-              </button>
-            </div>
-          ) : null}
-
-          {kind === 'loan' && !locked ? (
-            <>
-              <div className="field-chip">
-                <span className="ficon">🏦</span>
-                <div style={{ flex: 1 }}>
-                  <div className="flabel">مبلغ اصل وام</div>
-                  <AmountField
-                    value={principal}
-                    onChange={setPrincipal}
-                    ariaLabel="مبلغ اصل وام به ریال"
-                  />
-                </div>
-                <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--hy-text-tertiary)' }}>ریال</span>
-              </div>
-              <div className="field-chip">
-                <span className="ficon">٪</span>
-                <div style={{ flex: 1 }}>
-                  <div className="flabel">نرخ سود سالانه</div>
+          <div className={kind === 'loan' && !locked ? 'ins-split-row' : 'qe-row is-input'}>
+            {kind === 'loan' && !locked ? (
+              <>
+                <div className="ins-split-cell">
+                  <label className="qe-row-label" htmlFor="ip-rate-input">نرخ سود سالانه (٪)</label>
                   <input
-                    className="field-input"
+                    id="ip-rate-input"
+                    className="qe-note-input"
                     inputMode="decimal"
-                    placeholder="۱۸"
+                    dir="ltr"
+                    placeholder="18"
                     value={rateRaw}
                     onChange={(e) => setRateRaw(e.target.value)}
-                    aria-label="نرخ سود سالانه"
                   />
                 </div>
-                <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--hy-text-tertiary)' }}>٪</span>
-              </div>
-            </>
-          ) : (
-            <div className={`field-chip${locked ? ' chip-readonly' : ''}`}>
-              <span className="ficon">💰</span>
-              <div style={{ flex: 1 }}>
-                <div className="flabel">{kind === 'loan' ? 'قسط ماهانه' : 'مبلغ هر قسط'}</div>
-                {locked ? (
-                  <div className="fvalue">
-                    {formatRial(plan?.installmentAmount ?? amount)}
-                    <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--hy-text-tertiary)', marginRight: 4 }}>
-                      ریال
-                    </span>
-                  </div>
-                ) : (
-                  <AmountField
-                    value={amount}
-                    onChange={setAmount}
-                    ariaLabel="مبلغ هر قسط به ریال"
+                <div className="ins-split-cell">
+                  <label className="qe-row-label" htmlFor="ip-count-input">مدت بازپرداخت (ماه)</label>
+                  <input
+                    id="ip-count-input"
+                    className="qe-note-input"
+                    inputMode="numeric"
+                    dir="ltr"
+                    placeholder="12"
+                    value={countRaw}
+                    onChange={(e) => setCountRaw(e.target.value)}
                   />
-                )}
-              </div>
-              {!locked ? (
-                <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--hy-text-tertiary)' }}>ریال</span>
-              ) : (
-                <span className="readonly-tag">قفل</span>
-              )}
-            </div>
-          )}
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="qe-row-ico tone-violet" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18" />
+                  </svg>
+                </span>
+                <div className="qe-row-body">
+                  <label className="qe-row-label" htmlFor="ip-count-fixed">
+                    {kind === 'loan' ? 'مدت (ماه)' : 'تعداد اقساط'}
+                  </label>
+                  {locked ? (
+                    <div className="ins-readonly-val">{toFaDigits(count)} قسط</div>
+                  ) : (
+                    <input
+                      id="ip-count-fixed"
+                      className="qe-note-input"
+                      inputMode="numeric"
+                      dir="ltr"
+                      placeholder="12"
+                      value={countRaw}
+                      onChange={(e) => setCountRaw(e.target.value)}
+                    />
+                  )}
+                </div>
+                {locked ? <span className="readonly-tag">قفل</span> : null}
+              </>
+            )}
+          </div>
 
-          <div className={`field-chip${locked ? ' chip-readonly' : ''}`}>
-            <span className="ficon">＃</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">{kind === 'loan' ? 'مدت (ماه)' : 'تعداد اقساط'}</div>
+          <div className="qe-row is-date">
+            <span className="qe-row-ico tone-blue" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="3" />
+                <path d="M16 2v4M8 2v4M3 10h18" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <span className="qe-row-label">تاریخ شروع</span>
               {locked ? (
-                <div className="fvalue">{count} قسط</div>
+                <div className="ins-readonly-val">{formatPersianDateFull(startDate)}</div>
               ) : (
-                <input
-                  className="field-input"
-                  inputMode="numeric"
-                  placeholder="۱۲"
-                  value={countRaw}
-                  onChange={(e) => setCountRaw(e.target.value)}
-                  aria-label="تعداد اقساط"
-                />
+                <DateField label="تاریخ شروع" value={startDate} onChange={setStartDate} variant="ledger" />
               )}
             </div>
             {locked ? <span className="readonly-tag">قفل</span> : null}
           </div>
+        </div>
 
-          {locked ? (
-            <div className="field-chip chip-readonly">
-              <span className="ficon">🗓️</span>
-              <div>
-                <div className="flabel">تاریخ شروع</div>
-                <div className="fvalue">{formatPersianDateFull(startDate)}</div>
-              </div>
-              <span className="readonly-tag">قفل</span>
+        {/* Account & Category Ledger Card */}
+        <div className="qe-group-card">
+          <button className="qe-row" type="button" onClick={() => setPicker('account')}>
+            <span className="qe-row-ico tone-teal" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 21h18" />
+                <path d="M5 21V7l7-4 7 4v14" />
+                <path d="M9 9h1M14 9h1M9 13h1M14 13h1" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <span className="qe-row-label">حساب پرداخت (اختیاری)</span>
+              <strong className={account ? 'qe-row-val' : 'qe-row-val is-muted'}>
+                {account?.name ?? 'بدون کسر خودکار از حساب'}
+              </strong>
             </div>
-          ) : (
-            <DateField label="تاریخ شروع" value={startDate} onChange={setStartDate} />
-          )}
-
-          <button className="field-chip" type="button" onClick={() => setPicker('account')}>
-            <span className="ficon">🏦</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">حساب پرداخت (اختیاری)</div>
-              <div className={account ? 'fvalue' : 'fvalue placeholder-val'}>
-                {account?.name ?? 'بدون حساب پرداخت (کسر نشود)'}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--hy-text-tertiary)', marginTop: 2 }}>
-                {account
-                  ? 'هنگام پرداخت قسط، مبلغ قسط از این حساب کسر می‌شود'
-                  : 'اختیاری — در صورت تعیین حساب، هنگام پرداخت از آن کسر خواهد شد'}
-              </div>
-            </div>
-            <span className="fchev">‹</span>
+            <span className="qe-chev" aria-hidden="true">‹</span>
           </button>
 
-          {/* Changeable Category */}
-          <button className="field-chip" type="button" onClick={() => setPicker('category')}>
-            <span className="ficon">{currentCategory?.icon ?? '🗓️'}</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">دسته‌بندی (قابل تغییر)</div>
-              <div className="fvalue">{currentCategory?.name ?? 'اقساط'}</div>
+          <button className="qe-row" type="button" onClick={() => setPicker('category')}>
+            <span className="qe-row-ico tone-emerald" aria-hidden="true">
+              <span style={{ fontSize: 15, lineHeight: 1 }}>{currentCategory?.icon ?? '🗓️'}</span>
+            </span>
+            <div className="qe-row-body">
+              <span className="qe-row-label">دسته‌بندی</span>
+              <strong className="qe-row-val">{currentCategory?.name ?? 'اقساط'}</strong>
             </div>
-            <span className="fchev">‹</span>
+            <span className="qe-chev" aria-hidden="true">‹</span>
           </button>
         </div>
 
+        {/* Loan calculation preview */}
         {schedule ? (
-          <div className="plan-stats loan-preview" style={{ marginTop: 12 }}>
-            <div>
+          <div className="ins-loan-preview">
+            <div className="ins-loan-stat">
               <strong>{formatRial(schedule.monthlyPayment)}</strong>
-              قسط ماهانه
+              <span>قسط ماهانه</span>
             </div>
-            <div>
+            <div className="ins-loan-stat">
               <strong>{formatRial(schedule.totalInterest)}</strong>
-              مجموع سود
+              <span>مجموع سود</span>
             </div>
-            <div>
+            <div className="ins-loan-stat">
               <strong>{formatRial(schedule.totalRepayment)}</strong>
-              بازپرداخت
+              <span>کل بازپرداخت</span>
             </div>
           </div>
         ) : null}
 
         {lastDiffers ? (
-          <p className="sheet-sub">
+          <p className="ins-hint-line" style={{ textAlign: 'center', margin: 0 }}>
             قسط آخر برای گرد کردن ریال ممکن است کمی متفاوت باشد · {toFaDigits(schedule!.months)} قسط
           </p>
         ) : null}

@@ -252,7 +252,7 @@ export function TabBar({
             title="مدیریت اقساط، چک‌ها و بدهی‌ها"
           >
             <span className="desk-nav-icon">🗓️</span>
-            {!isCollapsed && <span className="desk-nav-label">اقساط، وام و چک</span>}
+            {!isCollapsed && <span className="desk-nav-label">تعهدات</span>}
           </NavLink>
 
           <NavLink
@@ -351,7 +351,7 @@ export function TabBar({
               <path d="m8.8 15.2 2.2 2.2 4.2-4.4" stroke="#059669" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </span>
-          <span className="lbl">اقساط</span>
+          <span className="lbl">تعهدات</span>
         </NavLink>
 
         <NavLink to="/dong" className={() => `tab tab-dong${dongActive ? ' active' : ''}`}>
