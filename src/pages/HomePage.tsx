@@ -41,10 +41,13 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
   return (
     <div className="app-scroll page-home" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
       <div className="home-head">
-        <div className="home-top-bar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 12 }}>
-          <div className="home-title">
-            <h1 className="top-title">حساب‌یار</h1>
-            <p>{dateStr}</p>
+        <div className="home-top-bar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <SettingsButton />
+            <div className="home-title">
+              <h1 className="top-title">حساب‌یار</h1>
+              <p>{dateStr}</p>
+            </div>
           </div>
           <div className="home-head-icons" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
             <CloudLamp />
@@ -138,7 +141,6 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
                 </span>
               ) : null}
             </Link>
-            <SettingsButton />
           </div>
         </div>
 

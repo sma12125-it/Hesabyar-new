@@ -60,8 +60,9 @@ type WidgetSlotMetric = {
 
 export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const { transactions, accounts, plans, items, customCategories, activeAccounts } = useStore()
-  const { budgets, formatMoney, formatCompactMoney, cheques, debts, currencyUnit, setCurrencyUnit, unitLabel } = useExtras()
+  const { budgets, formatMoney, cheques, debts, currencyUnit, setCurrencyUnit, unitLabel } = useExtras()
   const [hideAmounts, setHideAmounts] = useState(true)
+  const [showMonthFlowDetail, setShowMonthFlowDetail] = useState(false)
   const [showAllObligations, setShowAllObligations] = useState(false)
   const [cashflowPeriod, setCashflowPeriod] = useState<CashflowPeriod>('sixMonths')
   const [customStart, setCustomStart] = useState<number>(1)
@@ -853,11 +854,29 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const recent = visibleLedger(transactions).slice(0, 4)
   const chartMax = Math.max(1, ...activeSeries.flatMap((point) => [point.income, point.expense]))
 
-  const displayMoney = (amt: number) => (hideAmounts ? '••••••' : formatCompactMoney(amt))
+  const formatHomeDigits = (value: number): string => {
+    const rounded = Math.round(value * 10) / 10
+    const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
+    return toFaDigits(text).replace('.', '\u066b')
+  }
+  const formatHomeCompact = (amt: number, withSign = true): string => {
+    const isToman = currencyUnit === 'IRT'
+    const value = isToman ? amt / 10 : amt
+    const abs = Math.abs(value)
+    const sign = withSign && value < 0 ? '−' : ''
+    const u = isToman ? 'ت' : 'ر'
+    if (abs >= 1_000_000_000) return `${sign}${formatHomeDigits(abs / 1_000_000_000)} م‌د ${u}`
+    if (abs >= 1_000_000) return `${sign}${formatHomeDigits(abs / 1_000_000)} م ${u}`
+    if (abs >= 1_000) return `${sign}${formatHomeDigits(abs / 1_000)} ه ${u}`
+    return `${sign}${Math.trunc(abs).toLocaleString('fa-IR')} ${u}`
+  }
+  const displayMoney = (amt: number) => (hideAmounts ? '••••••' : formatHomeCompact(amt))
+  const displayMoneyAbs = (amt: number) => (hideAmounts ? '••••••' : formatHomeCompact(amt, false))
 
   const renderWidget = (id: DashboardWidgetId) => {
     switch (id) {
-      case 'kpis':
+      case 'kpis': {
+        const isSurplus = totals.net >= 0
         return (
           <div className="home-kpis">
             <div className="home-kpi lg">
@@ -878,19 +897,60 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
               <small>{toFaDigits(investmentAccounts.length)} صندوق / سپرده</small>
             </div>
 
-            <div className="home-kpi lg">
-              <span>📊 درآمد و هزینه این ماه</span>
-              <strong className={totals.net >= 0 ? 'up' : 'down'}>{displayMoney(totals.net)}</strong>
-              <small className={totals.net >= 0 ? 'up' : 'down'}>
-                {incomeCount === 0 && totals.expense === 0
-                  ? 'بدون تراکنش در این ماه'
-                  : totals.income > 0
-                    ? `${toFaDigits(expenseShare)}٪ مصرف درآمد`
-                    : `هزینه ${displayMoney(totals.expense)}`}
-              </small>
-            </div>
+            <button
+              type="button"
+              className={`home-kpi lg home-kpi-toggle${showMonthFlowDetail ? ' is-expanded' : ''}`}
+              onClick={() => setShowMonthFlowDetail((v) => !v)}
+              aria-pressed={showMonthFlowDetail}
+              title={showMonthFlowDetail ? 'بازگشت به نمایش خلاصه' : 'کلیک برای مشاهده درآمد و هزینه این ماه'}
+            >
+              <span className="home-kpi-head-row">
+                <span>📊 درآمد و هزینه این ماه</span>
+                <svg
+                  className="home-kpi-flip-ico"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m7 16-4-4 4-4" />
+                  <path d="M3 12h18" />
+                  <path d="m17 8 4 4-4 4" />
+                </svg>
+              </span>
+
+              {showMonthFlowDetail ? (
+                <div className="home-kpi-split">
+                  <div className="home-kpi-split-row is-income">
+                    <span>درآمد</span>
+                    <b className="tabular-nums">{displayMoneyAbs(totals.income)}</b>
+                  </div>
+                  <div className="home-kpi-split-row is-expense">
+                    <span>هزینه</span>
+                    <b className="tabular-nums">{displayMoneyAbs(totals.expense)}</b>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <strong className={isSurplus ? 'up' : 'down'}>{displayMoneyAbs(totals.net)}</strong>
+                  <small className={isSurplus ? 'up' : 'down'}>
+                    {incomeCount === 0 && totals.expense === 0
+                      ? 'بدون تراکنش در این ماه'
+                      : totals.income > 0
+                        ? `${toFaDigits(expenseShare)}٪ مصرف درآمد`
+                        : `هزینه ${displayMoneyAbs(totals.expense)}`}
+                  </small>
+                </>
+              )}
+            </button>
           </div>
         )
+      }
 
       case 'insight':
         return (
@@ -899,11 +959,11 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
               <div>
                 <h2>💡 تحلیل سریع وضعیت</h2>
                 <p>
-                  درآمد ماه: {displayMoney(totals.income)} · هزینه ماه: {displayMoney(totals.expense)}
+                  درآمد ماه: {displayMoneyAbs(totals.income)} · هزینه ماه: {displayMoneyAbs(totals.expense)}
                 </p>
               </div>
             </header>
-            <p>{insightText(baseMonthlySeries, totals.income, totals.expense, totals.net, formatCompactMoney)}</p>
+            <p>{insightText(baseMonthlySeries, totals.income, totals.expense, totals.net, (a) => formatHomeCompact(a, false))}</p>
           </section>
         )
 
@@ -1492,11 +1552,11 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
             <div className="home-budget-lines">
               <div>
                 <span>{usingBudget ? 'بودجه ماهانه' : 'درآمد ماه'}</span>
-                <strong>{formatCompactMoney(ringLimit)}</strong>
+                <strong>{hideAmounts ? '••••••' : formatHomeCompact(ringLimit)}</strong>
               </div>
               <div>
                 <span>باقی‌مانده</span>
-                <strong>{formatCompactMoney(ringLeft)}</strong>
+                <strong>{hideAmounts ? '••••••' : formatHomeCompact(ringLeft)}</strong>
               </div>
             </div>
           </section>
@@ -1519,7 +1579,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                   <div key={bar.id} className="home-cat">
                     <span>{bar.name}</span>
                     <span className="track"><span style={{ width: `${(bar.amount / catMax) * 100}%` }} /></span>
-                    <strong>{formatCompactMoney(bar.amount)}</strong>
+                    <strong>{hideAmounts ? '••••••' : formatHomeCompact(bar.amount)}</strong>
                   </div>
                 ))}
               </div>
@@ -1652,21 +1712,26 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
           ) : null}
         </div>
 
-        <div className="home-unit-seg" role="group" aria-label="واحد پول">
-          <button
-            type="button"
-            className={currencyUnit === 'IRT' ? 'active' : undefined}
-            onClick={() => void setCurrencyUnit('IRT')}
-          >
-            تومان
-          </button>
-          <button
-            type="button"
-            className={currencyUnit === 'IRR' ? 'active' : undefined}
-            onClick={() => void setCurrencyUnit('IRR')}
-          >
-            ریال
-          </button>
+        <div className="home-unit-wrap">
+          <div className="home-unit-seg" role="group" aria-label="واحد پول">
+            <button
+              type="button"
+              className={currencyUnit === 'IRT' ? 'active' : undefined}
+              onClick={() => void setCurrencyUnit('IRT')}
+            >
+              تومان
+            </button>
+            <button
+              type="button"
+              className={currencyUnit === 'IRR' ? 'active' : undefined}
+              onClick={() => void setCurrencyUnit('IRR')}
+            >
+              ریال
+            </button>
+          </div>
+          <span className="home-unit-caption">
+            {currencyUnit === 'IRT' ? 'میلیون تومان' : 'میلیون ریال'}
+          </span>
         </div>
       </div>
 

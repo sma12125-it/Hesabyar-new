@@ -300,15 +300,27 @@ export function TabBar({
         </div>
       </aside>
 
-      {/* 2. نوار پایین موبایل */}
+      {/* 2. نوار ناوبری پایین موبایل — گرافیکی و هماهنگ با تم */}
       <nav className="tab-bar mobile-tab-bar" aria-label="ناوبری اصلی">
         <NavLink to="/" end className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
-          <span className="ico" aria-hidden="true">🏠</span>
+          <span className="tab-ico-pill" aria-hidden="true">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path className="nav-fill" d="M3 10.5 12 3l9 7.5V20a2 2 0 0 1-2 2h-4.2v-5.6a1.8 1.8 0 0 0-1.8-1.8h-2a1.8 1.8 0 0 0-1.8 1.8V22H5a2 2 0 0 1-2-2v-9.5Z" />
+              <path d="M9.2 22v-5.6a1.8 1.8 0 0 1 1.8-1.8h2a1.8 1.8 0 0 1 1.8 1.8V22" />
+            </svg>
+          </span>
           <span className="lbl">خانه</span>
         </NavLink>
 
         <NavLink to="/accounts" className={() => `tab${accountsActive ? ' active' : ''}`}>
-          <span className="ico" aria-hidden="true">🏦</span>
+          <span className="tab-ico-pill" aria-hidden="true">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <rect className="nav-fill" x="2.5" y="5" width="19" height="14" rx="3" />
+              <path d="M2.5 9.8h19" />
+              <path d="M6.8 14.6h3.8" />
+              <circle cx="17.2" cy="14.6" r="1.1" fill="currentColor" stroke="none" />
+            </svg>
+          </span>
           <span className="lbl">حساب‌ها</span>
         </NavLink>
 
@@ -319,17 +331,35 @@ export function TabBar({
           title="منوی افزودن"
           aria-label="منوی افزودن"
         >
-          <span className="center-action-circle" aria-hidden="true">＋</span>
+          <span className="center-action-circle" aria-hidden="true">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+          </span>
           <span className="lbl">ثبت</span>
         </button>
 
         <NavLink to="/installments" className={() => `tab${installmentsActive ? ' active' : ''}`}>
-          <span className="ico" aria-hidden="true">🗓️</span>
+          <span className="tab-ico-pill" aria-hidden="true">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <rect className="nav-fill" x="3" y="4.5" width="18" height="16.5" rx="3" />
+              <path d="M8 2.8v3.4M16 2.8v3.4M3 9.6h18" />
+              <path d="m9.2 15.1 2 2 3.8-4" />
+            </svg>
+          </span>
           <span className="lbl">اقساط</span>
         </NavLink>
 
         <NavLink to="/dong" className={() => `tab${dongActive ? ' active' : ''}`}>
-          <span className="ico" aria-hidden="true">👥</span>
+          <span className="tab-ico-pill" aria-hidden="true">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <circle className="nav-fill" cx="9" cy="8.2" r="3.4" />
+              <path d="M2.8 19.8c0-3.2 2.8-5.4 6.2-5.4s6.2 2.2 6.2 5.4" />
+              <circle cx="16.8" cy="9.2" r="2.5" />
+              <path d="M17.2 14.8c2.4.4 4.1 2.2 4.1 4.6" />
+            </svg>
+          </span>
           <span className="lbl">دونگ</span>
         </NavLink>
       </nav>
