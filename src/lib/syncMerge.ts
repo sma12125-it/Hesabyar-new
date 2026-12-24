@@ -24,6 +24,7 @@ export const ROW_COLLECTIONS = [
   'investments',
   'dongEvents',
   'cheques',
+  'chequeBooks',
   'debts',
 ] as const
 

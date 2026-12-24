@@ -74,11 +74,11 @@ export const CHEQUE_STATUS_META: Record<ChequeStatus, ChequeStatusMeta> = {
     shortLabel: 'ابطال شده',
     icon: '🚫',
     className: 'cancelled',
-    color: '#7c3aed',
-    bg: 'rgba(124, 58, 237, 0.15)',
-    border: 'rgba(124, 58, 237, 0.4)',
-    cardBg: 'rgba(124, 58, 237, 0.085)',
-    defaultNote: 'ابطال شده نزد بانک یا عودت‌داده شده',
+    color: '#64748b',
+    bg: 'rgba(100, 116, 139, 0.2)',
+    border: 'rgba(100, 116, 139, 0.36)',
+    cardBg: 'rgba(148, 163, 184, 0.17)',
+    defaultNote: 'ابطال شده (غیرفعال)',
   },
   pending: {
     status: 'pending',
@@ -99,9 +99,9 @@ export const CHEQUE_STATUS_META: Record<ChequeStatus, ChequeStatusMeta> = {
     icon: '📄',
     className: 'unissued',
     color: '#64748b',
-    bg: 'rgba(100, 116, 139, 0.12)',
-    border: 'rgba(100, 116, 139, 0.24)',
-    cardBg: 'rgba(148, 163, 184, 0.05)',
+    bg: 'rgba(148, 163, 184, 0.11)',
+    border: 'rgba(148, 163, 184, 0.3)',
+    cardBg: '#ffffff',
     defaultNote: 'برگ سفید، آماده صدور',
   },
 }
@@ -115,10 +115,9 @@ export const CHEQUE_STATUS_ORDER: ChequeStatus[] = [
   'unissued',
 ]
 
-/** Statuses selectable in the long-press action menu (excludes unissued & pending per workflow). */
-export const CHEQUE_CONTEXT_STATUS_ACTIONS: Array<'cleared' | 'guarantee' | 'bounced' | 'cancelled'> = [
+/** Statuses selectable in the inline context menu (guarantee is only selectable during issuance). */
+export const CHEQUE_CONTEXT_STATUS_ACTIONS: Array<'cleared' | 'bounced' | 'cancelled'> = [
   'cleared',
-  'guarantee',
   'bounced',
   'cancelled',
 ]

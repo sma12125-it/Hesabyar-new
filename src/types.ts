@@ -451,6 +451,7 @@ export interface Cheque {
   dueDate: string
   party: string
   status: ChequeStatus
+  prevStatus?: ChequeStatus
   accountId?: string
   note: string
   createdAt: number

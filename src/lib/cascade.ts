@@ -7,6 +7,7 @@ import type {
   BankCard,
   Budget,
   Cheque,
+  ChequeBook,
   CurrencyUnit,
   DebtLoan,
   DongEvent,
@@ -28,6 +29,7 @@ export interface AppData {
   pockets?: Pocket[]
   pocketTransfers?: PocketTransfer[]
   cheques?: Cheque[]
+  chequeBooks?: ChequeBook[]
   debts?: DebtLoan[]
   cards?: BankCard[]
   budgets?: Budget[]

@@ -270,27 +270,37 @@ export function ChequeSheet({
           </div>
         ) : null}
 
-        {/* Single Guarantee Toggle (only status choice allowed inside the form) */}
-        <label
-          className={`chb-guarantee-toggle${isGuarantee ? ' is-on' : ''}`}
-          aria-label="ثبت به عنوان چک ضمانت"
-        >
-          <div className="chb-guarantee-copy">
-            <span className="chb-guarantee-title">🛡️ ثبت به عنوان چک ضمانت</span>
-            <small>
-              {isGuarantee
-                ? 'در حالت ضمانت، مبلغ، طرف حساب و تاریخ سررسید اختیاری هستند.'
-                : 'اگر این گزینه فعال نباشد، چک صادر شده به صورت خودکار «در جریان» محاسبه می‌شود.'}
-            </small>
+        {/* Guarantee toggle is ONLY editable during issuance */}
+        {!cheque || cheque.status === 'unissued' ? (
+          <label
+            className={`chb-guarantee-toggle${isGuarantee ? ' is-on' : ''}`}
+            aria-label="ثبت به عنوان چک ضمانت"
+          >
+            <div className="chb-guarantee-copy">
+              <span className="chb-guarantee-title">🛡️ ثبت به عنوان چک ضمانت</span>
+              <small>
+                {isGuarantee
+                  ? 'در حالت ضمانت، مبلغ، طرف حساب و تاریخ سررسید اختیاری هستند.'
+                  : 'اگر این گزینه فعال نباشد، چک صادر شده به صورت خودکار «در جریان» محاسبه می‌شود.'}
+              </small>
+            </div>
+            <input
+              type="checkbox"
+              checked={isGuarantee}
+              disabled={isIncomingShared}
+              onChange={(e) => handleToggleGuarantee(e.target.checked)}
+            />
+            <span className="chb-switch" aria-hidden="true" />
+          </label>
+        ) : cheque.status === 'guarantee' ? (
+          <div className="chb-current-status-bar is-guarantee-note">
+            <span className="chb-current-status-pill">
+              <span>🛡️</span>
+              <span>این چک به عنوان «چک ضمانت» صادر شده است</span>
+            </span>
+            <span className="chb-current-status-hint">مبلغ و سررسید اختیاری</span>
           </div>
-          <input
-            type="checkbox"
-            checked={isGuarantee}
-            disabled={isIncomingShared}
-            onChange={(e) => handleToggleGuarantee(e.target.checked)}
-          />
-          <span className="chb-switch" aria-hidden="true" />
-        </label>
+        ) : null}
 
         {/* Direction toggle */}
         <div className="seg" role="tablist">

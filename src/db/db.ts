@@ -255,6 +255,7 @@ const TRACKED_ROW_KEYS: Record<string, string> = {
   investments: 'investments',
   dongEvents: 'dongEvents',
   cheques: 'cheques',
+  chequeBooks: 'chequeBooks',
   debts: 'debts',
 }
 const TRACKED_SCALAR_KEYS = new Set(['reminders', 'currencyUnit', 'cardVault'])

@@ -699,8 +699,26 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       debtsRef.current = nextDebts
       setDebts(nextDebts)
     }
+    const onChequesUpdated = async () => {
+      const [nextCheques, nextBooks] = await Promise.all([
+        db.getKv<Cheque[]>('cheques'),
+        db.getKv<ChequeBook[]>('chequeBooks'),
+      ])
+      if (Array.isArray(nextCheques)) {
+        chequesRef.current = nextCheques
+        setCheques(nextCheques)
+      }
+      if (Array.isArray(nextBooks)) {
+        chequeBooksRef.current = nextBooks
+        setChequeBooks(nextBooks)
+      }
+    }
     window.addEventListener('hy-debts-updated', onDebtsUpdated)
-    return () => window.removeEventListener('hy-debts-updated', onDebtsUpdated)
+    window.addEventListener('hy-cheques-updated', onChequesUpdated)
+    return () => {
+      window.removeEventListener('hy-debts-updated', onDebtsUpdated)
+      window.removeEventListener('hy-cheques-updated', onChequesUpdated)
+    }
   }, [])
 
   useEffect(() => {
@@ -1164,9 +1182,11 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
     let updatedItem: Cheque | undefined
     const next = current.map((c) => {
       if (c.id !== id) return c
+      const nextPrevStatus = c.status !== status ? c.status : c.prevStatus
       updatedItem = {
         ...c,
         status,
+        prevStatus: nextPrevStatus,
         clearedAt: status === 'cleared' ? clearedDate ?? new Date(now).toISOString().slice(0, 10) : undefined,
         updatedAt: now,
       }
@@ -1264,6 +1284,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
         sayadId: '',
         note: '',
         status: 'unissued',
+        prevStatus: undefined,
         clearedAt: undefined,
         transactionId: undefined,
         bankName: parentBook?.bankName ?? c.bankName,
