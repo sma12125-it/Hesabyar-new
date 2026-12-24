@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { JALALI_MONTHS, isoToJalali } from '../lib/jalaali'
@@ -1047,6 +1047,41 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
           : ''
         const stageSeqKey = flowSlideAnim?.seq ?? 0
 
+        const isShiftedFlowMonth = flowMonthOffset !== 0
+        const resetFlowMonth = (e: ReactMouseEvent<HTMLButtonElement>) => {
+          e.stopPropagation()
+          const dir: 'left' | 'right' = flowMonthOffset > 0 ? 'left' : 'right'
+          setFlowMonthOffset(0)
+          setFlowSlideAnim((prev) => ({ seq: (prev?.seq ?? 0) + 1, dir }))
+        }
+        const renderResetMonthBtn = () =>
+          isShiftedFlowMonth ? (
+            <button
+              type="button"
+              className="home-kpi-reset-btn"
+              aria-label="بازگشت به ماه جاری"
+              title="بازگشت به ماه جاری"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={resetFlowMonth}
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="4" width="18" height="17" rx="3" />
+                <path d="M16 2v4M8 2v4M3 9.5h18" />
+                <circle cx="12" cy="15" r="1.6" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+          ) : null
+
         return (
           <div className="home-kpis">
             <div className="home-kpi lg">
@@ -1068,7 +1103,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
             </div>
 
             <div
-              className="home-kpi-flip-wrap"
+              className={`home-kpi-flip-wrap${isShiftedFlowMonth ? ' is-shifted' : ''}`}
               role="button"
               tabIndex={0}
               aria-pressed={showMonthFlowDetail}
@@ -1100,7 +1135,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
             >
               <div className={`home-kpi-flip-inner${showMonthFlowDetail ? ' is-flipped' : ''}`}>
                 {/* Front Face: Net Amount (color-only) + Larger Expense/Income Donut */}
-                <div className="home-kpi lg home-kpi-face home-kpi-front">
+                <div className={`home-kpi lg home-kpi-face home-kpi-front${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
                   <div
                     key={`f-${stageSeqKey}`}
                     className={`home-kpi-swipe-stage${flowSwipeDx ? ' is-dragging' : frontSlideClass}`}
@@ -1109,27 +1144,30 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                     <span className="home-kpi-head-row">
                       <span className="home-kpi-head-title">
                         <span>📊 درآمد و هزینه</span>
-                        <em className={`home-kpi-month-pill${flowMonthOffset !== 0 ? ' is-shifted' : ''}`}>
+                        <em className={`home-kpi-month-pill${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
                           {flowMonthYearText}
                         </em>
                       </span>
-                      <svg
-                        className="home-kpi-flip-ico"
-                        width="13"
-                        height="13"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.1"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                        <path d="M21 3v5h-5" />
-                        <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
-                        <path d="M8 16H3v5" />
-                      </svg>
+                      <span className="home-kpi-head-actions">
+                        {renderResetMonthBtn()}
+                        <svg
+                          className="home-kpi-flip-ico"
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.1"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                          <path d="M21 3v5h-5" />
+                          <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+                          <path d="M8 16H3v5" />
+                        </svg>
+                      </span>
                     </span>
 
                     <div className="home-kpi-net-row">
@@ -1180,7 +1218,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                 </div>
 
                 {/* Back Face: Income & Expense Breakdown (swipeable too) */}
-                <div className="home-kpi lg home-kpi-face home-kpi-back">
+                <div className={`home-kpi lg home-kpi-face home-kpi-back${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
                   <div
                     key={`b-${stageSeqKey}`}
                     className={`home-kpi-swipe-stage${flowSwipeDx ? ' is-dragging' : backSlideClass}`}
@@ -1190,21 +1228,24 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                       <span className="home-kpi-head-title">
                         <span>تفکیک {flowMonthLabel}</span>
                       </span>
-                      <svg
-                        className="home-kpi-flip-ico"
-                        width="13"
-                        height="13"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.1"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                        <path d="M21 3v5h-5" />
-                      </svg>
+                      <span className="home-kpi-head-actions">
+                        {renderResetMonthBtn()}
+                        <svg
+                          className="home-kpi-flip-ico"
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.1"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                          <path d="M21 3v5h-5" />
+                        </svg>
+                      </span>
                     </span>
                     <div className="home-kpi-split">
                       <div className="home-kpi-split-row is-income">

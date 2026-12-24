@@ -27,7 +27,7 @@ export function AmountField({
   autoFocus?: boolean
   ariaLabel?: string
   hint?: string
-  caret?: 'expense' | 'income'
+  caret?: 'expense' | 'income' | 'transfer'
   over?: boolean
   className?: string
   style?: CSSProperties
@@ -90,7 +90,11 @@ export function AmountField({
         className={`big${value <= 0 ? ' placeholder-val' : ''}`}
         style={over ? { color: 'var(--hy-expense)' } : undefined}
       >
-        {caret ? <span className={`amount-caret${caret === 'income' ? ' income' : ''}`} /> : null}
+        {caret ? (
+          <span
+            className={`amount-caret${caret === 'income' ? ' income' : caret === 'transfer' ? ' transfer' : ''}`}
+          />
+        ) : null}
         {value > 0 ? formatRial(value) : '۰'}
         <span className="cur">ریال</span>
       </div>

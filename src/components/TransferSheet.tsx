@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react'
 import { formatRial } from '../lib/money'
 import { todayIso } from '../lib/iso'
+import { useScrollFocusedIntoView } from '../lib/keyboardInset'
 import { notifyUser } from '../lib/sync'
+import { getAccountVisual } from '../lib/accountVisual'
 import { useStore } from '../store/Store'
+import { useExtras } from '../store/Extras'
 import { AmountField } from './AmountField'
 import { DateField } from './DateField'
 import { PickerSheet } from './PickerSheet'
 import { WindowPopup } from './WindowPopup'
+import type { Account } from '../types'
 
 export function TransferSheet({
   presetFromId,
@@ -22,6 +26,7 @@ export function TransferSheet({
   onMinimize?: () => void
 }) {
   const { activeAccounts, pockets, addTransfer, updateTransaction, transactions } = useStore()
+  const { formatMoney } = useExtras()
   const existingOut = transferId
     ? transactions.find((t) => t.transferId === transferId && t.kind === 'transferOut')
     : undefined
@@ -56,12 +61,17 @@ export function TransferSheet({
   const [hasFee, setHasFee] = useState(false)
   const [note, setNote] = useState(existingOut?.note ?? '')
   const [date, setDate] = useState(() => existingOut?.date ?? todayIso())
-  const [picker, setPicker] = useState<'from' | 'to' | 'fromPocket' | 'toPocket' | 'note' | null>(null)
+  const [picker, setPicker] = useState<'from' | 'to' | 'fromPocket' | 'toPocket' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  useScrollFocusedIntoView()
+  const coarsePointer = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
 
   const from = activeAccounts.find((a) => a.id === fromId)
   const to = activeAccounts.find((a) => a.id === toId)
+  const fromVisual = from ? getAccountVisual(from) : null
+  const toVisual = to ? getAccountVisual(to) : null
+
   const available = from
     ? from.balance + (existingOut && existingOut.accountId === from.id ? existingOut.amount : 0)
     : 0
@@ -70,6 +80,19 @@ export function TransferSheet({
   const empty = !from || !to || amount <= 0
   const same = Boolean(from && to && from.id === to.id)
   const disabled = saving || empty || over || same
+
+  function swapAccounts() {
+    if (!fromId && !toId) return
+    const nextFrom = toId
+    const nextTo = fromId
+    const nextFromPocket = toPocketId
+    const nextToPocket = fromPocketId
+    setFromId(nextFrom)
+    setToId(nextTo)
+    setFromPocketId(nextFromPocket)
+    setToPocketId(nextToPocket)
+    setError(null)
+  }
 
   async function submit() {
     setError(null)
@@ -109,36 +132,29 @@ export function TransferSheet({
 
   if (picker === 'from' || picker === 'to') {
     const excluding = picker === 'from' ? toId : fromId
+    const list = activeAccounts.filter((a) => a.id !== excluding)
     return (
       <PickerSheet title={picker === 'from' ? 'حساب مبدأ' : 'حساب مقصد'} onClose={() => setPicker(null)}>
-        {activeAccounts.filter((a) => a.id !== excluding).length === 0 ? (
+        {list.length === 0 ? (
           <p className="sheet-sub">حساب فعال دیگری نیست</p>
         ) : (
-          activeAccounts
-            .filter((a) => a.id !== excluding)
-            .map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                className="option-item lg-light"
-                onClick={() => {
-                  if (picker === 'from') {
-                    setFromId(a.id)
-                    setFromPocketId(undefined)
-                  } else {
-                    setToId(a.id)
-                    setToPocketId(undefined)
-                  }
-                  setPicker(null)
-                }}
-              >
-                <span className="oico">{picker === 'from' ? '↑' : '↓'}</span>
-                <div>
-                  <div className="otitle">{a.name}</div>
-                  <div className="osub">موجودی قابل انتقال: {formatRial(a.balance)} ریال</div>
-                </div>
-              </button>
-            ))
+          list.map((a) => (
+            <TransferAccountPickRow
+              key={a.id}
+              account={a}
+              balanceText={formatMoney(a.balance, false)}
+              onPick={() => {
+                if (picker === 'from') {
+                  setFromId(a.id)
+                  setFromPocketId(undefined)
+                } else {
+                  setToId(a.id)
+                  setToPocketId(undefined)
+                }
+                setPicker(null)
+              }}
+            />
+          ))
         )}
       </PickerSheet>
     )
@@ -202,7 +218,17 @@ export function TransferSheet({
     <WindowPopup
       title={existingOut ? 'ویرایش انتقال' : 'انتقال بین حساب‌ها'}
       subtitle="انتقال وجه بین حساب‌های فعال شما"
-      icon="🔄"
+      icon="transfer"
+      iconNode={
+        <span className="qe-head-badge is-transfer" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M17 3l4 4-4 4" />
+            <path d="M3 7h18" />
+            <path d="M7 21l-4-4 4-4" />
+            <path d="M21 17H3" />
+          </svg>
+        </span>
+      }
       isOpen={true}
       onClose={onClose}
       onMinimize={onMinimize}
@@ -210,145 +236,206 @@ export function TransferSheet({
       defaultHeight={620}
       footer={
         <button
-          className={`cta-confirm${disabled ? ' disabled' : ''}`}
+          className={`qe-submit-btn is-transfer${disabled ? ' is-disabled' : ''}`}
           type="button"
           disabled={disabled}
           onClick={() => void submit()}
-          style={{ width: '100%' }}
         >
-          {saving ? 'در حال انتقال…' : existingOut ? 'ذخیره انتقال' : 'انتقال'}
+          {saving ? 'در حال انتقال…' : existingOut ? 'ذخیره انتقال' : 'تأیید و انتقال'}
         </button>
       }
     >
-      <div className="sheet-body-scroll">
+      <div className="sheet-body-scroll qe-body">
+        {/* Transfer-Tinted Amount Hero Card */}
+        <div className={`qe-amount-card is-transfer${over ? ' is-over' : ''}`}>
+          <AmountField
+            variant="hero"
+            value={amount}
+            onChange={setAmount}
+            autoFocus={!coarsePointer}
+            caret="transfer"
+            over={over}
+            hint="مبلغ انتقال به ریال"
+            ariaLabel="مبلغ انتقال به ریال"
+          />
+        </div>
+
         {(error || over) && (
-          <div className="banner error">
+          <div className="banner error qe-error-banner">
             <span className="bico">⚠️</span>
             <span>{error || 'مبلغ از موجودی قابل انتقال بیشتر است'}</span>
           </div>
         )}
-        <div className="field-stack">
-          <button
-            className="field-chip"
-            type="button"
-            style={{ alignItems: 'flex-start' }}
-            onClick={() => setPicker('from')}
-          >
-            <span className="ficon">↑</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">مبدأ</div>
-              <div className={from ? 'fvalue' : 'fvalue placeholder-val'}>
+
+        {/* Grouped Source <-> Destination Ledger Card */}
+        <div className="qe-group-card tr-route-card">
+          <button className="qe-row" type="button" onClick={() => setPicker('from')}>
+            {fromVisual ? (
+              <span
+                className="qe-row-ico qe-row-brand"
+                aria-hidden="true"
+                style={{ background: fromVisual.bg, boxShadow: `0 4px 10px -4px ${fromVisual.shadow}` }}
+              >
+                {fromVisual.kind === 'wallet' ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+                  </svg>
+                ) : (
+                  fromVisual.label
+                )}
+              </span>
+            ) : (
+              <span className="qe-row-ico tone-blue" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 19V5" />
+                  <path d="M5 12l7-7 7 7" />
+                </svg>
+              </span>
+            )}
+            <span className="qe-row-body">
+              <span className="qe-row-label">از حساب مبدأ</span>
+              <span className={`qe-row-value${from ? '' : ' is-placeholder'}`}>
                 {from?.name ?? 'انتخاب حساب مبدأ…'}
-              </div>
-              {from ? (
-                <div className="avail-hint">
-                  موجودی قابل انتقال: <strong>{formatRial(available)} ریال</strong>
-                </div>
-              ) : null}
-            </div>
-            <span className="fchev">‹</span>
+              </span>
+            </span>
+            {from ? (
+              <span className="qe-row-meta tr-avail-meta">{formatMoney(available, false)}</span>
+            ) : null}
+            <span className="qe-row-chev" aria-hidden="true">‹</span>
           </button>
 
-          {/* If from account has multiple pockets */}
           {fromPockets.length > 1 ? (
-            <button
-              className="field-chip"
-              type="button"
-              onClick={() => setPicker('fromPocket')}
-              style={{ marginInlineStart: 8 }}
-            >
-              <span className="ficon">👛</span>
-              <div style={{ flex: 1 }}>
-                <div className="flabel">از جیب مبدأ</div>
-                <div className="fvalue">{fromPocket?.name ?? 'جیب اصلی'}</div>
-              </div>
-              <span className="fchev">‹</span>
+            <button className="qe-row tr-pocket-subrow" type="button" onClick={() => setPicker('fromPocket')}>
+              <span className="qe-row-ico tone-violet is-sm" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+                  <path d="M16 14h2" />
+                </svg>
+              </span>
+              <span className="qe-row-body">
+                <span className="qe-row-label">از جیب مبدأ</span>
+                <span className="qe-row-value qe-row-value-inline">
+                  <span>{fromPocket?.name ?? 'جیب اصلی'}</span>
+                  {fromPocket?.isMain ? <span className="qe-mini-badge is-main">اصلی</span> : null}
+                </span>
+              </span>
+              <span className="qe-row-chev" aria-hidden="true">‹</span>
             </button>
           ) : null}
 
-          <button className="field-chip" type="button" onClick={() => setPicker('to')}>
-            <span className="ficon">↓</span>
-            <div>
-              <div className="flabel">مقصد</div>
-              <div className={to ? 'fvalue' : 'fvalue placeholder-val'}>
+          <div className="tr-divider-wrap">
+            <span className="tr-divider-line" aria-hidden="true" />
+            <button
+              type="button"
+              className="tr-swap-btn"
+              onClick={swapAccounts}
+              disabled={!from && !to}
+              aria-label="جابجایی حساب مبدأ و مقصد"
+              title="جابجایی مبدأ و مقصد"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M7 4v16" />
+                <path d="M3 8l4-4 4 4" />
+                <path d="M17 20V4" />
+                <path d="M13 16l4 4 4-4" />
+              </svg>
+            </button>
+          </div>
+
+          <button className="qe-row" type="button" onClick={() => setPicker('to')}>
+            {toVisual ? (
+              <span
+                className="qe-row-ico qe-row-brand"
+                aria-hidden="true"
+                style={{ background: toVisual.bg, boxShadow: `0 4px 10px -4px ${toVisual.shadow}` }}
+              >
+                {toVisual.kind === 'wallet' ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+                  </svg>
+                ) : (
+                  toVisual.label
+                )}
+              </span>
+            ) : (
+              <span className="qe-row-ico tone-teal" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 5v14" />
+                  <path d="M19 12l-7 7-7-7" />
+                </svg>
+              </span>
+            )}
+            <span className="qe-row-body">
+              <span className="qe-row-label">به حساب مقصد</span>
+              <span className={`qe-row-value${to ? '' : ' is-placeholder'}`}>
                 {to?.name ?? 'انتخاب حساب مقصد…'}
-              </div>
-            </div>
-            <span className="fchev">‹</span>
+              </span>
+            </span>
+            {to ? (
+              <span className="qe-row-meta">{formatMoney(to.balance, false)}</span>
+            ) : null}
+            <span className="qe-row-chev" aria-hidden="true">‹</span>
           </button>
 
-          {/* If to account has multiple pockets */}
           {toPockets.length > 1 ? (
-            <button
-              className="field-chip"
-              type="button"
-              onClick={() => setPicker('toPocket')}
-              style={{ marginInlineStart: 8 }}
-            >
-              <span className="ficon">👛</span>
-              <div style={{ flex: 1 }}>
-                <div className="flabel">به جیب مقصد</div>
-                <div className="fvalue">{toPocket?.name ?? 'جیب اصلی'}</div>
-              </div>
-              <span className="fchev">‹</span>
+            <button className="qe-row tr-pocket-subrow" type="button" onClick={() => setPicker('toPocket')}>
+              <span className="qe-row-ico tone-violet is-sm" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+                  <path d="M16 14h2" />
+                </svg>
+              </span>
+              <span className="qe-row-body">
+                <span className="qe-row-label">به جیب مقصد</span>
+                <span className="qe-row-value qe-row-value-inline">
+                  <span>{toPocket?.name ?? 'جیب اصلی'}</span>
+                  {toPocket?.isMain ? <span className="qe-mini-badge is-main">اصلی</span> : null}
+                </span>
+              </span>
+              <span className="qe-row-chev" aria-hidden="true">‹</span>
             </button>
           ) : null}
         </div>
 
-        <AmountField
-          variant="hero"
-          value={amount}
-          onChange={setAmount}
-          autoFocus
-          over={over}
-          ariaLabel="مبلغ انتقال به ریال"
-          style={{ marginTop: over ? 16 : 20 }}
-        />
+        {/* Grouped Details Ledger Card */}
+        <div className="qe-group-card">
+          <DateField label="تاریخ انتقال" value={date} onChange={setDate} variant="ledger" />
 
-        <button
-          className="field-chip"
-          type="button"
-          style={{ marginTop: 8 }}
-          onClick={() => setPicker(picker === 'note' ? null : 'note')}
-        >
-          <span className="ficon">📝</span>
-          <div style={{ flex: 1 }}>
-            <div className="flabel">توضیح</div>
-            {picker === 'note' ? (
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-slate" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <path d="M14 2v6h6M8 13h8M8 17h5" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="tr-note-input">توضیحات و یادداشت</label>
               <input
-                className="field-input"
-                placeholder="اختیاری…"
+                id="tr-note-input"
+                className="qe-note-input"
+                placeholder="توضیح اختیاری (مثلاً: شارژ کارت)…"
                 value={note}
-                autoFocus
                 onChange={(e) => setNote(e.target.value)}
-                onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
               />
-            ) : (
-              <div className={note ? 'fvalue' : 'fvalue placeholder-val'}>{note || 'اختیاری…'}</div>
-            )}
+            </div>
           </div>
-        </button>
 
-        {/* Transfer Fee Toggle */}
-        <div style={{ marginTop: 8 }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '10px 14px',
-              borderRadius: 16,
-              background: 'rgba(255, 255, 255, 0.08)',
-              border: '0.5px solid rgba(255, 255, 255, 0.5)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span>🏦</span>
-              <span style={{ fontSize: 13, fontWeight: 600 }}>کارمزد انتقال بانکی</span>
+          <div className={`qe-row tr-fee-row${hasFee ? ' is-open' : ''}`}>
+            <span className="qe-row-ico tone-amber" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <span className="qe-row-value tr-fee-title">کارمزد انتقال بانکی</span>
+              <span className="qe-row-label">
+                {hasFee && fee > 0 ? `ثبت کارمزد: ${formatRial(fee)} ریال` : 'در صورت کسر کارمزد فعال کنید'}
+              </span>
             </div>
             <button
               type="button"
-              className={`cat-mini${hasFee ? ' active' : ''}`}
+              className={`qe-toggle-pill is-transfer${hasFee ? ' active' : ''}`}
               onClick={() => {
                 setHasFee((v) => !v)
                 if (!hasFee && fee === 0) setFee(12000)
@@ -357,22 +444,60 @@ export function TransferSheet({
               {hasFee ? 'فعال' : 'ندارد'}
             </button>
           </div>
+
           {hasFee ? (
-            <div style={{ marginTop: 6, padding: '0 4px' }}>
+            <div className="tr-fee-input-wrap">
               <AmountField
                 value={fee}
                 onChange={setFee}
                 placeholder="مبلغ کارمزد به ریال (مثلاً ۱۲٬۰۰۰)"
                 ariaLabel="مبلغ کارمزد به ریال"
+                className="tr-fee-field"
               />
             </div>
           ) : null}
         </div>
 
-        <div style={{ marginTop: 8 }}>
-          <DateField label="تاریخ" value={date} onChange={setDate} />
-        </div>
+        {hasFee && fee > 0 && amount > 0 ? (
+          <div className="tr-total-strip">
+            <span>مجموع کسر از مبدأ</span>
+            <strong className="tabular-nums">{formatMoney(totalDeduction, true)}</strong>
+          </div>
+        ) : null}
       </div>
     </WindowPopup>
+  )
+}
+
+function TransferAccountPickRow({
+  account,
+  balanceText,
+  onPick,
+}: {
+  account: Account
+  balanceText: string
+  onPick: () => void
+}) {
+  const visual = getAccountVisual(account)
+  return (
+    <button type="button" className="option-item lg-light" onClick={onPick}>
+      <span
+        className="qe-row-ico qe-row-brand"
+        aria-hidden="true"
+        style={{ background: visual.bg, boxShadow: `0 4px 10px -4px ${visual.shadow}` }}
+      >
+        {visual.kind === 'wallet' ? (
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+          </svg>
+        ) : (
+          visual.label
+        )}
+      </span>
+      <div>
+        <div className="otitle">{account.name}</div>
+        <div className="osub">موجودی: {balanceText}</div>
+      </div>
+    </button>
   )
 }
