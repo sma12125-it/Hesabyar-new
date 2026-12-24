@@ -63,6 +63,17 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const { budgets, formatMoney, cheques, debts, currencyUnit, setCurrencyUnit, unitLabel } = useExtras()
   const [hideAmounts, setHideAmounts] = useState(true)
   const [showMonthFlowDetail, setShowMonthFlowDetail] = useState(false)
+  const [flowMonthOffset, setFlowMonthOffset] = useState(0)
+  const [flowSwipeDx, setFlowSwipeDx] = useState(0)
+  const [flowSlideAnim, setFlowSlideAnim] = useState<{ seq: number; dir: 'left' | 'right' } | null>(null)
+  const flowSwipeRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    swiping: boolean
+    captured: boolean
+  } | null>(null)
+  const flowSuppressClickRef = useRef(false)
   const [showAllObligations, setShowAllObligations] = useState(false)
   const [cashflowPeriod, setCashflowPeriod] = useState<CashflowPeriod>('sixMonths')
   const [customStart, setCustomStart] = useState<number>(1)
@@ -909,21 +920,132 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const renderWidget = (id: DashboardWidgetId) => {
     switch (id) {
       case 'kpis': {
-        const isSurplus = totals.net >= 0
-        const hasActivity = incomeCount > 0 || totals.expense > 0
-        const ringPctRaw = totals.income > 0 ? Math.round((totals.expense / totals.income) * 100) : totals.expense > 0 ? 100 : 0
+        const flowDate = stepJalaliMonth(currentJalaliYear, currentJalaliMonth, flowMonthOffset)
+        const flowKey = `${flowDate.year}-${String(flowDate.month).padStart(2, '0')}`
+        const flowTotals = flowMonthOffset === 0 ? totals : monthTotals(transactions, flowKey)
+        const flowHasActivity =
+          flowMonthOffset === 0
+            ? incomeCount > 0 || totals.expense > 0
+            : transactions.some(
+                (tx) => (tx.kind === 'income' || tx.kind === 'expense') && monthKey(tx.date) === flowKey,
+              )
+        const flowMonthName = JALALI_MONTHS[flowDate.month - 1] ?? ''
+        const flowMonthYearText =
+          flowDate.year === currentJalaliYear ? flowMonthName : `${flowMonthName} ${toFaDigits(flowDate.year)}`
+        const flowMonthLabel = flowMonthOffset === 0 ? 'این ماه' : flowMonthYearText
+
+        const isSurplus = flowTotals.net >= 0
+        const ringPctRaw =
+          flowTotals.income > 0
+            ? Math.round((flowTotals.expense / flowTotals.income) * 100)
+            : flowTotals.expense > 0
+              ? 100
+              : 0
         const ringPctClamped = Math.max(0, Math.min(100, ringPctRaw))
-        const ringRadius = 17
+        const ringRadius = 24
         const ringCirc = 2 * Math.PI * ringRadius
         const ringOffset = ringCirc * (1 - ringPctClamped / 100)
         const ringColor =
-          !hasActivity
+          !flowHasActivity
             ? 'rgba(148, 163, 184, 0.45)'
             : ringPctRaw >= 100
               ? 'var(--hy-expense)'
               : ringPctRaw >= 80
                 ? '#f59e0b'
                 : 'var(--hy-income)'
+        const isLongPct = ringPctRaw > 999
+        const pctLabel = hideAmounts ? '•' : isLongPct ? '۹۹۹+٪' : `${toFaDigits(ringPctRaw)}٪`
+
+        const stepFlowMonth = (delta: number, dir: 'left' | 'right') => {
+          setFlowMonthOffset((o) => o + delta)
+          setFlowSlideAnim((prev) => ({ seq: (prev?.seq ?? 0) + 1, dir }))
+        }
+
+        const handleFlowPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+          if (editModeRef.current) return
+          if (e.button !== 0 && e.pointerType === 'mouse') return
+          e.stopPropagation()
+          flowSwipeRef.current = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            swiping: false,
+            captured: false,
+          }
+        }
+
+        const handleFlowPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+          const st = flowSwipeRef.current
+          if (!st || st.pointerId !== e.pointerId) return
+          const dx = e.clientX - st.startX
+          const dy = e.clientY - st.startY
+          if (!st.swiping) {
+            if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+              flowSwipeRef.current = null
+              setFlowSwipeDx(0)
+              return
+            }
+            if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+              st.swiping = true
+              e.stopPropagation()
+              if (!st.captured) {
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  st.captured = true
+                } catch {
+                  // ignore capture errors
+                }
+              }
+            } else {
+              return
+            }
+          }
+          e.stopPropagation()
+          setFlowSwipeDx(Math.max(-30, Math.min(30, dx)))
+        }
+
+        const finishFlowPointer = (e: ReactPointerEvent<HTMLDivElement>, cancelled = false) => {
+          const st = flowSwipeRef.current
+          if (!st || st.pointerId !== e.pointerId) return
+          const dx = e.clientX - st.startX
+          const wasSwiping = st.swiping
+          if (st.captured) {
+            try {
+              e.currentTarget.releasePointerCapture(e.pointerId)
+            } catch {
+              // ignore release errors
+            }
+          }
+          flowSwipeRef.current = null
+          setFlowSwipeDx(0)
+          if (wasSwiping) {
+            e.stopPropagation()
+            flowSuppressClickRef.current = true
+            window.setTimeout(() => {
+              flowSuppressClickRef.current = false
+            }, 260)
+            if (!cancelled) {
+              // RTL timeline: right side = previous month, left side = next month
+              if (dx <= -32) {
+                stepFlowMonth(-1, 'left')
+              } else if (dx >= 32) {
+                stepFlowMonth(1, 'right')
+              }
+            }
+          }
+        }
+
+        const frontSlideClass = flowSlideAnim
+          ? flowSlideAnim.dir === 'left'
+            ? ' is-slide-from-right'
+            : ' is-slide-from-left'
+          : ''
+        const backSlideClass = flowSlideAnim
+          ? flowSlideAnim.dir === 'left'
+            ? ' is-slide-from-left'
+            : ' is-slide-from-right'
+          : ''
+        const stageSeqKey = flowSlideAnim?.seq ?? 0
 
         return (
           <div className="home-kpis">
@@ -950,106 +1072,149 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
               role="button"
               tabIndex={0}
               aria-pressed={showMonthFlowDetail}
-              title={showMonthFlowDetail ? 'بازگشت به نمایش خلاصه' : 'کلیک برای چرخش کارت و مشاهده درآمد و هزینه'}
-              onClick={() => setShowMonthFlowDetail((v) => !v)}
+              aria-label={`درآمد و هزینه ${flowMonthLabel}، برای چرخش لمس کنید و برای ماه قبل یا بعد به چپ و راست بکشید`}
+              title="لمس برای چرخش کارت · سوایپ چپ/راست برای ماه قبل و بعد"
+              onPointerDown={handleFlowPointerDown}
+              onPointerMove={handleFlowPointerMove}
+              onPointerUp={(e) => finishFlowPointer(e, false)}
+              onPointerCancel={(e) => finishFlowPointer(e, true)}
+              onClick={() => {
+                if (flowSuppressClickRef.current) {
+                  flowSuppressClickRef.current = false
+                  return
+                }
+                setShowMonthFlowDetail((v) => !v)
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
                   setShowMonthFlowDetail((v) => !v)
+                } else if (e.key === 'ArrowRight') {
+                  e.preventDefault()
+                  stepFlowMonth(-1, 'left')
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault()
+                  stepFlowMonth(1, 'right')
                 }
               }}
             >
               <div className={`home-kpi-flip-inner${showMonthFlowDetail ? ' is-flipped' : ''}`}>
-                {/* Front Face: Net Amount (color-only) + Mini Expense/Income Donut */}
+                {/* Front Face: Net Amount (color-only) + Larger Expense/Income Donut */}
                 <div className="home-kpi lg home-kpi-face home-kpi-front">
-                  <span className="home-kpi-head-row">
-                    <span>📊 درآمد و هزینه</span>
-                    <svg
-                      className="home-kpi-flip-ico"
-                      width="13"
-                      height="13"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.1"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                      <path d="M21 3v5h-5" />
-                      <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
-                      <path d="M8 16H3v5" />
-                    </svg>
-                  </span>
-
-                  <div className="home-kpi-net-row">
-                    <div className="home-kpi-net-text">
-                      <strong className={isSurplus ? 'up' : 'down'}>{displayMoneyAbs(totals.net)}</strong>
-                      <small className={isSurplus ? 'up' : 'down'}>
-                        {!hasActivity ? 'بدون تراکنش' : isSurplus ? 'مازاد این ماه' : 'کسری این ماه'}
-                      </small>
-                    </div>
-
-                    <div className="home-kpi-mini-donut" aria-label={`مصرف درآمد ${toFaDigits(ringPctRaw)} درصد`}>
-                      <svg width="44" height="44" viewBox="0 0 44 44">
-                        <circle
-                          cx="22"
-                          cy="22"
-                          r={ringRadius}
-                          fill="none"
-                          stroke="rgba(148, 163, 184, 0.22)"
-                          strokeWidth="4.5"
-                        />
-                        <circle
-                          cx="22"
-                          cy="22"
-                          r={ringRadius}
-                          fill="none"
-                          stroke={ringColor}
-                          strokeWidth="4.5"
-                          strokeLinecap="round"
-                          strokeDasharray={ringCirc}
-                          strokeDashoffset={ringOffset}
-                          transform="rotate(-90 22 22)"
-                          style={{ transition: 'stroke-dashoffset 0.45s ease, stroke 0.25s ease' }}
-                        />
-                      </svg>
-                      <span className="home-kpi-donut-pct" style={{ color: ringColor }}>
-                        {hideAmounts ? '•' : `${toFaDigits(ringPctRaw > 999 ? 999 : ringPctRaw)}٪`}
+                  <div
+                    key={`f-${stageSeqKey}`}
+                    className={`home-kpi-swipe-stage${flowSwipeDx ? ' is-dragging' : frontSlideClass}`}
+                    style={flowSwipeDx ? { transform: `translateX(${flowSwipeDx}px)` } : undefined}
+                  >
+                    <span className="home-kpi-head-row">
+                      <span className="home-kpi-head-title">
+                        <span>📊 درآمد و هزینه</span>
+                        <em className={`home-kpi-month-pill${flowMonthOffset !== 0 ? ' is-shifted' : ''}`}>
+                          {flowMonthYearText}
+                        </em>
                       </span>
+                      <svg
+                        className="home-kpi-flip-ico"
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.1"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                        <path d="M21 3v5h-5" />
+                        <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+                        <path d="M8 16H3v5" />
+                      </svg>
+                    </span>
+
+                    <div className="home-kpi-net-row">
+                      <div className="home-kpi-net-text">
+                        <strong className={isSurplus ? 'up' : 'down'}>{displayMoneyAbs(flowTotals.net)}</strong>
+                        <small className={isSurplus ? 'up' : 'down'}>
+                          {!flowHasActivity
+                            ? `بدون تراکنش ${flowMonthLabel}`
+                            : isSurplus
+                              ? `مازاد ${flowMonthLabel}`
+                              : `کسری ${flowMonthLabel}`}
+                        </small>
+                      </div>
+
+                      <div className="home-kpi-mini-donut" aria-label={`مصرف درآمد ${toFaDigits(ringPctRaw)} درصد`}>
+                        <svg viewBox="0 0 60 60" width="60" height="60">
+                          <circle
+                            cx="30"
+                            cy="30"
+                            r={ringRadius}
+                            fill="none"
+                            stroke="rgba(148, 163, 184, 0.22)"
+                            strokeWidth="4.4"
+                          />
+                          <circle
+                            cx="30"
+                            cy="30"
+                            r={ringRadius}
+                            fill="none"
+                            stroke={ringColor}
+                            strokeWidth="4.4"
+                            strokeLinecap="round"
+                            strokeDasharray={ringCirc}
+                            strokeDashoffset={ringOffset}
+                            transform="rotate(-90 30 30)"
+                            style={{ transition: 'stroke-dashoffset 0.42s ease, stroke 0.25s ease' }}
+                          />
+                        </svg>
+                        <span
+                          className={`home-kpi-donut-pct${isLongPct ? ' is-long' : ''}`}
+                          style={{ color: ringColor }}
+                        >
+                          {pctLabel}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Back Face: Income & Expense Breakdown */}
+                {/* Back Face: Income & Expense Breakdown (swipeable too) */}
                 <div className="home-kpi lg home-kpi-face home-kpi-back">
-                  <span className="home-kpi-head-row">
-                    <span>تفکیک این ماه</span>
-                    <svg
-                      className="home-kpi-flip-ico"
-                      width="13"
-                      height="13"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.1"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                      <path d="M21 3v5h-5" />
-                    </svg>
-                  </span>
-                  <div className="home-kpi-split">
-                    <div className="home-kpi-split-row is-income">
-                      <span>درآمد</span>
-                      <b className="tabular-nums">{displayMoneyAbs(totals.income)}</b>
-                    </div>
-                    <div className="home-kpi-split-row is-expense">
-                      <span>هزینه</span>
-                      <b className="tabular-nums">{displayMoneyAbs(totals.expense)}</b>
+                  <div
+                    key={`b-${stageSeqKey}`}
+                    className={`home-kpi-swipe-stage${flowSwipeDx ? ' is-dragging' : backSlideClass}`}
+                    style={flowSwipeDx ? { transform: `translateX(${-flowSwipeDx}px)` } : undefined}
+                  >
+                    <span className="home-kpi-head-row">
+                      <span className="home-kpi-head-title">
+                        <span>تفکیک {flowMonthLabel}</span>
+                      </span>
+                      <svg
+                        className="home-kpi-flip-ico"
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.1"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                        <path d="M21 3v5h-5" />
+                      </svg>
+                    </span>
+                    <div className="home-kpi-split">
+                      <div className="home-kpi-split-row is-income">
+                        <span>درآمد</span>
+                        <b className="tabular-nums">{displayMoneyAbs(flowTotals.income)}</b>
+                      </div>
+                      <div className="home-kpi-split-row is-expense">
+                        <span>هزینه</span>
+                        <b className="tabular-nums">{displayMoneyAbs(flowTotals.expense)}</b>
+                      </div>
                     </div>
                   </div>
                 </div>
