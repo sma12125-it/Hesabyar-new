@@ -107,6 +107,7 @@ interface ExtrasValue {
   absorbSharedDong: (incoming: DongEvent[], options?: { pruneMembers?: boolean }) => Promise<void>
   saveCheque: (cheque: Omit<Cheque, 'id' | 'createdAt'> & { id?: string }) => Promise<Cheque>
   deleteCheque: (id: string) => Promise<void>
+  resetChequeIssue: (id: string) => Promise<void>
   updateChequeStatus: (id: string, status: ChequeStatus, clearedDate?: string) => Promise<void>
   createChequeBook: (input: {
     title: string
@@ -117,6 +118,10 @@ interface ExtrasValue {
     sayadSeries?: string
     note?: string
   }) => Promise<{ book: ChequeBook; leaves: Cheque[] }>
+  updateChequeBook: (
+    id: string,
+    patch: { title?: string; bankName?: string; accountId?: string; note?: string },
+  ) => Promise<void>
   deleteChequeBook: (id: string, mode?: 'keep-issued' | 'remove-all') => Promise<void>
   upsertSharedCheque: (cheque: Cheque) => Promise<void>
   removeSharedCheque: (shareIdOrId: string) => Promise<void>
@@ -1242,6 +1247,91 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  const resetChequeIssue = useCallback(async (id: string) => {
+    const current = chequesRef.current
+    const now = Date.now()
+    const myId = getStableUserId()
+    let updatedItem: Cheque | undefined
+    const next = current.map((c) => {
+      if (c.id !== id) return c
+      const parentBook = c.chequeBookId ? chequeBooksRef.current.find((b) => b.id === c.chequeBookId) : undefined
+      updatedItem = {
+        ...c,
+        direction: 'payable',
+        amount: 0,
+        party: '',
+        dueDate: '',
+        sayadId: '',
+        note: '',
+        status: 'unissued',
+        clearedAt: undefined,
+        transactionId: undefined,
+        bankName: parentBook?.bankName ?? c.bankName,
+        accountId: parentBook ? parentBook.accountId : c.accountId,
+        updatedAt: now,
+      }
+      return updatedItem
+    })
+    chequesRef.current = next
+    setCheques(next)
+    await db.setKv('cheques', next)
+    const { notifyLocalChange } = await import('../lib/sync')
+    notifyLocalChange()
+    if (updatedItem && !isIncomingSharedAsset(updatedItem, myId)) {
+      void syncSharedAssetState(
+        'cheque',
+        updatedItem.id,
+        `چک ${updatedItem.bankName}`.trim(),
+        serializeChequeShareDetails(updatedItem),
+      )
+    }
+  }, [])
+
+  const updateChequeBook = useCallback(
+    async (
+      id: string,
+      patch: { title?: string; bankName?: string; accountId?: string; note?: string },
+    ) => {
+      const now = Date.now()
+      let updatedBook: ChequeBook | undefined
+      const nextBooks = chequeBooksRef.current.map((b) => {
+        if (b.id !== id) return b
+        const nextBank = patch.bankName !== undefined ? patch.bankName.trim() || b.bankName : b.bankName
+        updatedBook = {
+          ...b,
+          title: patch.title !== undefined ? patch.title.trim() || `دسته چک ${nextBank}` : b.title,
+          bankName: nextBank,
+          accountId: patch.accountId !== undefined ? patch.accountId || undefined : b.accountId,
+          note: patch.note !== undefined ? patch.note.trim() || undefined : b.note,
+          updatedAt: now,
+        }
+        return updatedBook
+      })
+      if (!updatedBook) return
+      const finalBook = updatedBook
+      // Keep unissued leaves synced with book bank/account without overwriting already issued leaves
+      const nextCheques = chequesRef.current.map((c) => {
+        if (c.chequeBookId === id && c.status === 'unissued') {
+          return {
+            ...c,
+            bankName: finalBook.bankName,
+            accountId: finalBook.accountId,
+            updatedAt: now,
+          }
+        }
+        return c
+      })
+      chequeBooksRef.current = nextBooks
+      chequesRef.current = nextCheques
+      setChequeBooks(nextBooks)
+      setCheques(nextCheques)
+      await Promise.all([db.setKv('chequeBooks', nextBooks), db.setKv('cheques', nextCheques)])
+      const { notifyLocalChange } = await import('../lib/sync')
+      notifyLocalChange()
+    },
+    [],
+  )
+
   const deleteChequeBook = useCallback(async (id: string, mode: 'keep-issued' | 'remove-all' = 'keep-issued') => {
     const nextBooks = chequeBooksRef.current.filter((b) => b.id !== id)
     const nextCheques =
@@ -2078,8 +2168,10 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       },
       saveCheque,
       deleteCheque,
+      resetChequeIssue,
       updateChequeStatus,
       createChequeBook,
+      updateChequeBook,
       deleteChequeBook,
       upsertSharedCheque,
       removeSharedCheque,
@@ -2246,7 +2338,9 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       createChequeBook,
       currencyUnit,
       deleteCheque,
+      resetChequeIssue,
       deleteChequeBook,
+      updateChequeBook,
       deleteDebt,
       formatCompactMoney,
       formatMoney,

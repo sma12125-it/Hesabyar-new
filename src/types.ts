@@ -427,7 +427,7 @@ export interface ReminderSettings {
 export type CurrencyUnit = 'IRT' | 'IRR'
 
 export type ChequeDirection = 'payable' | 'receivable'
-export type ChequeStatus = 'unissued' | 'pending' | 'cleared' | 'guarantee' | 'bounced'
+export type ChequeStatus = 'unissued' | 'pending' | 'cleared' | 'guarantee' | 'bounced' | 'cancelled'
 
 export interface ChequeBook {
   id: string

@@ -116,7 +116,8 @@ function buildSharedCheque(share: IncomingSharedAsset, existingCheque: Cheque | 
     statusRaw === 'cleared' ||
     statusRaw === 'bounced' ||
     statusRaw === 'guarantee' ||
-    statusRaw === 'unissued'
+    statusRaw === 'unissued' ||
+    statusRaw === 'cancelled'
       ? statusRaw
       : 'pending'
   return {

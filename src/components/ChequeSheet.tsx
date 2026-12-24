@@ -2,11 +2,7 @@ import { useState } from 'react'
 import { DateField } from './DateField'
 import { AmountField } from './AmountField'
 import { WindowPopup } from './WindowPopup'
-import {
-  CHEQUE_STATUS_META,
-  CHEQUE_STATUS_ORDER,
-  COMMON_CHEQUE_BANKS,
-} from '../lib/cheques'
+import { COMMON_CHEQUE_BANKS, getEffectiveChequeDisplay } from '../lib/cheques'
 import { todayIso } from '../lib/iso'
 import { digitsOnly, toFaDigits } from '../lib/money'
 import { notifyUser } from '../lib/sync'
@@ -27,7 +23,7 @@ export function ChequeSheet({
   onMinimize?: () => void
 }) {
   const { saveCheque, deleteCheque, chequeBooks } = useExtras()
-  const { activeAccounts, addQuickEntry } = useStore()
+  const { activeAccounts } = useStore()
 
   const initialBookId = cheque?.chequeBookId ?? initialChequeBookId ?? ''
   const initialBook = chequeBooks.find((b) => b.id === initialBookId)
@@ -36,37 +32,48 @@ export function ChequeSheet({
   const [amount, setAmount] = useState(cheque?.amount ?? 0)
   const [sayadId, setSayadId] = useState(cheque?.sayadId ?? '')
   const [bankName, setBankName] = useState(cheque?.bankName ?? initialBook?.bankName ?? COMMON_CHEQUE_BANKS[0])
-  const [status, setStatus] = useState<ChequeStatus>(cheque?.status ?? 'pending')
-  const [dueDate, setDueDate] = useState(cheque?.dueDate ?? (cheque?.status === 'guarantee' || cheque?.status === 'unissued' ? '' : todayIso()))
+  const [isGuarantee, setIsGuarantee] = useState<boolean>(cheque?.status === 'guarantee')
+  const [dueDate, setDueDate] = useState(
+    cheque?.dueDate ?? (cheque?.status === 'guarantee' || cheque?.status === 'unissued' ? '' : todayIso()),
+  )
   const [party, setParty] = useState(cheque?.party ?? '')
   const [accountId, setAccountId] = useState(cheque?.accountId ?? initialBook?.accountId ?? activeAccounts[0]?.id ?? '')
   const [serialNumber, setSerialNumber] = useState(cheque?.serialNumber ?? '')
   const [chequeBookId, setChequeBookId] = useState(initialBookId)
   const [note, setNote] = useState(cheque?.note ?? '')
-  const [createTxOnClear, setCreateTxOnClear] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   const isEdit = Boolean(cheque)
   const isIncomingShared = isIncomingSharedAsset(cheque, getStableUserId())
-  const isOptionalFieldsStatus = status === 'guarantee' || status === 'unissued'
+  const today = todayIso()
+  const currentDisplay = cheque ? getEffectiveChequeDisplay(cheque, today) : null
 
-  const canSubmit = isOptionalFieldsStatus
-    ? true
-    : amount > 0 && Boolean(party.trim()) && Boolean(dueDate)
+  const canSubmit = isGuarantee ? true : amount > 0 && Boolean(party.trim()) && Boolean(dueDate)
 
-  function handleSelectStatus(next: ChequeStatus) {
-    setStatus(next)
+  function handleToggleGuarantee(checked: boolean) {
+    setIsGuarantee(checked)
     setError(null)
-    // When switching to guarantee/unissued keep current date optional; when switching to active status default today if blank
-    if ((next === 'pending' || next === 'cleared' || next === 'bounced') && !dueDate) {
+    if (!checked && !dueDate) {
       setDueDate(todayIso())
     }
   }
 
+  function resolveNextStatus(): ChequeStatus {
+    if (isGuarantee) return 'guarantee'
+    // Preserve terminal statuses when editing details; otherwise issuing a non-guarantee cheque sets it to pending
+    if (
+      cheque &&
+      (cheque.status === 'cleared' || cheque.status === 'bounced' || cheque.status === 'cancelled')
+    ) {
+      return cheque.status
+    }
+    return 'pending'
+  }
+
   async function handleSave() {
     setError(null)
-    if (!isOptionalFieldsStatus) {
+    if (!isGuarantee) {
       if (amount <= 0) {
         setError('لطفاً مبلغ معتبری وارد کنید.')
         return
@@ -83,25 +90,8 @@ export function ChequeSheet({
 
     setSaving(true)
     try {
-      const txId = cheque?.transactionId
-
-      if (createTxOnClear && status === 'cleared' && !txId && accountId && amount > 0) {
-        const kind = direction === 'payable' ? 'expense' : 'income'
-        const txNote = `وصول چک صیادی (${party || bankName}) - ${note || bankName}`
-        await addQuickEntry({
-          kind,
-          amount,
-          accountId,
-          categoryId: direction === 'payable' ? 'other-exp' : 'other-inc',
-          note: txNote,
-          date: dueDate || todayIso(),
-        })
-      }
-
-      const normalizedParty =
-        status === 'unissued'
-          ? party.trim()
-          : party.trim() || (status === 'guarantee' ? 'چک ضمانت' : '')
+      const nextStatus = resolveNextStatus()
+      const normalizedParty = party.trim() || (isGuarantee ? 'چک ضمانت' : '')
 
       await saveCheque({
         id: cheque?.id,
@@ -109,19 +99,29 @@ export function ChequeSheet({
         amount: Math.max(0, amount),
         sayadId: digitsOnly(sayadId),
         bankName,
-        dueDate: isOptionalFieldsStatus && !dueDate ? '' : dueDate,
+        dueDate: isGuarantee && !dueDate ? '' : dueDate,
         party: normalizedParty,
-        status,
+        status: nextStatus,
         accountId: accountId || undefined,
         note: note.trim(),
-        transactionId: txId,
-        clearedAt: status === 'cleared' ? (cheque?.clearedAt ?? todayIso()) : undefined,
+        transactionId: cheque?.transactionId,
+        clearedAt: nextStatus === 'cleared' ? (cheque?.clearedAt ?? todayIso()) : undefined,
         chequeBookId: chequeBookId || undefined,
         serialNumber: serialNumber.trim() || undefined,
         leafIndex: cheque?.leafIndex,
       })
 
-      notifyUser(isEdit ? 'اطلاعات چک به‌روزرسانی شد' : 'چک جدید ثبت شد')
+      notifyUser(
+        cheque?.status === 'unissued'
+          ? isGuarantee
+            ? 'چک به عنوان ضمانت ثبت شد'
+            : 'چک صادر شد و در وضعیت در جریان قرار گرفت'
+          : isEdit
+            ? 'اطلاعات چک به‌روزرسانی شد'
+            : isGuarantee
+              ? 'چک ضمانت جدید ثبت شد'
+              : 'چک جدید ثبت شد',
+      )
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در ثبت چک')
@@ -132,7 +132,7 @@ export function ChequeSheet({
 
   async function handleDelete() {
     if (!cheque) return
-    if (!confirm('آیا از حذف این چک مطمئن هستید؟')) return
+    if (!confirm('آیا از حذف کامل این چک مطمئن هستید؟')) return
     setSaving(true)
     try {
       await deleteCheque(cheque.id)
@@ -153,7 +153,13 @@ export function ChequeSheet({
 
   return (
     <WindowPopup
-      title={isEdit ? 'ویرایش اطلاعات چک' : 'ثبت چک جدید'}
+      title={
+        cheque?.status === 'unissued'
+          ? 'صدور برگ چک'
+          : isEdit
+            ? 'ویرایش اطلاعات چک'
+            : 'ثبت چک جدید'
+      }
       subtitle={popupSubtitle}
       icon="🧾"
       isOpen={true}
@@ -168,7 +174,7 @@ export function ChequeSheet({
           </button>
         ) : (
           <div style={{ display: 'flex', gap: 8, width: '100%' }}>
-            {isEdit ? (
+            {isEdit && !cheque?.chequeBookId ? (
               <button
                 className="cat-mini danger"
                 type="button"
@@ -220,7 +226,13 @@ export function ChequeSheet({
               onClick={() => void handleSave()}
               style={{ flex: 1 }}
             >
-              {saving ? 'در حال ثبت…' : isEdit ? 'ذخیره تغییرات' : 'ثبت چک'}
+              {saving
+                ? 'در حال ثبت…'
+                : cheque?.status === 'unissued'
+                  ? 'صدور و ثبت چک'
+                  : isEdit
+                    ? 'ذخیره تغییرات'
+                    : 'ثبت چک'}
             </button>
           </div>
         )
@@ -240,48 +252,45 @@ export function ChequeSheet({
           </div>
         ) : null}
 
-        {/* Status Quick Picker */}
-        <div className="chb-status-picker-wrap">
-          <div className="chb-section-label">وضعیت چک</div>
-          <div className="chb-status-grid" role="radiogroup" aria-label="وضعیت چک">
-            {CHEQUE_STATUS_ORDER.map((s) => {
-              const meta = CHEQUE_STATUS_META[s]
-              const active = status === s
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  disabled={isIncomingShared}
-                  className={`chb-status-choice${active ? ' is-active' : ''}`}
-                  style={
-                    active
-                      ? {
-                          color: meta.color,
-                          background: meta.bg,
-                          borderColor: meta.border,
-                        }
-                      : undefined
-                  }
-                  onClick={() => handleSelectStatus(s)}
-                >
-                  <span aria-hidden="true">{meta.icon}</span>
-                  <span>{meta.shortLabel}</span>
-                </button>
-              )
-            })}
+        {/* Current read-only status strip when editing an issued cheque */}
+        {isEdit && currentDisplay && cheque && cheque.status !== 'unissued' ? (
+          <div
+            className="chb-current-status-bar"
+            style={{
+              background: currentDisplay.cardBg,
+              borderColor: currentDisplay.border,
+              color: currentDisplay.color,
+            }}
+          >
+            <span className="chb-current-status-pill">
+              <span>{currentDisplay.icon}</span>
+              <span>وضعیت فعلی: {currentDisplay.label}</span>
+            </span>
+            <span className="chb-current-status-hint">تغییر وضعیت با نگه‌داشتن روی چک</span>
           </div>
-          {status === 'guarantee' ? (
-            <div className="chb-optional-hint is-guarantee">
-              🛡️ در حالت <strong>ضمانت</strong>، وارد کردن تاریخ سررسید، مبلغ و نام طرف حساب اختیاری است.
-            </div>
-          ) : status === 'unissued' ? (
-            <div className="chb-optional-hint is-unissued">
-              📄 این برگ به عنوان <strong>صادر نشده</strong> ذخیره می‌شود و هر زمان خواستید می‌توانید تکمیلش کنید.
-            </div>
-          ) : null}
-        </div>
+        ) : null}
+
+        {/* Single Guarantee Toggle (only status choice allowed inside the form) */}
+        <label
+          className={`chb-guarantee-toggle${isGuarantee ? ' is-on' : ''}`}
+          aria-label="ثبت به عنوان چک ضمانت"
+        >
+          <div className="chb-guarantee-copy">
+            <span className="chb-guarantee-title">🛡️ ثبت به عنوان چک ضمانت</span>
+            <small>
+              {isGuarantee
+                ? 'در حالت ضمانت، مبلغ، طرف حساب و تاریخ سررسید اختیاری هستند.'
+                : 'اگر این گزینه فعال نباشد، چک صادر شده به صورت خودکار «در جریان» محاسبه می‌شود.'}
+            </small>
+          </div>
+          <input
+            type="checkbox"
+            checked={isGuarantee}
+            disabled={isIncomingShared}
+            onChange={(e) => handleToggleGuarantee(e.target.checked)}
+          />
+          <span className="chb-switch" aria-hidden="true" />
+        </label>
 
         {/* Direction toggle */}
         <div className="seg" role="tablist">
@@ -309,8 +318,8 @@ export function ChequeSheet({
           value={amount}
           onChange={setAmount}
           hint={
-            isOptionalFieldsStatus
-              ? 'مبلغ چک (اختیاری)'
+            isGuarantee
+              ? 'مبلغ چک ضمانت (اختیاری)'
               : direction === 'payable'
                 ? 'مبلغ چک پرداختی'
                 : 'مبلغ چک دریافتی'
@@ -322,12 +331,12 @@ export function ChequeSheet({
           <div className="chb-field-row">
             <span className="chb-field-label">
               طرف حساب ({direction === 'payable' ? 'در وجه / گیرنده' : 'صادرکننده'})
-              {isOptionalFieldsStatus ? ' (اختیاری)' : ' *'}
+              {isGuarantee ? ' (اختیاری)' : ' *'}
             </span>
             <input
               className="chb-field-input"
               placeholder={
-                status === 'guarantee'
+                isGuarantee
                   ? 'اختیاری (مثلاً: شرکت، موجر)'
                   : direction === 'payable'
                     ? 'مثلاً: شرکت الف، آقای محمدی'
@@ -342,9 +351,9 @@ export function ChequeSheet({
           <div className="chb-field-row">
             <div className="chb-label-with-action">
               <span className="chb-field-label">
-                تاریخ سررسید چک {isOptionalFieldsStatus ? '(اختیاری)' : '*'}
+                تاریخ سررسید چک {isGuarantee ? '(اختیاری)' : '*'}
               </span>
-              {isOptionalFieldsStatus && dueDate && !isIncomingShared ? (
+              {isGuarantee && dueDate && !isIncomingShared ? (
                 <button
                   type="button"
                   className="chb-clear-date-btn"
@@ -354,7 +363,7 @@ export function ChequeSheet({
                 </button>
               ) : null}
             </div>
-            {isOptionalFieldsStatus && !dueDate ? (
+            {isGuarantee && !dueDate ? (
               <button
                 type="button"
                 className="chb-add-date-btn"
@@ -394,7 +403,7 @@ export function ChequeSheet({
             <input
               className="chb-field-input"
               placeholder={
-                status === 'guarantee'
+                isGuarantee
                   ? 'مثلاً: ضمانت قرارداد اجاره / حسن انجام کار'
                   : 'مثلاً: قسط قرارداد، رهن خانه، خرید تجهیزات'
               }
@@ -466,17 +475,6 @@ export function ChequeSheet({
                 ))}
               </select>
             </div>
-          ) : null}
-
-          {status === 'cleared' && !cheque?.transactionId && !isIncomingShared && amount > 0 ? (
-            <label className="chb-checkbox-row">
-              <input
-                type="checkbox"
-                checked={createTxOnClear}
-                onChange={(e) => setCreateTxOnClear(e.target.checked)}
-              />
-              <span>ثبت خودکار تراکنش {direction === 'payable' ? 'هزینه' : 'درآمد'} در دفتر حساب</span>
-            </label>
           ) : null}
         </div>
       </div>

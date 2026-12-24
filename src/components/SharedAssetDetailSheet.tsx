@@ -476,11 +476,13 @@ export function SharedAssetDetailSheet({
                     ? 'پاس‌شده'
                     : cheque.status === 'bounced'
                       ? 'برگشتی'
-                      : cheque.status === 'guarantee'
-                        ? 'ضمانت'
-                        : cheque.status === 'unissued'
-                          ? 'صادر نشده'
-                          : 'در جریان وصول'}
+                      : cheque.status === 'cancelled'
+                        ? 'ابطال شده'
+                        : cheque.status === 'guarantee'
+                          ? 'ضمانت'
+                          : cheque.status === 'unissued'
+                            ? 'صادر نشده'
+                            : 'در جریان'}
                 </span>
               </div>
               {cheque.dueDate ? (

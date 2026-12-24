@@ -27,6 +27,7 @@ export interface ChequeStatusMeta {
   color: string
   bg: string
   border: string
+  cardBg: string
   defaultNote: string
 }
 
@@ -38,8 +39,9 @@ export const CHEQUE_STATUS_META: Record<ChequeStatus, ChequeStatusMeta> = {
     icon: '✅',
     className: 'ok',
     color: '#059669',
-    bg: 'rgba(16, 185, 129, 0.14)',
-    border: 'rgba(16, 185, 129, 0.34)',
+    bg: 'rgba(16, 185, 129, 0.16)',
+    border: 'rgba(16, 185, 129, 0.4)',
+    cardBg: 'rgba(16, 185, 129, 0.09)',
     defaultNote: 'وصول و تسویه شده',
   },
   guarantee: {
@@ -49,8 +51,9 @@ export const CHEQUE_STATUS_META: Record<ChequeStatus, ChequeStatusMeta> = {
     icon: '🛡️',
     className: 'guarantee',
     color: '#d97706',
-    bg: 'rgba(245, 158, 11, 0.15)',
-    border: 'rgba(245, 158, 11, 0.36)',
+    bg: 'rgba(245, 158, 11, 0.17)',
+    border: 'rgba(245, 158, 11, 0.42)',
+    cardBg: 'rgba(245, 158, 11, 0.1)',
     defaultNote: 'نگهداری بابت ضمانت',
   },
   bounced: {
@@ -60,19 +63,33 @@ export const CHEQUE_STATUS_META: Record<ChequeStatus, ChequeStatusMeta> = {
     icon: '⚠️',
     className: 'overdue',
     color: '#e11d48',
-    bg: 'rgba(244, 63, 94, 0.14)',
-    border: 'rgba(244, 63, 94, 0.36)',
+    bg: 'rgba(244, 63, 94, 0.16)',
+    border: 'rgba(244, 63, 94, 0.42)',
+    cardBg: 'rgba(244, 63, 94, 0.09)',
     defaultNote: 'نیاز به پیگیری فوری',
+  },
+  cancelled: {
+    status: 'cancelled',
+    label: 'ابطال شده',
+    shortLabel: 'ابطال شده',
+    icon: '🚫',
+    className: 'cancelled',
+    color: '#7c3aed',
+    bg: 'rgba(124, 58, 237, 0.15)',
+    border: 'rgba(124, 58, 237, 0.4)',
+    cardBg: 'rgba(124, 58, 237, 0.085)',
+    defaultNote: 'ابطال شده نزد بانک یا عودت‌داده شده',
   },
   pending: {
     status: 'pending',
-    label: 'در جریان وصول',
+    label: 'در جریان',
     shortLabel: 'در جریان',
     icon: '⏳',
     className: 'pending',
     color: '#0284c7',
-    bg: 'rgba(14, 165, 233, 0.14)',
-    border: 'rgba(14, 165, 233, 0.34)',
+    bg: 'rgba(14, 165, 233, 0.15)',
+    border: 'rgba(14, 165, 233, 0.36)',
+    cardBg: 'rgba(14, 165, 233, 0.075)',
     defaultNote: 'در انتظار سررسید',
   },
   unissued: {
@@ -83,7 +100,8 @@ export const CHEQUE_STATUS_META: Record<ChequeStatus, ChequeStatusMeta> = {
     className: 'unissued',
     color: '#64748b',
     bg: 'rgba(100, 116, 139, 0.12)',
-    border: 'rgba(100, 116, 139, 0.28)',
+    border: 'rgba(100, 116, 139, 0.24)',
+    cardBg: 'rgba(148, 163, 184, 0.05)',
     defaultNote: 'برگ سفید، آماده صدور',
   },
 }
@@ -93,8 +111,65 @@ export const CHEQUE_STATUS_ORDER: ChequeStatus[] = [
   'guarantee',
   'pending',
   'bounced',
+  'cancelled',
   'unissued',
 ]
+
+/** Statuses selectable in the long-press action menu (excludes unissued & pending per workflow). */
+export const CHEQUE_CONTEXT_STATUS_ACTIONS: Array<'cleared' | 'guarantee' | 'bounced' | 'cancelled'> = [
+  'cleared',
+  'guarantee',
+  'bounced',
+  'cancelled',
+]
+
+export interface EffectiveChequeDisplay {
+  label: string
+  icon: string
+  color: string
+  bg: string
+  border: string
+  cardBg: string
+  defaultNote: string
+  isDueOrOverdue: boolean
+  isDueToday: boolean
+  isOverdue: boolean
+  variant: 'cleared' | 'guarantee' | 'bounced' | 'cancelled' | 'due' | 'pending' | 'unissued'
+}
+
+export function getEffectiveChequeDisplay(cheque: Cheque, today: string): EffectiveChequeDisplay {
+  if (cheque.status === 'pending' && cheque.dueDate && cheque.dueDate <= today) {
+    const isDueToday = cheque.dueDate === today
+    const isOverdue = cheque.dueDate < today
+    return {
+      label: isDueToday ? 'سررسید امروز' : 'سررسید شده',
+      icon: isDueToday ? '🔔' : '⏰',
+      color: isDueToday ? '#ea580c' : '#dc2626',
+      bg: isDueToday ? 'rgba(234, 88, 12, 0.17)' : 'rgba(220, 38, 38, 0.17)',
+      border: isDueToday ? 'rgba(234, 88, 12, 0.44)' : 'rgba(220, 38, 38, 0.44)',
+      cardBg: isDueToday ? 'rgba(249, 115, 22, 0.11)' : 'rgba(239, 68, 68, 0.1)',
+      defaultNote: isDueToday ? 'سررسید امروز، در انتظار پاس شدن' : 'از سررسید گذشته و پاس نشده',
+      isDueOrOverdue: true,
+      isDueToday,
+      isOverdue,
+      variant: 'due',
+    }
+  }
+  const meta = CHEQUE_STATUS_META[cheque.status] ?? CHEQUE_STATUS_META.pending
+  return {
+    label: meta.shortLabel,
+    icon: meta.icon,
+    color: meta.color,
+    bg: meta.bg,
+    border: meta.border,
+    cardBg: meta.cardBg,
+    defaultNote: meta.defaultNote,
+    isDueOrOverdue: false,
+    isDueToday: false,
+    isOverdue: false,
+    variant: cheque.status,
+  }
+}
 
 export function parseChequeStatus(raw: unknown): ChequeStatus {
   if (
@@ -102,7 +177,8 @@ export function parseChequeStatus(raw: unknown): ChequeStatus {
     raw === 'pending' ||
     raw === 'cleared' ||
     raw === 'guarantee' ||
-    raw === 'bounced'
+    raw === 'bounced' ||
+    raw === 'cancelled'
   ) {
     return raw
   }
@@ -146,6 +222,7 @@ export interface ChequeBookStats {
   cleared: number
   guarantee: number
   bounced: number
+  cancelled: number
   pending: number
   unissued: number
   issued: number
@@ -155,12 +232,14 @@ export function getChequeBookStats(leaves: Cheque[]): ChequeBookStats {
   let cleared = 0
   let guarantee = 0
   let bounced = 0
+  let cancelled = 0
   let pending = 0
   let unissued = 0
   for (const c of leaves) {
     if (c.status === 'cleared') cleared += 1
     else if (c.status === 'guarantee') guarantee += 1
     else if (c.status === 'bounced') bounced += 1
+    else if (c.status === 'cancelled') cancelled += 1
     else if (c.status === 'unissued') unissued += 1
     else pending += 1
   }
@@ -170,6 +249,7 @@ export function getChequeBookStats(leaves: Cheque[]): ChequeBookStats {
     cleared,
     guarantee,
     bounced,
+    cancelled,
     pending,
     unissued,
     issued: total - unissued,
