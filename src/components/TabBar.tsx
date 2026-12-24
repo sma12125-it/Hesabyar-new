@@ -300,25 +300,28 @@ export function TabBar({
         </div>
       </aside>
 
-      {/* 2. نوار ناوبری پایین موبایل — گرافیکی و هماهنگ با تم */}
+      {/* 2. نوار ناوبری پایین موبایل — ثابت، گرافیکی و رنگارنگ هماهنگ با داشبورد */}
       <nav className="tab-bar mobile-tab-bar" aria-label="ناوبری اصلی">
-        <NavLink to="/" end className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+        <NavLink to="/" end className={({ isActive }) => `tab tab-home${isActive ? ' active' : ''}`}>
           <span className="tab-ico-pill" aria-hidden="true">
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-              <path className="nav-fill" d="M3 10.5 12 3l9 7.5V20a2 2 0 0 1-2 2h-4.2v-5.6a1.8 1.8 0 0 0-1.8-1.8h-2a1.8 1.8 0 0 0-1.8 1.8V22H5a2 2 0 0 1-2-2v-9.5Z" />
-              <path d="M9.2 22v-5.6a1.8 1.8 0 0 1 1.8-1.8h2a1.8 1.8 0 0 1 1.8 1.8V22" />
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+              <path d="M4 10.6 12 4l8 6.6V19a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19v-8.4Z" fill="#fde68a" />
+              <path d="M2.5 11.2 12 3.3l9.5 7.9" stroke="#ea580c" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M9.6 21.2v-5.3a1.4 1.4 0 0 1 1.4-1.4h2a1.4 1.4 0 0 1 1.4 1.4v5.3" fill="#0d9488" />
+              <path d="M5 10.6V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8.4" stroke="#f59e0b" strokeWidth="1.3" />
             </svg>
           </span>
           <span className="lbl">خانه</span>
         </NavLink>
 
-        <NavLink to="/accounts" className={() => `tab${accountsActive ? ' active' : ''}`}>
+        <NavLink to="/accounts" className={() => `tab tab-accounts${accountsActive ? ' active' : ''}`}>
           <span className="tab-ico-pill" aria-hidden="true">
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-              <rect className="nav-fill" x="2.5" y="5" width="19" height="14" rx="3" />
-              <path d="M2.5 9.8h19" />
-              <path d="M6.8 14.6h3.8" />
-              <circle cx="17.2" cy="14.6" r="1.1" fill="currentColor" stroke="none" />
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+              <rect x="2.5" y="5.2" width="19" height="13.6" rx="3.2" fill="#ccfbf1" stroke="#0d9488" strokeWidth="1.6" />
+              <path d="M2.5 9.2h19v2.2h-19V9.2Z" fill="#0d9488" />
+              <rect x="5.4" y="13.4" width="4.4" height="2.8" rx="0.8" fill="#f59e0b" />
+              <circle cx="16.2" cy="14.8" r="1.6" fill="#2563eb" fillOpacity="0.85" />
+              <circle cx="18.1" cy="14.8" r="1.6" fill="#0ea5e9" fillOpacity="0.8" />
             </svg>
           </span>
           <span className="lbl">حساب‌ها</span>
@@ -329,35 +332,35 @@ export function TabBar({
           type="button"
           onClick={() => setIsActionMenuOpen(true)}
           title="منوی افزودن"
-          aria-label="منوی افزودن"
+          aria-label="افزودن"
         >
           <span className="center-action-circle" aria-hidden="true">
-            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
               <path d="M12 5v14" />
               <path d="M5 12h14" />
             </svg>
           </span>
-          <span className="lbl">ثبت</span>
         </button>
 
-        <NavLink to="/installments" className={() => `tab${installmentsActive ? ' active' : ''}`}>
+        <NavLink to="/installments" className={() => `tab tab-installments${installmentsActive ? ' active' : ''}`}>
           <span className="tab-ico-pill" aria-hidden="true">
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-              <rect className="nav-fill" x="3" y="4.5" width="18" height="16.5" rx="3" />
-              <path d="M8 2.8v3.4M16 2.8v3.4M3 9.6h18" />
-              <path d="m9.2 15.1 2 2 3.8-4" />
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="4.8" width="18" height="16.2" rx="3.2" fill="#e0f2fe" stroke="#0284c7" strokeWidth="1.6" />
+              <path d="M3 8a3.2 3.2 0 0 1 3.2-3.2h11.6A3.2 3.2 0 0 1 21 8v2.2H3V8Z" fill="#ef4444" />
+              <path d="M8 3v3.3M16 3v3.3" stroke="#334155" strokeWidth="2" strokeLinecap="round" />
+              <path d="m8.8 15.2 2.2 2.2 4.2-4.4" stroke="#059669" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </span>
           <span className="lbl">اقساط</span>
         </NavLink>
 
-        <NavLink to="/dong" className={() => `tab${dongActive ? ' active' : ''}`}>
+        <NavLink to="/dong" className={() => `tab tab-dong${dongActive ? ' active' : ''}`}>
           <span className="tab-ico-pill" aria-hidden="true">
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-              <circle className="nav-fill" cx="9" cy="8.2" r="3.4" />
-              <path d="M2.8 19.8c0-3.2 2.8-5.4 6.2-5.4s6.2 2.2 6.2 5.4" />
-              <circle cx="16.8" cy="9.2" r="2.5" />
-              <path d="M17.2 14.8c2.4.4 4.1 2.2 4.1 4.6" />
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+              <circle cx="16.8" cy="9.2" r="2.8" fill="#c4b5fd" stroke="#7c3aed" strokeWidth="1.2" />
+              <path d="M14.2 19.6c0-2.5 1.8-4.4 4.2-4.4 1.6 0 2.9.9 3.6 2.3.4.8-.1 2.1-1 2.1h-6.8Z" fill="#a78bfa" />
+              <circle cx="9.2" cy="8.2" r="3.6" fill="#7c3aed" />
+              <path d="M2.6 19.6c0-3.3 2.9-5.6 6.6-5.6s6.6 2.3 6.6 5.6c0 .7-.5 1.2-1.2 1.2H3.8c-.7 0-1.2-.5-1.2-1.2Z" fill="#6366f1" />
             </svg>
           </span>
           <span className="lbl">دونگ</span>

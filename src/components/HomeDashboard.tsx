@@ -117,6 +117,27 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const [catChartYear, setCatChartYear] = useState<number>(currentJalaliYear)
   const [catChartMonth, setCatChartMonth] = useState<number>(currentJalaliMonth)
   const [catDetailOpen, setCatDetailOpen] = useState(false)
+  const [catMenuOpen, setCatMenuOpen] = useState(false)
+  const [catOpenGroup, setCatOpenGroup] = useState<'expense' | 'income' | null>(null)
+  const catMenuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!catMenuOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (catMenuRef.current && !catMenuRef.current.contains(e.target as Node)) {
+        setCatMenuOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCatMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [catMenuOpen])
 
   const getScrollContainer = useCallback(() => {
     return document.querySelector<HTMLElement>('.app-scroll.page-home')
@@ -771,7 +792,6 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const bars = expenseByCategory(transactions, month, customCategories).slice(0, 5)
   const catMax = Math.max(1, ...bars.map((bar) => bar.amount))
   const incomeCount = transactions.filter((tx) => tx.kind === 'income' && monthKey(tx.date) === month).length
-  const expenseShare = percent(totals.expense, totals.income)
   const budgetLimit = budgets.reduce((sum, budget) => sum + budget.monthlyLimit, 0)
   const budgetSpent = budgets.reduce((sum, budget) => sum + spentInCategory(transactions, month, budget.categoryId), 0)
   const usingBudget = budgetLimit > 0
@@ -859,24 +879,52 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
     const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
     return toFaDigits(text).replace('.', '\u066b')
   }
-  const formatHomeCompact = (amt: number, withSign = true): string => {
+  const splitHomeCompact = (amt: number, withSign = true): { num: string; unit: string } => {
     const isToman = currencyUnit === 'IRT'
     const value = isToman ? amt / 10 : amt
     const abs = Math.abs(value)
     const sign = withSign && value < 0 ? '−' : ''
-    const u = isToman ? 'ت' : 'ر'
-    if (abs >= 1_000_000_000) return `${sign}${formatHomeDigits(abs / 1_000_000_000)} م‌د ${u}`
-    if (abs >= 1_000_000) return `${sign}${formatHomeDigits(abs / 1_000_000)} م ${u}`
-    if (abs >= 1_000) return `${sign}${formatHomeDigits(abs / 1_000)} ه ${u}`
-    return `${sign}${Math.trunc(abs).toLocaleString('fa-IR')} ${u}`
+    const u = isToman ? 'تومان' : 'ریال'
+    if (abs >= 1_000_000_000) return { num: `${sign}${formatHomeDigits(abs / 1_000_000_000)}`, unit: `میلیارد ${u}` }
+    if (abs >= 1_000_000) return { num: `${sign}${formatHomeDigits(abs / 1_000_000)}`, unit: `میلیون ${u}` }
+    if (abs >= 1_000) return { num: `${sign}${formatHomeDigits(abs / 1_000)}`, unit: `هزار ${u}` }
+    return { num: `${sign}${Math.trunc(abs).toLocaleString('fa-IR')}`, unit: u }
   }
-  const displayMoney = (amt: number) => (hideAmounts ? '••••••' : formatHomeCompact(amt))
-  const displayMoneyAbs = (amt: number) => (hideAmounts ? '••••••' : formatHomeCompact(amt, false))
+  const formatHomeCompactText = (amt: number, withSign = true): string => {
+    const { num, unit } = splitHomeCompact(amt, withSign)
+    return `${num} ${unit}`
+  }
+  const displayMoney = (amt: number, withSign = true) => {
+    if (hideAmounts) return '••••••'
+    const { num, unit } = splitHomeCompact(amt, withSign)
+    return (
+      <span className="hm-money">
+        <span className="hm-num">{num}</span>
+        <small className="hm-unit">{unit}</small>
+      </span>
+    )
+  }
+  const displayMoneyAbs = (amt: number) => displayMoney(amt, false)
 
   const renderWidget = (id: DashboardWidgetId) => {
     switch (id) {
       case 'kpis': {
         const isSurplus = totals.net >= 0
+        const hasActivity = incomeCount > 0 || totals.expense > 0
+        const ringPctRaw = totals.income > 0 ? Math.round((totals.expense / totals.income) * 100) : totals.expense > 0 ? 100 : 0
+        const ringPctClamped = Math.max(0, Math.min(100, ringPctRaw))
+        const ringRadius = 17
+        const ringCirc = 2 * Math.PI * ringRadius
+        const ringOffset = ringCirc * (1 - ringPctClamped / 100)
+        const ringColor =
+          !hasActivity
+            ? 'rgba(148, 163, 184, 0.45)'
+            : ringPctRaw >= 100
+              ? 'var(--hy-expense)'
+              : ringPctRaw >= 80
+                ? '#f59e0b'
+                : 'var(--hy-income)'
+
         return (
           <div className="home-kpis">
             <div className="home-kpi lg">
@@ -897,57 +945,116 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
               <small>{toFaDigits(investmentAccounts.length)} صندوق / سپرده</small>
             </div>
 
-            <button
-              type="button"
-              className={`home-kpi lg home-kpi-toggle${showMonthFlowDetail ? ' is-expanded' : ''}`}
-              onClick={() => setShowMonthFlowDetail((v) => !v)}
+            <div
+              className="home-kpi-flip-wrap"
+              role="button"
+              tabIndex={0}
               aria-pressed={showMonthFlowDetail}
-              title={showMonthFlowDetail ? 'بازگشت به نمایش خلاصه' : 'کلیک برای مشاهده درآمد و هزینه این ماه'}
+              title={showMonthFlowDetail ? 'بازگشت به نمایش خلاصه' : 'کلیک برای چرخش کارت و مشاهده درآمد و هزینه'}
+              onClick={() => setShowMonthFlowDetail((v) => !v)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  setShowMonthFlowDetail((v) => !v)
+                }
+              }}
             >
-              <span className="home-kpi-head-row">
-                <span>📊 درآمد و هزینه این ماه</span>
-                <svg
-                  className="home-kpi-flip-ico"
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m7 16-4-4 4-4" />
-                  <path d="M3 12h18" />
-                  <path d="m17 8 4 4-4 4" />
-                </svg>
-              </span>
+              <div className={`home-kpi-flip-inner${showMonthFlowDetail ? ' is-flipped' : ''}`}>
+                {/* Front Face: Net Amount (color-only) + Mini Expense/Income Donut */}
+                <div className="home-kpi lg home-kpi-face home-kpi-front">
+                  <span className="home-kpi-head-row">
+                    <span>📊 درآمد و هزینه</span>
+                    <svg
+                      className="home-kpi-flip-ico"
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                      <path d="M21 3v5h-5" />
+                      <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+                      <path d="M8 16H3v5" />
+                    </svg>
+                  </span>
 
-              {showMonthFlowDetail ? (
-                <div className="home-kpi-split">
-                  <div className="home-kpi-split-row is-income">
-                    <span>درآمد</span>
-                    <b className="tabular-nums">{displayMoneyAbs(totals.income)}</b>
-                  </div>
-                  <div className="home-kpi-split-row is-expense">
-                    <span>هزینه</span>
-                    <b className="tabular-nums">{displayMoneyAbs(totals.expense)}</b>
+                  <div className="home-kpi-net-row">
+                    <div className="home-kpi-net-text">
+                      <strong className={isSurplus ? 'up' : 'down'}>{displayMoneyAbs(totals.net)}</strong>
+                      <small className={isSurplus ? 'up' : 'down'}>
+                        {!hasActivity ? 'بدون تراکنش' : isSurplus ? 'مازاد این ماه' : 'کسری این ماه'}
+                      </small>
+                    </div>
+
+                    <div className="home-kpi-mini-donut" aria-label={`مصرف درآمد ${toFaDigits(ringPctRaw)} درصد`}>
+                      <svg width="44" height="44" viewBox="0 0 44 44">
+                        <circle
+                          cx="22"
+                          cy="22"
+                          r={ringRadius}
+                          fill="none"
+                          stroke="rgba(148, 163, 184, 0.22)"
+                          strokeWidth="4.5"
+                        />
+                        <circle
+                          cx="22"
+                          cy="22"
+                          r={ringRadius}
+                          fill="none"
+                          stroke={ringColor}
+                          strokeWidth="4.5"
+                          strokeLinecap="round"
+                          strokeDasharray={ringCirc}
+                          strokeDashoffset={ringOffset}
+                          transform="rotate(-90 22 22)"
+                          style={{ transition: 'stroke-dashoffset 0.45s ease, stroke 0.25s ease' }}
+                        />
+                      </svg>
+                      <span className="home-kpi-donut-pct" style={{ color: ringColor }}>
+                        {hideAmounts ? '•' : `${toFaDigits(ringPctRaw > 999 ? 999 : ringPctRaw)}٪`}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              ) : (
-                <>
-                  <strong className={isSurplus ? 'up' : 'down'}>{displayMoneyAbs(totals.net)}</strong>
-                  <small className={isSurplus ? 'up' : 'down'}>
-                    {incomeCount === 0 && totals.expense === 0
-                      ? 'بدون تراکنش در این ماه'
-                      : totals.income > 0
-                        ? `${toFaDigits(expenseShare)}٪ مصرف درآمد`
-                        : `هزینه ${displayMoneyAbs(totals.expense)}`}
-                  </small>
-                </>
-              )}
-            </button>
+
+                {/* Back Face: Income & Expense Breakdown */}
+                <div className="home-kpi lg home-kpi-face home-kpi-back">
+                  <span className="home-kpi-head-row">
+                    <span>تفکیک این ماه</span>
+                    <svg
+                      className="home-kpi-flip-ico"
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                      <path d="M21 3v5h-5" />
+                    </svg>
+                  </span>
+                  <div className="home-kpi-split">
+                    <div className="home-kpi-split-row is-income">
+                      <span>درآمد</span>
+                      <b className="tabular-nums">{displayMoneyAbs(totals.income)}</b>
+                    </div>
+                    <div className="home-kpi-split-row is-expense">
+                      <span>هزینه</span>
+                      <b className="tabular-nums">{displayMoneyAbs(totals.expense)}</b>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         )
       }
@@ -963,7 +1070,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                 </p>
               </div>
             </header>
-            <p>{insightText(baseMonthlySeries, totals.income, totals.expense, totals.net, (a) => formatHomeCompact(a, false))}</p>
+            <p>{insightText(baseMonthlySeries, totals.income, totals.expense, totals.net, (a) => formatHomeCompactText(a, false))}</p>
           </section>
         )
 
@@ -1168,13 +1275,13 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
             ? 'بدون تغییر'
             : deltaPct !== null
               ? `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${toFaDigits(Math.abs(deltaPct))}٪`
-              : `+${displayMoney(sel.amount)}`
+              : `+${formatHomeCompactText(sel.amount, false)}`
         const prevMonthInSameYear = categoryOverview.prevMonthYear === catChartYear
           ? stepJalaliMonth(catChartYear, catChartMonth, -1).month
           : null
 
         return (
-          <section className={`home-card lg cat-chart-card${catDetailOpen ? ' is-detail-open' : ''}`}>
+          <section className={`home-card lg cat-chart-card${catDetailOpen ? ' is-detail-open' : ''}${catMenuOpen ? ' is-menu-open' : ''}`}>
             <header style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }}>
               <div>
                 <h2>مقایسه ماهانه {category.name}</h2>
@@ -1242,28 +1349,123 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
             </header>
 
             <div className="cat-chart-select-row">
-              <select
-                id="cat-monthly-chart-select"
-                aria-label="انتخاب دسته‌بندی"
-                className="cat-chart-select"
-                value={category.id}
-                onChange={(e) => handleSelectChartCategory(e.target.value)}
-              >
-                <optgroup label="دسته‌های هزینه">
-                  {expenseCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.icon} {c.name}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="دسته‌های درآمد">
-                  {incomeCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.icon} {c.name}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
+              <div className="cat-tree-wrap" ref={catMenuRef}>
+                <button
+                  id="cat-monthly-chart-select"
+                  type="button"
+                  className={`cat-tree-trigger${catMenuOpen ? ' is-open' : ''}`}
+                  aria-haspopup="listbox"
+                  aria-expanded={catMenuOpen}
+                  onClick={() => {
+                    setCatMenuOpen((prev) => {
+                      const next = !prev
+                      if (next) setCatOpenGroup(null)
+                      return next
+                    })
+                  }}
+                >
+                  <span className="cat-tree-trigger-main">
+                    <span className="cat-tree-ico" aria-hidden="true">{category.icon}</span>
+                    <span className="cat-tree-label">{category.name}</span>
+                  </span>
+                  <svg
+                    className="cat-tree-chev"
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+
+                {catMenuOpen ? (
+                  <div className="cat-tree-menu" role="listbox" aria-label="انتخاب دسته‌بندی">
+                    {/* Expense Accordion Group */}
+                    <div className="cat-tree-group">
+                      <button
+                        type="button"
+                        className={`cat-tree-group-btn is-expense${catOpenGroup === 'expense' ? ' is-open' : ''}`}
+                        aria-expanded={catOpenGroup === 'expense'}
+                        onClick={() => setCatOpenGroup((g) => (g === 'expense' ? null : 'expense'))}
+                      >
+                        <span className="cat-tree-group-title">
+                          <span className="cat-tree-dot is-expense" aria-hidden="true" />
+                          <span>دسته هزینه</span>
+                          <small>({toFaDigits(expenseCategories.length)})</small>
+                        </span>
+                        <svg className="cat-tree-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="m6 9 6 6 6-6" />
+                        </svg>
+                      </button>
+                      {catOpenGroup === 'expense' ? (
+                        <div className="cat-tree-items">
+                          {expenseCategories.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              role="option"
+                              aria-selected={c.id === category.id}
+                              className={`cat-tree-item${c.id === category.id ? ' is-selected' : ''}`}
+                              onClick={() => {
+                                handleSelectChartCategory(c.id)
+                                setCatMenuOpen(false)
+                              }}
+                            >
+                              <span className="cat-tree-ico" aria-hidden="true">{c.icon}</span>
+                              <span>{c.name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {/* Income Accordion Group */}
+                    <div className="cat-tree-group">
+                      <button
+                        type="button"
+                        className={`cat-tree-group-btn is-income${catOpenGroup === 'income' ? ' is-open' : ''}`}
+                        aria-expanded={catOpenGroup === 'income'}
+                        onClick={() => setCatOpenGroup((g) => (g === 'income' ? null : 'income'))}
+                      >
+                        <span className="cat-tree-group-title">
+                          <span className="cat-tree-dot is-income" aria-hidden="true" />
+                          <span>دسته درآمد</span>
+                          <small>({toFaDigits(incomeCategories.length)})</small>
+                        </span>
+                        <svg className="cat-tree-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="m6 9 6 6 6-6" />
+                        </svg>
+                      </button>
+                      {catOpenGroup === 'income' ? (
+                        <div className="cat-tree-items">
+                          {incomeCategories.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              role="option"
+                              aria-selected={c.id === category.id}
+                              className={`cat-tree-item${c.id === category.id ? ' is-selected' : ''}`}
+                              onClick={() => {
+                                handleSelectChartCategory(c.id)
+                                setCatMenuOpen(false)
+                              }}
+                            >
+                              <span className="cat-tree-ico" aria-hidden="true">{c.icon}</span>
+                              <span>{c.name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
               <span className={`cat-chart-kind-tag ${kind}`}>
                 {isExpense ? 'هزینه' : 'درآمد'}
               </span>
@@ -1552,11 +1754,11 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
             <div className="home-budget-lines">
               <div>
                 <span>{usingBudget ? 'بودجه ماهانه' : 'درآمد ماه'}</span>
-                <strong>{hideAmounts ? '••••••' : formatHomeCompact(ringLimit)}</strong>
+                <strong>{displayMoney(ringLimit)}</strong>
               </div>
               <div>
                 <span>باقی‌مانده</span>
-                <strong>{hideAmounts ? '••••••' : formatHomeCompact(ringLeft)}</strong>
+                <strong>{displayMoney(ringLeft)}</strong>
               </div>
             </div>
           </section>
@@ -1579,7 +1781,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                   <div key={bar.id} className="home-cat">
                     <span>{bar.name}</span>
                     <span className="track"><span style={{ width: `${(bar.amount / catMax) * 100}%` }} /></span>
-                    <strong>{hideAmounts ? '••••••' : formatHomeCompact(bar.amount)}</strong>
+                    <strong>{displayMoney(bar.amount)}</strong>
                   </div>
                 ))}
               </div>
@@ -1712,26 +1914,21 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
           ) : null}
         </div>
 
-        <div className="home-unit-wrap">
-          <div className="home-unit-seg" role="group" aria-label="واحد پول">
-            <button
-              type="button"
-              className={currencyUnit === 'IRT' ? 'active' : undefined}
-              onClick={() => void setCurrencyUnit('IRT')}
-            >
-              تومان
-            </button>
-            <button
-              type="button"
-              className={currencyUnit === 'IRR' ? 'active' : undefined}
-              onClick={() => void setCurrencyUnit('IRR')}
-            >
-              ریال
-            </button>
-          </div>
-          <span className="home-unit-caption">
-            {currencyUnit === 'IRT' ? 'میلیون تومان' : 'میلیون ریال'}
-          </span>
+        <div className="home-unit-seg" role="group" aria-label="واحد پول">
+          <button
+            type="button"
+            className={currencyUnit === 'IRT' ? 'active' : undefined}
+            onClick={() => void setCurrencyUnit('IRT')}
+          >
+            تومان
+          </button>
+          <button
+            type="button"
+            className={currencyUnit === 'IRR' ? 'active' : undefined}
+            onClick={() => void setCurrencyUnit('IRR')}
+          >
+            ریال
+          </button>
         </div>
       </div>
 
