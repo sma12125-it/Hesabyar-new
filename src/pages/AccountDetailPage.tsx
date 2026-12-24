@@ -176,47 +176,125 @@ export function AccountDetailPage({
       </header>
 
       {menu ? (
-        <div className="menu-card lg acd-menu">
-          <button
-            type="button"
-            onClick={() => {
-              setMenu(false)
-              onEdit()
-            }}
-          >
-            ویرایش نام و نوع
-          </button>
-          {account.archived ? (
+        <>
+          <div className="acd-menu-scrim" onClick={() => setMenu(false)} aria-hidden="true" />
+          <div className="menu-card lg acd-menu" role="menu">
+            {!disabled ? (
+              <button
+                type="button"
+                className="acd-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false)
+                  setEditingPocket(undefined)
+                  setPocketFormOpen(true)
+                }}
+              >
+                <span className="acd-menu-ico tone-violet" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+                    <path d="M16 14h2" />
+                  </svg>
+                </span>
+                <span>جیب‌ها</span>
+              </button>
+            ) : null}
             <button
               type="button"
+              className="acd-menu-item"
+              role="menuitem"
               onClick={() => {
                 setMenu(false)
-                void restoreAccount(account.id)
+                onShare()
               }}
             >
-              بازگردانی از آرشیو
+              <span className="acd-menu-ico tone-emerald" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+              </span>
+              <span>اشتراک</span>
             </button>
-          ) : (
             <button
               type="button"
+              className="acd-menu-item"
+              role="menuitem"
               onClick={() => {
                 setMenu(false)
-                void archiveAccount(account.id)
+                onEdit()
               }}
             >
-              آرشیو حساب
+              <span className="acd-menu-ico tone-amber" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                </svg>
+              </span>
+              <span>ویرایش حساب</span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setMenu(false)
-              actions?.deleteAccount(account.id)
-            }}
-          >
-            حذف حساب
-          </button>
-        </div>
+
+            <div className="acd-menu-sep" aria-hidden="true" />
+
+            {account.archived ? (
+              <button
+                type="button"
+                className="acd-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false)
+                  void restoreAccount(account.id)
+                }}
+              >
+                <span className="acd-menu-ico tone-teal" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
+                </span>
+                <span>بازگردانی از آرشیو</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="acd-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false)
+                  void archiveAccount(account.id)
+                }}
+              >
+                <span className="acd-menu-ico tone-slate" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <rect width="20" height="5" x="2" y="3" rx="1" />
+                    <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+                    <path d="M10 12h4" />
+                  </svg>
+                </span>
+                <span>آرشیو حساب</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="acd-menu-item is-danger"
+              role="menuitem"
+              onClick={() => {
+                setMenu(false)
+                actions?.deleteAccount(account.id)
+              }}
+            >
+              <span className="acd-menu-ico tone-red" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                </svg>
+              </span>
+              <span>حذف حساب</span>
+            </button>
+          </div>
+        </>
       ) : null}
 
       {account.archived ? (
@@ -260,8 +338,8 @@ export function AccountDetailPage({
         </div>
       </section>
 
-      {/* Crisp Color-Coded Quick Actions */}
-      <div className="acd-actions">
+      {/* Crisp Primary Quick Actions — Register & Transfer only */}
+      <div className="acd-actions is-two">
         <button
           className={`acd-action tone-teal${disabled ? ' disabled' : ''}`}
           type="button"
@@ -273,7 +351,7 @@ export function AccountDetailPage({
               <path d="M12 5v14M5 12h14" />
             </svg>
           </span>
-          <span>ثبت</span>
+          <span>ثبت تراکنش</span>
         </button>
 
         <button
@@ -290,59 +368,8 @@ export function AccountDetailPage({
               <path d="M21 17H3" />
             </svg>
           </span>
-          <span>انتقال</span>
+          <span>انتقال وجه</span>
         </button>
-
-        <button
-          className={`acd-action tone-violet${disabled ? ' disabled' : ''}`}
-          type="button"
-          disabled={disabled}
-          onClick={() => {
-            setEditingPocket(undefined)
-            setPocketFormOpen(true)
-          }}
-        >
-          <span className="acd-action-ico" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
-              <path d="M16 14h2" />
-            </svg>
-          </span>
-          <span>جیب‌ها</span>
-        </button>
-
-        <button className="acd-action tone-emerald" type="button" onClick={onShare}>
-          <span className="acd-action-ico" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-              <circle cx="9" cy="7" r="4" />
-              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-            </svg>
-          </span>
-          <span>اشتراک</span>
-        </button>
-
-        {account.archived ? (
-          <button className="acd-action tone-amber" type="button" onClick={() => void restoreAccount(account.id)}>
-            <span className="acd-action-ico" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-                <path d="M3 3v5h5" />
-              </svg>
-            </span>
-            <span>بازگردانی</span>
-          </button>
-        ) : (
-          <button className="acd-action tone-amber" type="button" onClick={onEdit}>
-            <span className="acd-action-ico" aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-              </svg>
-            </span>
-            <span>ویرایش</span>
-          </button>
-        )}
       </div>
 
       {/* Collapsible Linked Bank Card — keeps transactions visible above the fold on mobile */}
@@ -437,48 +464,45 @@ export function AccountDetailPage({
 
       {/* Pockets Section — Compact & Actionable */}
       <section className="acd-section">
-        <div className="acd-section-head">
-          <div className="acd-section-title">
-            <h2>جیب‌ها</h2>
-            {accountPockets.length > 0 ? (
+        {accountPockets.length > 0 ? (
+          <div className="acd-section-head">
+            <div className="acd-section-title">
+              <h2>جیب‌ها</h2>
               <span className="acd-section-count">{toFaDigits(accountPockets.length)} جیب</span>
+            </div>
+            {accountPockets.length > 1 ? (
+              <button
+                type="button"
+                className="acd-link-btn"
+                onClick={() => setPocketTransferOpen(true)}
+              >
+                انتقال بین جیب‌ها
+              </button>
             ) : null}
           </div>
-          {accountPockets.length > 1 ? (
-            <button
-              type="button"
-              className="acd-link-btn"
-              onClick={() => setPocketTransferOpen(true)}
-            >
-              انتقال بین جیب‌ها
-            </button>
-          ) : !disabled ? (
-            <button
-              type="button"
-              className="acd-link-btn"
-              onClick={() => {
-                setEditingPocket(undefined)
-                setPocketFormOpen(true)
-              }}
-            >
-              ＋ جیب جدید
-            </button>
-          ) : null}
-        </div>
+        ) : null}
 
         {accountPockets.length === 0 ? (
-          <div className="acd-pocket-empty">
+          <button
+            type="button"
+            className="acd-pocket-empty is-compact is-clickable"
+            onClick={() => {
+              if (!disabled) {
+                setEditingPocket(undefined)
+                setPocketFormOpen(true)
+              }
+            }}
+            disabled={disabled}
+          >
             <div className="acd-pocket-empty-ico" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
                 <path d="M16 14h2" />
               </svg>
             </div>
-            <div className="acd-pocket-empty-text">
-              <strong>تفکیک موجودی به چند جیب</strong>
-              <span>پیگیری جداگانه هزینه یا پول امانی داخل همین حساب</span>
-            </div>
-          </div>
+            <span className="acd-pocket-compact-label">جیب‌ها</span>
+            <span className="qe-row-chev" aria-hidden="true">‹</span>
+          </button>
         ) : (
           <div className="acd-group-card">
             {accountPockets.map((p) => {

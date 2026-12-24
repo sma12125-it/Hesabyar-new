@@ -8,6 +8,12 @@ import { BankCardFace } from './BankCardFace'
 import { WindowPopup } from './WindowPopup'
 import type { Account, AccountClassification, AccountType, BankCard } from '../types'
 
+const CLASSIFICATIONS: Array<{ id: AccountClassification; label: string; dot: string }> = [
+  { id: 'cash', label: 'نقدی و جاری', dot: '#0d9488' },
+  { id: 'credit', label: 'اعتبار خرید', dot: '#2563eb' },
+  { id: 'investment', label: 'پس‌انداز و سرمایه', dot: '#7c3aed' },
+]
+
 export function AccountFormSheet({
   account,
   totalBalance,
@@ -28,15 +34,16 @@ export function AccountFormSheet({
       void syncVaultWithAccountPassword()
     }
   }, [unlocked, syncVaultWithAccountPassword])
+
   const [picked, setPicked] = useState<BankCard | null>(null)
   const [name, setName] = useState(account?.name ?? '')
   const [type, setType] = useState<AccountType>(account?.type ?? 'cash')
   const [classification, setClassification] = useState<AccountClassification>(
-    account?.classification ?? 'cash'
+    account?.classification ?? 'cash',
   )
   const [accountNumber, setAccountNumber] = useState(account?.accountNumber ?? '')
   const [smsSendersInput, setSmsSendersInput] = useState(
-    account?.smsSenders?.join('، ') ?? ''
+    account?.smsSenders?.join('، ') ?? '',
   )
   const [initialBalance, setInitialBalance] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -44,6 +51,7 @@ export function AccountFormSheet({
   const isEdit = Boolean(account)
   const nameError = validateAccountName(name)
   const canSave = !nameError && !saving
+  const freeCards = cards.filter((card) => !card.accountId && !card.isShared)
 
   async function save() {
     setError(null)
@@ -85,7 +93,14 @@ export function AccountFormSheet({
     <WindowPopup
       title={isEdit ? 'ویرایش حساب' : 'حساب جدید'}
       subtitle={`موجودی کل فعلی: ${formatRial(totalBalance)} ریال`}
-      icon="🏦"
+      icon="bank"
+      iconNode={
+        <span className="qe-head-badge is-income" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3" />
+          </svg>
+        </span>
+      }
       isOpen={true}
       onClose={onClose}
       onMinimize={onMinimize}
@@ -94,152 +109,205 @@ export function AccountFormSheet({
       footer={
         isEdit || source === 'fresh' ? (
           <button
-            className={`cta-confirm${canSave ? '' : ' disabled'}`}
+            className={`qe-submit-btn is-income${canSave ? '' : ' is-disabled'}`}
             type="button"
             disabled={!canSave}
             onClick={() => void save()}
           >
-            {saving ? 'در حال ذخیره…' : 'ذخیره'}
+            {saving ? 'در حال ذخیره…' : isEdit ? 'ذخیره تغییرات' : 'ایجاد حساب'}
           </button>
-        ) : null
+        ) : (
+          <button
+            className="qe-submit-btn is-income"
+            type="button"
+            onClick={() => {
+              setPicked(null)
+              setSource('fresh')
+            }}
+          >
+            + ساخت حساب تازه با عنوان جدید
+          </button>
+        )
       }
     >
-      <div className="sheet-body-scroll" style={{ padding: '6px 0 16px' }}>
+      <div className="sheet-body-scroll qe-body">
         {error ? (
-          <div className="banner error">
+          <div className="banner error qe-error-banner">
             <span className="bico">⚠️</span>
             <span>{error}</span>
           </div>
         ) : null}
+
         {!isEdit && source === 'pick' ? (
-          <div className="field-stack">
-            <p className="sheet-sub">از کارت یا حساب تعریف‌شده استفاده کن، یا یک حساب تازه با عنوان جدید بساز.</p>
-            {cards.filter((card) => !card.accountId && !card.isShared).length === 0 ? (
-              <p className="sheet-sub">کارت آزادی برای اتصال نیست.</p>
+          <>
+            <p className="af-intro">
+              می‌توانید حساب را به یکی از کارت‌های آزاد متصل کنید یا یک حساب تازه بسازید.
+            </p>
+            {freeCards.length === 0 ? (
+              <div className="pk-empty-card">
+                <span className="qe-row-ico tone-teal" aria-hidden="true">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                    <path d="M2 10h20" />
+                  </svg>
+                </span>
+                <strong>کارت آزادی برای اتصال نیست</strong>
+                <p>با دکمه پایین می‌توانید یک حساب بانکی یا نقدی جدید ایجاد کنید.</p>
+              </div>
             ) : (
-              cards.filter((card) => !card.accountId && !card.isShared).map((card) => (
-                <button key={card.id} className="card-pick" type="button" onClick={() => { setPicked(card); setSource('fresh'); setType('bank'); setName(`${card.bankName} ${card.pan.slice(-4)}`) }}>
-                  <BankCardFace card={card} />
-                </button>
-              ))
+              <div className="af-card-picks">
+                {freeCards.map((card) => (
+                  <button
+                    key={card.id}
+                    className="card-pick"
+                    type="button"
+                    onClick={() => {
+                      setPicked(card)
+                      setSource('fresh')
+                      setType('bank')
+                      setName(`${card.bankName} ${card.pan.slice(-4)}`)
+                    }}
+                  >
+                    <BankCardFace card={card} />
+                  </button>
+                ))}
+              </div>
             )}
-            <button className="cta-confirm" type="button" onClick={() => { setPicked(null); setSource('fresh') }}>حساب تازه با عنوان جدید</button>
-          </div>
+          </>
         ) : null}
+
         {isEdit || source === 'fresh' ? (
-        <div className="field-stack">
-          <div className={`field-chip${error && nameError ? ' invalid' : ''}`}>
-            <span className="ficon">✏️</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">نام حساب</div>
-              <input
-                className="field-input"
-                placeholder="نام را وارد کنید…"
-                value={name}
-                autoFocus
-                onChange={(e) => {
-                  setName(e.target.value)
-                  setError(null)
-                }}
-              />
-            </div>
-          </div>
-          {error && nameError ? <div className="field-error">{nameError}</div> : null}
-
-          <div style={{ margin: '4px 0 2px', fontSize: 12, fontWeight: 600, color: 'var(--hy-text-tertiary)', paddingRight: 4 }}>
-            نوع
-          </div>
-          <div className="seg type-seg" role="tablist">
-            <div className={`seg-thumb${type === 'bank' ? ' type-bank' : ''}`} aria-hidden="true" />
-            <button
-              className={`seg-btn cash${type === 'cash' ? ' active' : ''}`}
-              type="button"
-              onClick={() => setType('cash')}
-            >
-              نقد
-            </button>
-            <button
-              className={`seg-btn bank${type === 'bank' ? ' active' : ''}`}
-              type="button"
-              onClick={() => setType('bank')}
-            >
-              بانک
-            </button>
-          </div>
-
-          <div style={{ margin: '4px 0 2px', fontSize: 12, fontWeight: 600, color: 'var(--hy-text-tertiary)', paddingRight: 4 }}>
-            دسته‌بندی موجودی
-          </div>
-          <div className="seg" role="tablist">
-            <button
-              className={`seg-btn${classification === 'cash' ? ' active' : ''}`}
-              type="button"
-              onClick={() => setClassification('cash')}
-              style={{ fontSize: 11, padding: '6px 4px' }}
-            >
-              نقدی و جاری
-            </button>
-            <button
-              className={`seg-btn${classification === 'credit' ? ' active' : ''}`}
-              type="button"
-              onClick={() => setClassification('credit')}
-              style={{ fontSize: 11, padding: '6px 4px' }}
-            >
-              اعتبار خرید
-            </button>
-            <button
-              className={`seg-btn${classification === 'investment' ? ' active' : ''}`}
-              type="button"
-              onClick={() => setClassification('investment')}
-              style={{ fontSize: 11, padding: '6px 4px' }}
-            >
-              پس‌انداز و سرمایه
-            </button>
-          </div>
-
-          <div className="field-chip">
-            <span className="ficon">💳</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">شماره حساب بانکی (اختیاری)</div>
-              <input
-                className="field-input"
-                placeholder="مثال: ۱۰۲۹۳۸۴۷۵۶"
-                dir="ltr"
-                value={accountNumber}
-                onChange={(e) => setAccountNumber(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="field-chip">
-            <span className="ficon">📱</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">شماره‌های ارسال پیامک بانکی (برای تحلیل خودکار)</div>
-              <input
-                className="field-input"
-                placeholder="مثلاً: 20004000, 9820004000, بانک"
-                dir="ltr"
-                value={smsSendersInput}
-                onChange={(e) => setSmsSendersInput(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {!isEdit ? (
-            <div className="field-chip">
-              <span className="ficon">💰</span>
-              <div style={{ flex: 1 }}>
-                <div className="flabel">موجودی اولیه</div>
+          <>
+            {!isEdit ? (
+              <div className="qe-amount-card is-income">
                 <AmountField
+                  variant="hero"
                   value={initialBalance}
                   onChange={setInitialBalance}
+                  caret="income"
+                  hint="موجودی اولیه حساب (به ریال)"
                   ariaLabel="موجودی اولیه به ریال"
                 />
               </div>
-              <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--hy-text-tertiary)' }}>ریال</span>
+            ) : null}
+
+            {/* Primary Account Details Ledger Card */}
+            <div className="qe-group-card">
+              <div className={`qe-row is-input${error && nameError ? ' is-invalid' : ''}`}>
+                <span className="qe-row-ico tone-amber" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                  </svg>
+                </span>
+                <div className="qe-row-body">
+                  <label className="qe-row-label" htmlFor="af-name-input">نام حساب</label>
+                  <input
+                    id="af-name-input"
+                    className="qe-note-input"
+                    placeholder="نام حساب را وارد کنید…"
+                    value={name}
+                    autoFocus
+                    onChange={(e) => {
+                      setName(e.target.value)
+                      setError(null)
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="qe-row is-input">
+                <span className="qe-row-ico tone-blue" aria-hidden="true">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                    <path d="M2 10h20" />
+                  </svg>
+                </span>
+                <div className="qe-row-body">
+                  <label className="qe-row-label" htmlFor="af-accno-input">شماره حساب بانکی (اختیاری)</label>
+                  <input
+                    id="af-accno-input"
+                    className="qe-note-input"
+                    placeholder="مثال: 1029384756"
+                    dir="ltr"
+                    value={accountNumber}
+                    onChange={(e) => setAccountNumber(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="qe-row is-input">
+                <span className="qe-row-ico tone-violet" aria-hidden="true">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="5" y="2" width="14" height="20" rx="2.5" />
+                    <path d="M12 18h.01" />
+                  </svg>
+                </span>
+                <div className="qe-row-body">
+                  <label className="qe-row-label" htmlFor="af-sms-input">شماره‌های ارسال پیامک بانکی</label>
+                  <input
+                    id="af-sms-input"
+                    className="qe-note-input"
+                    placeholder="20004000, 9820004000"
+                    dir="ltr"
+                    value={smsSendersInput}
+                    onChange={(e) => setSmsSendersInput(e.target.value)}
+                  />
+                </div>
+              </div>
             </div>
-          ) : null}
-        </div>
+
+            {error && nameError ? <div className="field-error">{nameError}</div> : null}
+
+            {/* Account Type & Balance Classification Card */}
+            <div className="qe-group-card af-options-card">
+              <div className="af-option-group">
+                <span className="qe-row-label">نوع حساب</span>
+                <div className="qe-seg" role="tablist" aria-label="نوع حساب">
+                  <div className={`qe-seg-thumb is-teal${type === 'bank' ? ' is-left' : ''}`} aria-hidden="true" />
+                  <button
+                    className={`qe-seg-btn${type === 'cash' ? ' active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={type === 'cash'}
+                    onClick={() => setType('cash')}
+                  >
+                    نقد
+                  </button>
+                  <button
+                    className={`qe-seg-btn${type === 'bank' ? ' active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={type === 'bank'}
+                    onClick={() => setType('bank')}
+                  >
+                    بانک
+                  </button>
+                </div>
+              </div>
+
+              <div className="af-option-group">
+                <span className="qe-row-label">دسته‌بندی موجودی</span>
+                <div className="af-class-grid" role="tablist" aria-label="دسته‌بندی موجودی">
+                  {CLASSIFICATIONS.map((c) => {
+                    const active = classification === c.id
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        className={`af-class-btn${active ? ' active' : ''}`}
+                        onClick={() => setClassification(c.id)}
+                      >
+                        <span className="af-class-dot" style={{ background: c.dot }} aria-hidden="true" />
+                        <span>{c.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          </>
         ) : null}
       </div>
     </WindowPopup>

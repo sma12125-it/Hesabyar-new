@@ -38,12 +38,12 @@ export interface ShareTargetItem {
   details?: Record<string, unknown>
 }
 
-const SHARE_KIND_META: Record<ShareAssetKind, { icon: string; noun: string; defaultTitle: string }> = {
-  card: { icon: '💳', noun: 'کارت', defaultTitle: 'کارت بانکی' },
-  account: { icon: '🏦', noun: 'حساب', defaultTitle: 'حساب مالی' },
-  installment: { icon: '📅', noun: 'برنامه اقساط', defaultTitle: 'برنامه اقساط' },
-  debt: { icon: '🤝', noun: 'بدهی / طلب', defaultTitle: 'بدهی / طلب' },
-  cheque: { icon: '🧾', noun: 'چک', defaultTitle: 'چک صیادی' },
+const SHARE_KIND_META: Record<ShareAssetKind, { noun: string; defaultTitle: string }> = {
+  card: { noun: 'کارت', defaultTitle: 'کارت بانکی' },
+  account: { noun: 'حساب', defaultTitle: 'حساب مالی' },
+  installment: { noun: 'برنامه اقساط', defaultTitle: 'برنامه اقساط' },
+  debt: { noun: 'بدهی / طلب', defaultTitle: 'بدهی / طلب' },
+  cheque: { noun: 'چک', defaultTitle: 'چک صیادی' },
 }
 
 export function UnifiedShareSheet({
@@ -58,7 +58,6 @@ export function UnifiedShareSheet({
   const [sharedUsers, setSharedUsers] = useState<SharedUserProfile[]>([])
   const [loading, setLoading] = useState(true)
 
-  // Add User Flow States
   const [isAdding, setIsAdding] = useState(false)
   const [searchInput, setSearchInput] = useState('')
   const [lookingUp, setLookingUp] = useState(false)
@@ -70,6 +69,7 @@ export function UnifiedShareSheet({
 
   const meta = SHARE_KIND_META[kind] ?? SHARE_KIND_META.account
   const title = (kind === 'card' ? item.bankName : undefined) || item.name || meta.defaultTitle
+  const capacityPct = Math.min(100, Math.round((sharedUsers.length / 10) * 100))
 
   const refreshList = async () => {
     try {
@@ -104,11 +104,10 @@ export function UnifiedShareSheet({
     try {
       const found = await lookupUserByIdOrHandle(textToSearch)
       if (!found) {
-        setErrorMsg('کاربری با این مشخصات در سرور یافت نشد. لطفاً User ID یا شناسه کاربری را بررسی نمایید.')
+        setErrorMsg('کاربری با این مشخصات در سرور یافت نشد. لطفاً User ID یا شناسه کاربری را بررسی کنید.')
         return
       }
 
-      // Check if already shared
       if (sharedUsers.some((u) => u.userId === found.userId || u.handle === found.handle)) {
         setErrorMsg(`این کاربر قبلاً به لیست اعضای مجاز این ${meta.noun} اضافه شده است.`)
         return
@@ -160,7 +159,7 @@ export function UnifiedShareSheet({
         ...(item.items !== undefined ? { items: item.items } : {}),
       }
       await addSharedUser(kind, item.id, userToSave, detailsPayload)
-      notifyUser(`دسترسی با موفقیت برای ${userToSave.displayName} فعال شد ✨`)
+      notifyUser(`دسترسی برای ${userToSave.displayName} فعال شد`)
       setIsAdding(false)
       setSearchInput('')
       setPreviewUser(null)
@@ -200,282 +199,167 @@ export function UnifiedShareSheet({
     <>
       <div className="sheet-scrim" onClick={onClose} />
       <div
-        className="glass-sheet sheet-sticky-cta"
+        className="glass-sheet sheet-sticky-cta sh-sheet"
         role="dialog"
         aria-label={`اشتراک ${title}`}
-        style={{ maxWidth: 520, margin: '0 auto' }}
       >
         <div className="sheet-handle" />
 
-        {/* Header */}
-        <div className="sheet-header" style={{ paddingBottom: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 24 }}>{meta.icon}</span>
-            <div>
-              <h1 style={{ fontSize: 16, margin: 0, fontWeight: 800 }}>اشتراک {title}</h1>
-              <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                امکان اشتراک‌گذاری با حداکثر ۱۰ کاربر مجاز
-              </div>
+        {/* Header matching dashboard & QuickEntrySheet */}
+        <div className="sh-header">
+          <div className="sh-header-title">
+            <span className="qe-head-badge is-emerald" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+            </span>
+            <div className="sh-header-text">
+              <h1>اشتراک {title}</h1>
+              <span>امکان اشتراک‌گذاری با حداکثر ۱۰ کاربر مجاز</span>
             </div>
           </div>
           <button className="sheet-close" type="button" onClick={onClose} aria-label="بستن">
-            ✕
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
           </button>
         </div>
 
-        <div className="sheet-body-scroll" style={{ paddingBottom: 24 }}>
-          {/* Capacity and Status Card */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '12px 14px',
-              borderRadius: 16,
-              background: 'rgba(255, 255, 255, 0.04)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              margin: '6px 0 14px',
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--hy-text)' }}>
-                اعضای متصل به این {meta.noun}
+        <div className="sheet-body-scroll qe-body">
+          {/* Capacity Overview Card */}
+          <div className="qe-amount-card is-income sh-cap-card">
+            <div className="sh-cap-top">
+              <div>
+                <div className="sh-cap-title">اعضای متصل به این {meta.noun}</div>
+                <div className="sh-cap-sub">ظرفیت: {toFaDigits(sharedUsers.length)} از ۱۰ کاربر</div>
               </div>
-              <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                ظرفیت: <strong>{toFaDigits(sharedUsers.length)}</strong> از ۱۰ کاربر
-              </div>
+              <span className={`sh-cap-badge${sharedUsers.length >= 10 ? ' is-full' : sharedUsers.length > 0 ? ' is-active' : ''}`}>
+                {sharedUsers.length >= 10 ? 'تکمیل شده' : `${toFaDigits(sharedUsers.length)} / ۱۰`}
+              </span>
             </div>
-
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 800,
-                padding: '4px 10px',
-                borderRadius: 999,
-                background:
-                  sharedUsers.length >= 10
-                    ? 'rgba(239, 68, 68, 0.16)'
-                    : sharedUsers.length > 0
-                    ? 'rgba(16, 185, 129, 0.16)'
-                    : 'rgba(255, 255, 255, 0.08)',
-                color:
-                  sharedUsers.length >= 10
-                    ? '#f87171'
-                    : sharedUsers.length > 0
-                    ? 'var(--hy-income, #10b981)'
-                    : 'var(--hy-text-secondary)',
-                border: `1px solid ${
-                  sharedUsers.length >= 10
-                    ? 'rgba(239, 68, 68, 0.3)'
-                    : sharedUsers.length > 0
-                    ? 'rgba(16, 185, 129, 0.3)'
-                    : 'rgba(255, 255, 255, 0.1)'
-                }`,
-              }}
-            >
-              {sharedUsers.length >= 10
-                ? 'سقف تکمیل شده'
-                : `${toFaDigits(sharedUsers.length)} / ۱۰ کاربر`}
-            </span>
+            <div className="sh-cap-track" aria-hidden="true">
+              <div className={`sh-cap-fill${sharedUsers.length >= 10 ? ' is-full' : ''}`} style={{ width: `${capacityPct}%` }} />
+            </div>
           </div>
 
-          {/* Add User Section / Modal */}
+          {/* Add User Flow */}
           {isAdding ? (
-            <div
-              style={{
-                background: 'rgba(15, 118, 110, 0.08)',
-                border: '1.5px solid rgba(15, 118, 110, 0.3)',
-                borderRadius: 18,
-                padding: '16px',
-                margin: '10px 0 16px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, color: 'var(--hy-teal)' }}>
-                  <span>➕</span>
-                  <span>افزودن کاربر با User ID یا شناسه کاربری (Handle)</span>
+            <div className="qe-group-card sh-add-card">
+              <div className="sh-add-head">
+                <div className="sh-add-title">
+                  <span className="qe-row-ico tone-emerald is-sm" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                  </span>
+                  <span>افزودن کاربر جدید</span>
                 </div>
                 <button
                   type="button"
+                  className="pk-ico-btn"
+                  aria-label="بستن فرم افزودن"
                   onClick={() => {
                     setIsAdding(false)
                     setPreviewUser(null)
                     setErrorMsg(null)
                   }}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--hy-text-secondary)',
-                    cursor: 'pointer',
-                    fontSize: 14,
-                    padding: '2px 6px',
-                  }}
                 >
-                  ✕
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
                 </button>
               </div>
 
-              <p style={{ fontSize: 11, color: 'var(--hy-text-secondary)', margin: '0 0 10px', lineHeight: 1.6 }}>
-                می‌توانید <strong>User ID</strong> کاربر (مشخص شده در تنظیمات) یا <strong>شناسه کاربری دستی</strong> (@handle تعریف شده در پروفایل) را در کادر زیر وارد کنید:
+              <p className="sh-add-desc">
+                <strong>User ID</strong> یا <strong>شناسه کاربری (@handle)</strong> کاربر مورد نظر را وارد کنید.
               </p>
 
-              <div className="field-stack">
+              <div className="sh-search-row">
                 <input
-                  className="field-input"
+                  className="sh-search-input"
                   dir="ltr"
-                  placeholder="مثال: ali_reza یا usr_9a2f1c84"
+                  placeholder="ali_reza یا usr_9a2f1c84"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   disabled={lookingUp || submitting}
-                  style={{
-                    fontFamily: 'monospace',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    textAlign: 'center',
-                    letterSpacing: 1,
-                    marginBottom: 8,
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void handleLookup()
+                    }
                   }}
                 />
-
                 <button
-                  className="cta-confirm"
+                  className="sh-lookup-btn"
                   type="button"
                   disabled={lookingUp || !searchInput.trim()}
                   onClick={() => void handleLookup()}
-                  style={{ height: 42, fontSize: 13, fontWeight: 800 }}
                 >
-                  {lookingUp ? 'در حال استعلام مشخصات از سرور…' : '🔍 استعلام و بررسی مشخصات کاربر'}
+                  {lookingUp ? 'استعلام…' : 'جستجو'}
                 </button>
               </div>
 
               {errorMsg ? (
-                <div className="banner error" style={{ marginTop: 12, fontSize: 12 }}>
+                <div className="banner error qe-error-banner">
+                  <span className="bico">⚠️</span>
                   <span>{errorMsg}</span>
                 </div>
               ) : null}
 
-              {/* Profile Preview Card */}
-              {previewUser && (
-                <div
-                  style={{
-                    background: 'rgba(0, 0, 0, 0.3)',
-                    border: '1.5px solid var(--hy-teal, #0ea5e9)',
-                    borderRadius: 18,
-                    padding: '16px',
-                    marginTop: 14,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 12,
-                    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.3)',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--hy-teal)' }}>
-                      ✨ مشخصات کامل پروفایل کاربر:
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 11.5,
-                        padding: '2px 8px',
-                        borderRadius: 6,
-                        background: 'rgba(16, 185, 129, 0.16)',
-                        color: 'var(--hy-income, #10b981)',
-                        fontWeight: 800,
-                        border: '1px solid rgba(16, 185, 129, 0.3)',
-                      }}
-                    >
-                      ✓ هویت تأیید شد
-                    </span>
+              {previewUser ? (
+                <div className="sh-preview-card">
+                  <div className="sh-preview-head">
+                    <span>پروفایل پیدا شد</span>
+                    <span className="sh-verified-badge">تأیید شده</span>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                    {/* Real Human Portrait Avatar with quick cycler */}
-                    <div style={{ position: 'relative', flexShrink: 0 }}>
-                      <div
-                        style={{
-                          width: 60,
-                          height: 60,
-                          borderRadius: 20,
-                          overflow: 'hidden',
-                          background: '#1e293b',
-                          border: '2px solid rgba(255, 255, 255, 0.25)',
-                          boxShadow: '0 4px 14px rgba(0, 0, 0, 0.3)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
+                  <div className="sh-preview-body">
+                    <div className="sh-avatar-wrap">
+                      <div className="sh-avatar is-lg">
                         {previewUser.avatarUrl ? (
                           <img
                             src={previewUser.avatarUrl}
                             alt={previewUser.displayName}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                             onError={(e) => {
                               ;(e.target as HTMLElement).style.display = 'none'
                             }}
                           />
                         ) : (
-                          <div
-                            style={{
-                              width: '100%',
-                              height: '100%',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontWeight: 900,
-                              fontSize: 22,
-                              color: '#fff',
-                              background: 'linear-gradient(135deg, #0ea5e9, #6366f1)',
-                            }}
-                          >
-                            {previewUser.displayName.charAt(0) || '👤'}
-                          </div>
+                          previewUser.displayName.charAt(0) || 'ک'
                         )}
                       </div>
                       <button
                         type="button"
-                        title="تغییر عکس پرتره"
+                        className="sh-avatar-cycle"
+                        title="تغییر تصویر"
                         onClick={() => {
                           const curIdx = HUMAN_AVATARS.indexOf(previewUser.avatarUrl || '')
                           const nextIdx = (curIdx + 1) % HUMAN_AVATARS.length
                           setPreviewUser({ ...previewUser, avatarUrl: HUMAN_AVATARS[nextIdx] })
                         }}
-                        style={{
-                          position: 'absolute',
-                          bottom: -4,
-                          right: -4,
-                          width: 22,
-                          height: 22,
-                          borderRadius: '50%',
-                          background: 'var(--hy-teal, #0ea5e9)',
-                          color: '#fff',
-                          border: '1.5px solid #fff',
-                          fontSize: 11.5,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          cursor: 'pointer',
-                        }}
                       >
-                        🔄
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                          <path d="M21 3v5h-5" />
+                        </svg>
                       </button>
                     </div>
 
-                    {/* User Details & Name Editor */}
-                    <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="sh-user-info">
                       {isEditingName ? (
-                        <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginBottom: 4 }}>
+                        <div className="sh-edit-name-row">
                           <input
-                            className="field-input"
+                            className="sh-search-input is-name"
                             value={editedDisplayName}
                             onChange={(e) => setEditedDisplayName(e.target.value)}
-                            placeholder="نام و نام خانوادگی کاربر"
-                            style={{ height: 32, fontSize: 12, fontWeight: 700, padding: '2px 8px' }}
+                            placeholder="نام نمایشی"
                           />
                           <button
                             type="button"
-                            className="cat-mini"
-                            style={{ height: 32, padding: '0 8px' }}
+                            className="sh-lookup-btn is-sm"
                             onClick={() => {
                               if (editedDisplayName.trim()) {
                                 setPreviewUser({ ...previewUser, displayName: editedDisplayName.trim() })
@@ -483,249 +367,123 @@ export function UnifiedShareSheet({
                               setIsEditingName(false)
                             }}
                           >
-                            ✓
+                            ثبت
                           </button>
                         </div>
                       ) : (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--hy-text)' }}>
-                            {editedDisplayName || previewUser.displayName}
-                          </div>
+                        <div className="sh-name-line">
+                          <strong>{editedDisplayName || previewUser.displayName}</strong>
                           <button
                             type="button"
+                            className="pk-ico-btn is-sm"
+                            title="ویرایش نام نمایشی"
                             onClick={() => {
                               setEditedDisplayName(previewUser.displayName)
                               setIsEditingName(true)
                             }}
-                            title="ویرایش نام نمایشی"
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              color: 'var(--hy-teal)',
-                              cursor: 'pointer',
-                              fontSize: 11,
-                              padding: 0,
-                            }}
                           >
-                            ✏️
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                            </svg>
                           </button>
                         </div>
                       )}
-
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: 'var(--hy-accent, #818cf8)',
-                          fontFamily: 'monospace',
-                          fontWeight: 700,
-                          marginTop: 2,
-                        }}
-                      >
-                        @{previewUser.handle}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--hy-text-tertiary)', marginTop: 2, fontFamily: 'monospace' }}>
-                        شناسه کاربر (ID): {previewUser.userId}
-                      </div>
+                      <span className="sh-handle" dir="ltr">@{previewUser.handle}</span>
+                      <span className="sh-id" dir="ltr">ID: {previewUser.userId}</span>
                     </div>
                   </div>
 
-                  <p style={{ fontSize: 11, color: 'var(--hy-text-secondary)', margin: 0, lineHeight: 1.6 }}>
-                    با تأیید، این {meta.noun} به همراه مشخصات آن برای کاربر فوق به اشتراک گذاشته می‌شود.
-                  </p>
-
-                  <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                  <div className="sh-preview-actions">
                     <button
-                      className="cta-confirm"
+                      className="qe-submit-btn is-emerald is-compact"
                       type="button"
                       disabled={submitting}
                       onClick={() => void handleConfirmShare()}
-                      style={{ flex: 1.5, height: 42, fontSize: 13, fontWeight: 800 }}
                     >
-                      {submitting ? 'در حال ثبت…' : '✅ تأیید و افزودن به اعضای مجاز'}
+                      {submitting ? 'در حال ثبت…' : 'تأیید و افزودن'}
                     </button>
                     <button
-                      className="home-pill ghost"
+                      className="pk-secondary-btn is-compact"
                       type="button"
                       disabled={submitting}
                       onClick={() => setPreviewUser(null)}
-                      style={{ flex: 1, height: 42, justifyContent: 'center' }}
                     >
                       انصراف
                     </button>
                   </div>
                 </div>
-              )}
+              ) : null}
             </div>
           ) : (
-            /* Button to trigger Add User Modal */
-            <div style={{ margin: '10px 0 16px' }}>
-              <button
-                type="button"
-                className="cta-confirm"
-                disabled={sharedUsers.length >= 10}
-                onClick={() => {
-                  setIsAdding(true)
-                  setSearchInput('')
-                  setPreviewUser(null)
-                  setErrorMsg(null)
-                }}
-                style={{
-                  width: '100%',
-                  height: 44,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  fontWeight: 800,
-                  fontSize: 13,
-                  opacity: sharedUsers.length >= 10 ? 0.6 : 1,
-                }}
-              >
-                <span>➕ اضافه کردن کاربر جدید</span>
-                <span style={{ fontSize: 11, opacity: 0.8 }}>(تا سقف ۱۰ کاربر)</span>
-              </button>
-            </div>
-          )}
-
-          {/* List of Shared Users */}
-          <div style={{ marginTop: 14 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: 8,
+            <button
+              type="button"
+              className={`qe-submit-btn is-emerald${sharedUsers.length >= 10 ? ' is-disabled' : ''}`}
+              disabled={sharedUsers.length >= 10}
+              onClick={() => {
+                setIsAdding(true)
+                setSearchInput('')
+                setPreviewUser(null)
+                setErrorMsg(null)
               }}
             >
-              <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--hy-text)' }}>
-                لیست کاربران دارای دسترسی ({toFaDigits(sharedUsers.length)} نفر):
-              </div>
+              + اضافه کردن کاربر جدید
+            </button>
+          )}
+
+          {/* Shared Users List */}
+          <div className="sh-list-section">
+            <div className="sh-list-head">
+              <h2>کاربران دارای دسترسی</h2>
+              <span className="acd-section-count">{toFaDigits(sharedUsers.length)} نفر</span>
             </div>
 
             {loading ? (
-              <div style={{ textAlign: 'center', padding: 20, color: 'var(--hy-text-secondary)', fontSize: 12 }}>
-                در حال بارگذاری اعضا…
+              <div className="qe-group-card sh-state-card">
+                <span>در حال بارگذاری اعضا…</span>
               </div>
             ) : sharedUsers.length === 0 ? (
-              <div
-                style={{
-                  textAlign: 'center',
-                  padding: '28px 16px',
-                  borderRadius: 16,
-                  background: 'rgba(255, 255, 255, 0.02)',
-                  border: '1px dashed rgba(255, 255, 255, 0.1)',
-                }}
-              >
-                <div style={{ fontSize: 32, marginBottom: 6 }}>👥</div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--hy-text)' }}>
-                  هنوز کاربری اضافه نشده است
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 4 }}>
-                  برای اشتراک‌گذاری با دوستان یا همکاران، دکمه «اضافه کردن کاربر جدید» را بزنید.
-                </div>
+              <div className="pk-empty-card">
+                <span className="qe-row-ico tone-emerald" aria-hidden="true">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                  </svg>
+                </span>
+                <strong>هنوز کاربری اضافه نشده</strong>
+                <p>برای اشتراک‌گذاری با دوستان یا خانواده، کاربر جدید را اضافه کنید.</p>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="qe-group-card">
                 {sharedUsers.map((user) => (
-                  <div
-                    key={user.userId || user.handle}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '10px 14px',
-                      borderRadius: 14,
-                      background: 'rgba(255, 255, 255, 0.04)',
-                      border: '1px solid rgba(255, 255, 255, 0.08)',
-                      gap: 10,
-                    }}
-                  >
-                    {/* User Avatar */}
-                    <div
-                      style={{
-                        width: 44,
-                        height: 44,
-                        borderRadius: 14,
-                        overflow: 'hidden',
-                        background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontWeight: 900,
-                        fontSize: 18,
-                        color: '#fff',
-                        flexShrink: 0,
-                      }}
-                    >
+                  <div key={user.userId || user.handle} className="qe-row sh-user-row">
+                    <div className="sh-avatar">
                       {user.avatarUrl ? (
                         <img
                           src={user.avatarUrl}
                           alt={user.displayName}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                           onError={(e) => {
                             ;(e.target as HTMLElement).style.display = 'none'
                           }}
                         />
                       ) : (
-                        user.displayName.charAt(0) || '👤'
+                        user.displayName.charAt(0) || 'ک'
                       )}
                     </div>
 
-                    {/* Summary Profile Details: Photo, Full Name, ID / Handle */}
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontSize: 13,
-                          fontWeight: 800,
-                          color: 'var(--hy-text)',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {user.displayName}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 11,
-                          color: 'var(--hy-accent, #818cf8)',
-                          fontFamily: 'monospace',
-                          fontWeight: 600,
-                          marginTop: 1,
-                        }}
-                      >
-                        @{user.handle}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 11.5,
-                          color: 'var(--hy-text-tertiary)',
-                          fontFamily: 'monospace',
-                          marginTop: 1,
-                        }}
-                      >
-                        ID: {user.userId}
-                      </div>
+                    <div className="sh-user-info">
+                      <strong>{user.displayName}</strong>
+                      <span className="sh-handle" dir="ltr">@{user.handle}</span>
+                      <span className="sh-id" dir="ltr">ID: {user.userId}</span>
                     </div>
 
-                    {/* Revoke Button */}
                     <button
                       type="button"
+                      className="qe-inline-btn is-danger is-sm"
                       onClick={() => void handleRevoke(user)}
-                      style={{
-                        background: 'rgba(239, 68, 68, 0.12)',
-                        border: '1px solid rgba(239, 68, 68, 0.25)',
-                        borderRadius: 8,
-                        padding: '5px 10px',
-                        fontSize: 11,
-                        fontWeight: 700,
-                        color: '#f87171',
-                        cursor: 'pointer',
-                        flexShrink: 0,
-                      }}
-                      title="حذف دسترسی کاربر"
                     >
-                      ✕ حذف دسترسی
+                      حذف دسترسی
                     </button>
                   </div>
                 ))}
@@ -734,14 +492,8 @@ export function UnifiedShareSheet({
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="sheet-footer" style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
-          <button
-            className="home-pill ghost"
-            type="button"
-            onClick={onClose}
-            style={{ width: '100%', height: 42, justifyContent: 'center', fontWeight: 700 }}
-          >
+        <div className="sheet-footer sh-footer">
+          <button className="pk-secondary-btn is-full" type="button" onClick={onClose}>
             بستن
           </button>
         </div>
