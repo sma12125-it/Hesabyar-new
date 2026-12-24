@@ -30,19 +30,21 @@ import { SharedAssetDetailSheet } from '../components/SharedAssetDetailSheet'
 import { SwipeRow } from '../components/SwipeRow'
 import { useUiActions } from '../components/UiActions'
 import { ChequeSheet } from '../components/ChequeSheet'
+import { ChequeBookSheet } from '../components/ChequeBookSheet'
 import { DebtSheet } from '../components/DebtSheet'
-import type { Cheque, DebtLoan, InstallmentItem, InstallmentPlan, PlanBadge } from '../types'
+import {
+  CHEQUE_STATUS_META,
+  getChequeBookAccent,
+  getChequeBookStats,
+  parseChequeStatus,
+  sortChequeBookLeaves,
+} from '../lib/cheques'
+import type { Cheque, ChequeStatus, DebtLoan, InstallmentItem, InstallmentPlan, PlanBadge } from '../types'
 
 const BADGE_LABEL: Record<PlanBadge, string> = {
   overdue: 'معوق',
   'due-soon': 'به‌زودی',
   ok: 'به‌روز',
-}
-
-const CHEQUE_STATUS_LABEL: Record<Cheque['status'], { label: string; className: string }> = {
-  pending: { label: 'در جریان وصول', className: 'pending' },
-  cleared: { label: 'پاس‌شده', className: 'ok' },
-  bounced: { label: 'برگشتی', className: 'overdue' },
 }
 
 export function InstallmentsPage({
@@ -59,9 +61,11 @@ export function InstallmentsPage({
     reminders,
     setReminders,
     cheques,
+    chequeBooks,
     debts,
     formatMoney,
     deleteCheque,
+    deleteChequeBook,
     saveCheque,
     deleteDebt,
     unsettleDebt,
@@ -138,8 +142,12 @@ export function InstallmentsPage({
 
   // Modals
   const [chequeSheetOpen, setChequeSheetOpen] = useState(false)
+  const [chequeBookSheetOpen, setChequeBookSheetOpen] = useState(false)
   const [editingCheque, setEditingCheque] = useState<Cheque | undefined>(undefined)
-  const [chequeFilter, setChequeFilter] = useState<'all' | 'payable' | 'receivable' | 'cleared'>('all')
+  const [chequeSubView, setChequeSubView] = useState<'cheques' | 'books'>('cheques')
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(null)
+  const [bookLeafFilter, setBookLeafFilter] = useState<'all' | ChequeStatus>('all')
+  const [chequeFilter, setChequeFilter] = useState<'all' | 'payable' | 'receivable' | 'guarantee' | 'bounced' | 'cleared'>('all')
 
   const [debtSheetOpen, setDebtSheetOpen] = useState(false)
   const [editingDebt, setEditingDebt] = useState<DebtLoan | undefined>(undefined)
@@ -282,16 +290,36 @@ export function InstallmentsPage({
     if (reminders.enabled) void notifyReminders(lines)
   }, [reminders.enabled, reminders.leadDays, lines.join('|')])
 
-  // Request 7: Separate cleared cheques from active/pending cheques
-  const activeCheques = useMemo(() => cheques.filter((c) => c.status !== 'cleared'), [cheques])
-  const clearedCheques = useMemo(() => cheques.filter((c) => c.status === 'cleared'), [cheques])
+  // Issued active cheques exclude cleared archive and blank unissued chequebook leaves
+  const issuedCheques = useMemo(() => cheques.filter((c) => c.status !== 'unissued'), [cheques])
+  const activeCheques = useMemo(() => issuedCheques.filter((c) => c.status !== 'cleared'), [issuedCheques])
+  const clearedCheques = useMemo(() => issuedCheques.filter((c) => c.status === 'cleared'), [issuedCheques])
+  const guaranteeCheques = useMemo(() => issuedCheques.filter((c) => c.status === 'guarantee'), [issuedCheques])
+  const bouncedCheques = useMemo(() => issuedCheques.filter((c) => c.status === 'bounced'), [issuedCheques])
 
   const filteredCheques = useMemo(() => {
     if (chequeFilter === 'cleared') return clearedCheques
+    if (chequeFilter === 'guarantee') return guaranteeCheques
+    if (chequeFilter === 'bounced') return bouncedCheques
     if (chequeFilter === 'payable') return activeCheques.filter((c) => c.direction === 'payable')
     if (chequeFilter === 'receivable') return activeCheques.filter((c) => c.direction === 'receivable')
     return activeCheques
-  }, [activeCheques, clearedCheques, chequeFilter])
+  }, [activeCheques, clearedCheques, guaranteeCheques, bouncedCheques, chequeFilter])
+
+  const selectedBook = useMemo(
+    () => (selectedBookId ? chequeBooks.find((b) => b.id === selectedBookId) ?? null : null),
+    [selectedBookId, chequeBooks],
+  )
+
+  const selectedBookLeaves = useMemo(() => {
+    if (!selectedBook) return []
+    return sortChequeBookLeaves(cheques.filter((c) => c.chequeBookId === selectedBook.id))
+  }, [selectedBook, cheques])
+
+  const filteredBookLeaves = useMemo(() => {
+    if (bookLeafFilter === 'all') return selectedBookLeaves
+    return selectedBookLeaves.filter((c) => c.status === bookLeafFilter)
+  }, [selectedBookLeaves, bookLeafFilter])
 
   const totalPayablePending = activeCheques
     .filter((c) => c.direction === 'payable' && c.status === 'pending')
@@ -325,8 +353,8 @@ export function InstallmentsPage({
     }
     if (chequeSort === 'overdue') {
       return list.sort((a, b) => {
-        const isOverA = a.status === 'pending' && a.dueDate < today
-        const isOverB = b.status === 'pending' && b.dueDate < today
+        const isOverA = a.status === 'pending' && Boolean(a.dueDate) && a.dueDate < today
+        const isOverB = b.status === 'pending' && Boolean(b.dueDate) && b.dueDate < today
         if (isOverA && !isOverB) return -1
         if (!isOverA && isOverB) return 1
         return (a.dueDate || '9999-99-99').localeCompare(b.dueDate || '9999-99-99')
@@ -693,9 +721,7 @@ export function InstallmentsPage({
                           })
                           setActiveTab('debts')
                         } else {
-                          const statusRaw = details.status
-                          const chequeStatus: Cheque['status'] =
-                            statusRaw === 'cleared' || statusRaw === 'bounced' ? statusRaw : 'pending'
+                          const chequeStatus: Cheque['status'] = parseChequeStatus(details.status)
                           await upsertSharedCheque({
                             id: `shared_cheque_${share.id}`,
                             direction: details.direction === 'receivable' ? 'receivable' : 'payable',
@@ -1451,363 +1477,712 @@ export function InstallmentsPage({
           )}
         </div>
       ) : (
-        /* TAB 3: CHEQUES VIEW */
-        <div>
-          {/* Cheque Totals KPI */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
-            <div className="home-kpi lg" style={{ padding: '12px 14px' }}>
-              <span style={{ fontSize: 12 }}>چک‌های پرداختی معلق</span>
-              <strong className="down" style={{ fontSize: 18 }}>{formatMoney(totalPayablePending)}</strong>
-              <small>{toFaDigits(activeCheques.filter((c) => c.direction === 'payable' && c.status === 'pending').length)} فقره</small>
-            </div>
-            <div className="home-kpi lg" style={{ padding: '12px 14px' }}>
-              <span style={{ fontSize: 12 }}>چک‌های دریافتی معلق</span>
-              <strong className="up" style={{ fontSize: 18 }}>{formatMoney(totalReceivablePending)}</strong>
-              <small>{toFaDigits(activeCheques.filter((c) => c.direction === 'receivable' && c.status === 'pending').length)} فقره</small>
-            </div>
-          </div>
-
-          {/* Request 7: Cheque Filter Pills with Cleared Archive */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+        /* TAB 3: CHEQUES & CHEQUEBOOKS VIEW */
+        <div className="chb-tab-wrap">
+          {/* Sub-view switcher + Quick actions */}
+          <div className="chb-top-bar">
+            <div className="chb-mode-seg" role="tablist" aria-label="بخش چک‌ها">
               <button
-                className={`cat-mini${chequeFilter === 'all' ? ' active' : ''}`}
                 type="button"
-                onClick={() => setChequeFilter('all')}
-              >
-                جاری ({toFaDigits(activeCheques.length)})
-              </button>
-              <button
-                className={`cat-mini${chequeFilter === 'payable' ? ' active' : ''}`}
-                type="button"
-                onClick={() => setChequeFilter('payable')}
-              >
-                پرداختی ({toFaDigits(activeCheques.filter((c) => c.direction === 'payable').length)})
-              </button>
-              <button
-                className={`cat-mini${chequeFilter === 'receivable' ? ' active' : ''}`}
-                type="button"
-                onClick={() => setChequeFilter('receivable')}
-              >
-                دریافتی ({toFaDigits(activeCheques.filter((c) => c.direction === 'receivable').length)})
-              </button>
-              <button
-                className={`cat-mini${chequeFilter === 'cleared' ? ' active' : ''}`}
-                type="button"
-                onClick={() => setChequeFilter('cleared')}
-                style={{
-                  background: chequeFilter === 'cleared' ? 'rgba(16, 185, 129, 0.25)' : undefined,
-                  borderColor: chequeFilter === 'cleared' ? '#10b981' : undefined,
+                role="tab"
+                aria-selected={chequeSubView === 'cheques'}
+                className={`chb-mode-btn${chequeSubView === 'cheques' ? ' active' : ''}`}
+                onClick={() => {
+                  setChequeSubView('cheques')
+                  setSelectedBookId(null)
                 }}
               >
-                🗄️ بایگانی چک‌های پاس‌شده ({toFaDigits(clearedCheques.length)})
+                🧾 چک‌ها ({toFaDigits(activeCheques.length)})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={chequeSubView === 'books'}
+                className={`chb-mode-btn${chequeSubView === 'books' ? ' active' : ''}`}
+                onClick={() => setChequeSubView('books')}
+              >
+                📒 دسته‌چک‌ها ({toFaDigits(chequeBooks.length)})
               </button>
             </div>
 
-            <button
-              type="button"
-              className="cat-mini"
-              onClick={() => {
-                setEditingCheque(undefined)
-                setChequeSheetOpen(true)
-              }}
-              style={{ fontSize: 11, padding: '5px 12px', background: 'rgba(15, 118, 110, 0.2)', color: 'var(--hy-teal)' }}
-            >
-              ＋ ثبت چک صیادی
-            </button>
-          </div>
-
-          {/* Request 14: Cheques Sorting Bar */}
-          {cheques.length > 0 && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 8,
-                marginBottom: 12,
-                padding: '6px 10px',
-                background: 'rgba(255, 255, 255, 0.03)',
-                borderRadius: 12,
-                border: '1px solid rgba(255, 255, 255, 0.06)',
-              }}
-            >
-              <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>
-                🔄 سورت چک‌ها:
-              </span>
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className={`cat-mini${chequeSort === 'due-date' ? ' active' : ''}`}
-                  onClick={() => setChequeSort('due-date')}
-                  style={{ fontSize: 11, padding: '4px 8px' }}
-                >
-                  نزدیک‌ترین سررسید
-                </button>
-                <button
-                  type="button"
-                  className={`cat-mini${chequeSort === 'overdue' ? ' active' : ''}`}
-                  onClick={() => setChequeSort('overdue')}
-                  style={{ fontSize: 11, padding: '4px 8px' }}
-                >
-                  بیشترین اقساط معوق
-                </button>
-                <button
-                  type="button"
-                  className={`cat-mini${chequeSort === 'amount' ? ' active' : ''}`}
-                  onClick={() => setChequeSort('amount')}
-                  style={{ fontSize: 11, padding: '4px 8px' }}
-                >
-                  مبلغ قسط
-                </button>
-                <button
-                  type="button"
-                  className={`cat-mini${chequeSort === 'manual' ? ' active' : ''}`}
-                  onClick={() => setChequeSort('manual')}
-                  style={{ fontSize: 11, padding: '4px 8px' }}
-                >
-                  جابجایی دستی
-                </button>
-              </div>
-            </div>
-          )}
-
-          {cheques.length === 0 ? (
-            <div className="empty-state lg">
-              <div className="empty-ico">🧾</div>
-              <h2>چک صیادی ثبت نشده</h2>
-              <p>چک‌های پرداختی یا دریافتی را برای یادآوری سررسید و ثبت وضعیت وصول اینجا مدیریت کن.</p>
+            <div className="chb-top-actions">
               <button
-                className="cta-confirm"
                 type="button"
+                className="chb-action-btn is-primary"
                 onClick={() => {
                   setEditingCheque(undefined)
                   setChequeSheetOpen(true)
                 }}
               >
-                ＋ ثبت اولین چک
+                ＋ ثبت چک
+              </button>
+              <button
+                type="button"
+                className="chb-action-btn is-secondary"
+                onClick={() => setChequeBookSheetOpen(true)}
+              >
+                📒 دسته چک
               </button>
             </div>
-          ) : sortedCheques.length === 0 ? (
-            <div className="empty-state" style={{ padding: '24px 16px', margin: '10px 0' }}>
-              <p className="sheet-sub">
-                {chequeFilter === 'cleared'
-                  ? 'هنوز چکی به عنوان پاس‌شده در بایگانی چک‌ها ثبت نشده است.'
-                  : 'چک فعالی در این دسته یافت نشد.'}
-              </p>
-            </div>
-          ) : (
-            <div className="plan-list">
-              {sortedCheques.map((c, idx, arr) => {
-                const statusMeta = CHEQUE_STATUS_LABEL[c.status]
-                const isOverdue = c.status === 'pending' && c.dueDate < today
-                const isDueToday = c.status === 'pending' && c.dueDate === today
-                const isCleared = c.status === 'cleared'
-                const isShared = isIncomingSharedAsset(c, myUserId)
+          </div>
 
+          {chequeSubView === 'books' ? (
+            selectedBook ? (
+              /* ── CHEQUEBOOK DETAIL VIEW (AT-A-GLANCE LEAF LIST) ── */
+              (() => {
+                const accent = getChequeBookAccent(selectedBook.bankName)
+                const stats = getChequeBookStats(selectedBookLeaves)
+                const firstSerial = selectedBookLeaves[0]?.serialNumber ?? selectedBook.startSerial
+                const lastSerial = selectedBookLeaves[selectedBookLeaves.length - 1]?.serialNumber ?? selectedBook.startSerial
                 return (
-                  <div
-                    key={c.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      width: '100%',
-                    }}
-                  >
-                    {/* Manual Reordering Buttons for Cheques */}
-                    {chequeSort === 'manual' ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flexShrink: 0 }}>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            moveChequeUp(c.id)
-                          }}
-                          disabled={idx === 0}
-                          style={{
-                            width: 26,
-                            height: 24,
-                            borderRadius: 6,
-                            border: '1px solid rgba(255, 255, 255, 0.2)',
-                            background: 'rgba(255, 255, 255, 0.08)',
-                            color: idx === 0 ? 'rgba(255, 255, 255, 0.2)' : 'var(--hy-text)',
-                            cursor: idx === 0 ? 'default' : 'pointer',
-                            display: 'grid',
-                            placeItems: 'center',
-                            fontSize: 11.5,
-                          }}
-                          title="انتقال چک به بالا"
-                        >
-                          ▲
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            moveChequeDown(c.id)
-                          }}
-                          disabled={idx === arr.length - 1}
-                          style={{
-                            width: 26,
-                            height: 24,
-                            borderRadius: 6,
-                            border: '1px solid rgba(255, 255, 255, 0.2)',
-                            background: 'rgba(255, 255, 255, 0.08)',
-                            color: idx === arr.length - 1 ? 'rgba(255, 255, 255, 0.2)' : 'var(--hy-text)',
-                            cursor: idx === arr.length - 1 ? 'default' : 'pointer',
-                            display: 'grid',
-                            placeItems: 'center',
-                            fontSize: 11.5,
-                          }}
-                          title="انتقال چک به پایین"
-                        >
-                          ▼
-                        </button>
-                      </div>
-                    ) : null}
-
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      {/* Swipe Row for Cheques */}
-                      <SwipeRow
-                        onEdit={
-                          isShared
-                            ? undefined
-                            : () => {
-                                setEditingCheque(c)
-                                setChequeSheetOpen(true)
-                              }
-                        }
-                        onDelete={isShared ? undefined : () => void handleDeleteCheque(c.id)}
+                  <div className="chb-detail-wrap">
+                    <div className="chb-detail-nav">
+                      <button
+                        type="button"
+                        className="chb-back-btn"
+                        onClick={() => {
+                          setSelectedBookId(null)
+                          setBookLeafFilter('all')
+                        }}
                       >
-                        <div
-                          className={`plan-card lg-row${isDueToday ? ' highlight-due-today' : ''}`}
-                          style={{ textAlign: 'right', cursor: 'pointer', width: '100%' }}
-                          onClick={() => {
-                            if (isShared) {
-                              setSelectedSharedAsset({ kind: 'cheque', cheque: c })
-                            } else {
-                              setEditingCheque(c)
-                              setChequeSheetOpen(true)
-                            }
-                          }}
-                        >
-                          <div className="plan-top">
-                            <div>
-                              <div className="plan-name" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                <span>{c.direction === 'payable' ? '📤' : '📥'}</span>
-                                <span>{c.party}</span>
-                                <span style={{ fontSize: 11, color: 'var(--hy-text-tertiary)', fontWeight: 'normal' }}>
-                                  ({c.bankName})
-                                </span>
-                                {isShared ? (
-                                  <span
-                                    style={{
-                                      fontSize: 11.5,
-                                      padding: '2px 7px',
-                                      borderRadius: 6,
-                                      background: 'rgba(16, 185, 129, 0.16)',
-                                      color: 'var(--hy-income, #10b981)',
-                                      fontWeight: 700,
-                                    }}
-                                  >
-                                    🤝 مشترک ({c.ownerDisplayName || 'کاربر'})
-                                  </span>
-                                ) : null}
-                              </div>
-                              <div className="plan-meta">
-                                {isCleared
-                                  ? `وصول شده در تاریخ: ${c.clearedAt ? formatPersianDateFull(c.clearedAt) : 'نامشخص'}`
-                                  : isDueToday
-                                    ? <span style={{ color: '#c2410c', fontWeight: 800 }}>🔔 سررسید شده (امروز) · {formatPersianDateFull(c.dueDate)}</span>
-                                    : `سررسید: ${formatPersianDateFull(c.dueDate)}`}
-                                {c.sayadId ? ` · صیاد: ${toFaDigits(c.sayadId.slice(-4))}` : ''}
-                              </div>
-                            </div>
-                            <div className="plan-right">
-                              <span className={`badge ${isOverdue ? 'overdue' : isDueToday ? 'due-today' : statusMeta.className}`}>
-                                {isOverdue ? 'معوق' : isDueToday ? 'سررسید امروز' : statusMeta.label}
-                              </span>
-                              <div className={`plan-amount ${c.direction === 'payable' ? 'down' : 'up'}`}>
-                                {formatMoney(c.amount)}
-                              </div>
-                            </div>
-                          </div>
-                          {c.note ? (
-                            <div style={{ fontSize: 12, color: 'var(--hy-text-secondary)', marginTop: 6 }}>
-                              بابت: {c.note}
-                            </div>
-                          ) : null}
+                        ← بازگشت به دسته‌چک‌ها
+                      </button>
+                      <button
+                        type="button"
+                        className="chb-del-book-btn"
+                        onClick={async () => {
+                          const hasIssued = stats.issued > 0
+                          const msg = hasIssued
+                            ? 'این دسته چک حذف شود؟ (چک‌های صادرشده در لیست چک‌ها باقی می‌مانند و فقط برگ‌های صادر نشده حذف می‌شوند)'
+                            : 'آیا از حذف کامل این دسته چک مطمئن هستید؟'
+                          if (!confirm(msg)) return
+                          await deleteChequeBook(selectedBook.id, 'keep-issued')
+                          setSelectedBookId(null)
+                          notifyUser('دسته چک حذف شد')
+                        }}
+                      >
+                        🗑 حذف
+                      </button>
+                    </div>
 
-                          <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            {isShared ? (
-                              <button
-                                type="button"
-                                className="cat-mini"
-                                style={{ fontSize: 11, padding: '4px 10px' }}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  setSelectedSharedAsset({ kind: 'cheque', cheque: c })
-                                }}
-                              >
-                                ℹ️ جزئیات اشتراک
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className="cat-mini"
-                                style={{ background: 'rgba(14, 165, 233, 0.15)', color: 'var(--hy-teal)', fontSize: 11, padding: '4px 10px' }}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  window.dispatchEvent(
-                                    new CustomEvent('hy-open-share', {
-                                      detail: {
-                                        kind: 'cheque',
-                                        item: {
-                                          id: c.id,
-                                          name: `چک ${c.party}`,
-                                          party: c.party,
-                                          bankName: c.bankName,
-                                          direction: c.direction,
-                                          amount: c.amount,
-                                          dueDate: c.dueDate,
-                                          status: c.status,
-                                          sayadId: c.sayadId,
-                                          note: c.note,
-                                          clearedAt: c.clearedAt,
-                                          details: serializeChequeShareDetails(c),
-                                        },
-                                      },
-                                    }),
-                                  )
-                                }}
-                              >
-                                🤝 اشتراک
-                              </button>
-                            )}
-
-                            {/* Restore Cleared Cheque to Active */}
-                            {isCleared && !isShared ? (
-                              <button
-                                type="button"
-                                className="cat-mini"
-                                style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#2563eb', fontSize: 11, padding: '4px 10px' }}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  void handleRestoreChequeToPending(c)
-                                }}
-                              >
-                                ↩️ بازگردانی به چک‌های جاری (معلق)
-                              </button>
-                            ) : null}
+                    {/* Vibrant Chequebook Hero */}
+                    <div className="chb-hero-card" style={{ background: accent.gradient }}>
+                      <div className="chb-hero-top">
+                        <div>
+                          <div className="chb-hero-title">{selectedBook.title}</div>
+                          <div className="chb-hero-sub">
+                            {selectedBook.bankName} · سریال{' '}
+                            <span dir="ltr">{firstSerial} — {lastSerial}</span>
                           </div>
                         </div>
-                      </SwipeRow>
+                        <span className="chb-hero-count">{toFaDigits(stats.total)} برگ</span>
+                      </div>
+
+                      {/* Segmented At-a-glance Bar */}
+                      <div className="chb-progress-track is-on-dark" aria-label="وضعیت برگ‌های دسته چک">
+                        {stats.cleared > 0 && (
+                          <span style={{ flex: stats.cleared, background: '#34d399' }} />
+                        )}
+                        {stats.guarantee > 0 && (
+                          <span style={{ flex: stats.guarantee, background: '#fbbf24' }} />
+                        )}
+                        {stats.pending > 0 && (
+                          <span style={{ flex: stats.pending, background: '#38bdf8' }} />
+                        )}
+                        {stats.bounced > 0 && (
+                          <span style={{ flex: stats.bounced, background: '#fb7185' }} />
+                        )}
+                        {stats.unissued > 0 && (
+                          <span style={{ flex: stats.unissued, background: 'rgba(255,255,255,0.28)' }} />
+                        )}
+                      </div>
+
+                      <div className="chb-hero-stats">
+                        <span>✅ پاس‌شده: {toFaDigits(stats.cleared)}</span>
+                        <span>🛡️ ضمانت: {toFaDigits(stats.guarantee)}</span>
+                        <span>⏳ در جریان: {toFaDigits(stats.pending)}</span>
+                        <span>⚠️ برگشتی: {toFaDigits(stats.bounced)}</span>
+                        <span>📄 صادر نشده: {toFaDigits(stats.unissued)}</span>
+                      </div>
                     </div>
+
+                    {/* Leaf Status Filter Pills */}
+                    <div className="chb-filter-strip">
+                      <button
+                        type="button"
+                        className={`chb-filter-pill${bookLeafFilter === 'all' ? ' active' : ''}`}
+                        onClick={() => setBookLeafFilter('all')}
+                      >
+                        همه ({toFaDigits(stats.total)})
+                      </button>
+                      {(
+                        ['cleared', 'guarantee', 'pending', 'bounced', 'unissued'] as ChequeStatus[]
+                      ).map((st) => {
+                        const meta = CHEQUE_STATUS_META[st]
+                        const count = stats[st]
+                        const active = bookLeafFilter === st
+                        return (
+                          <button
+                            key={st}
+                            type="button"
+                            className={`chb-filter-pill${active ? ' active' : ''}`}
+                            style={
+                              active
+                                ? { background: meta.bg, color: meta.color, borderColor: meta.border }
+                                : undefined
+                            }
+                            onClick={() => setBookLeafFilter(st)}
+                          >
+                            <span
+                              className="chb-status-dot"
+                              style={{ background: meta.color }}
+                              aria-hidden="true"
+                            />
+                            {meta.shortLabel} ({toFaDigits(count)})
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {/* At-a-glance Leaf Rows */}
+                    {filteredBookLeaves.length === 0 ? (
+                      <div className="empty-state" style={{ padding: '24px 16px' }}>
+                        <p className="sheet-sub">برگ چکی با این وضعیت در این دسته چک وجود ندارد.</p>
+                      </div>
+                    ) : (
+                      <div className="chb-leaf-list">
+                        {filteredBookLeaves.map((leaf, i) => {
+                          const meta = CHEQUE_STATUS_META[leaf.status]
+                          const leafNum = leaf.leafIndex ?? i + 1
+                          const isUnissued = leaf.status === 'unissued'
+                          const isGuarantee = leaf.status === 'guarantee'
+                          const isOverdue = leaf.status === 'pending' && Boolean(leaf.dueDate) && leaf.dueDate < today
+                          const primaryDesc = leaf.party?.trim()
+                            ? leaf.party.trim()
+                            : isUnissued
+                              ? 'برگ سفید'
+                              : isGuarantee
+                                ? 'چک ضمانت'
+                                : 'بدون نام طرف حساب'
+                          const shortDesc = leaf.note?.trim() || meta.defaultNote
+
+                          return (
+                            <button
+                              key={leaf.id}
+                              type="button"
+                              className="chb-leaf-row"
+                              style={{ borderRightColor: isOverdue ? '#e11d48' : meta.color }}
+                              onClick={() => {
+                                setEditingCheque(leaf)
+                                setChequeSheetOpen(true)
+                              }}
+                            >
+                              <div className="chb-leaf-main">
+                                <div className="chb-leaf-head">
+                                  <span className="chb-leaf-index">برگ {toFaDigits(leafNum)}</span>
+                                  <span className="chb-leaf-serial" dir="ltr">
+                                    {leaf.serialNumber || '—'}
+                                  </span>
+                                  <span
+                                    className="chb-leaf-badge"
+                                    style={{
+                                      color: isOverdue ? '#e11d48' : meta.color,
+                                      background: isOverdue ? 'rgba(244, 63, 94, 0.14)' : meta.bg,
+                                      borderColor: isOverdue ? 'rgba(244, 63, 94, 0.36)' : meta.border,
+                                    }}
+                                  >
+                                    {isOverdue ? '⏰ معوق' : `${meta.icon} ${meta.shortLabel}`}
+                                  </span>
+                                </div>
+                                <div className="chb-leaf-desc">
+                                  <strong className={isUnissued ? 'is-muted' : ''}>{primaryDesc}</strong>
+                                  <span className="chb-leaf-note"> · {shortDesc}</span>
+                                </div>
+                              </div>
+
+                              <div className="chb-leaf-side">
+                                {leaf.amount > 0 ? (
+                                  <div
+                                    className={`chb-leaf-amount ${
+                                      leaf.direction === 'receivable' ? 'up' : 'down'
+                                    }`}
+                                  >
+                                    {formatMoney(leaf.amount)}
+                                  </div>
+                                ) : (
+                                  <div className="chb-leaf-amount is-muted">
+                                    {isUnissued ? 'ویرایش' : 'بدون مبلغ'}
+                                  </div>
+                                )}
+                                <div className="chb-leaf-date">
+                                  {leaf.status === 'cleared' && leaf.clearedAt
+                                    ? formatPersianDateFull(leaf.clearedAt)
+                                    : leaf.dueDate
+                                      ? formatPersianDateFull(leaf.dueDate)
+                                      : isGuarantee
+                                        ? 'بدون سررسید'
+                                        : '—'}
+                                </div>
+                              </div>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
                   </div>
                 )
-              })}
+              })()
+            ) : chequeBooks.length === 0 ? (
+              <div className="empty-state lg chb-empty-card">
+                <div className="empty-ico">📒</div>
+                <h2>هنوز دسته چکی نساخته‌اید</h2>
+                <p>
+                  شماره سریال شروع و تعداد برگ را وارد کنید تا کل برگ‌های دسته چک به ترتیب برایتان ساخته شود و در یک نگاه وضعیت هر برگ را ببینید.
+                </p>
+                <button
+                  className="cta-confirm"
+                  type="button"
+                  onClick={() => setChequeBookSheetOpen(true)}
+                >
+                  ＋ ساخت اولین دسته چک
+                </button>
+              </div>
+            ) : (
+              <div className="chb-books-grid">
+                {chequeBooks.map((book) => {
+                  const leaves = sortChequeBookLeaves(cheques.filter((c) => c.chequeBookId === book.id))
+                  const stats = getChequeBookStats(leaves)
+                  const accent = getChequeBookAccent(book.bankName)
+                  const firstSerial = leaves[0]?.serialNumber ?? book.startSerial
+                  const lastSerial = leaves[leaves.length - 1]?.serialNumber ?? book.startSerial
+
+                  return (
+                    <button
+                      key={book.id}
+                      type="button"
+                      className="chb-book-card"
+                      onClick={() => {
+                        setSelectedBookId(book.id)
+                        setBookLeafFilter('all')
+                      }}
+                    >
+                      <div className="chb-book-strip" style={{ background: accent.gradient }}>
+                        <div className="chb-book-strip-top">
+                          <span className="chb-book-title">{book.title}</span>
+                          <span className="chb-book-leaf-count">{toFaDigits(stats.total)} برگ</span>
+                        </div>
+                        <div className="chb-book-range" dir="ltr">
+                          {firstSerial} — {lastSerial}
+                        </div>
+                      </div>
+
+                      <div className="chb-book-body">
+                        <div className="chb-progress-track">
+                          {stats.cleared > 0 && (
+                            <span style={{ flex: stats.cleared, background: '#10b981' }} />
+                          )}
+                          {stats.guarantee > 0 && (
+                            <span style={{ flex: stats.guarantee, background: '#f59e0b' }} />
+                          )}
+                          {stats.pending > 0 && (
+                            <span style={{ flex: stats.pending, background: '#0ea5e9' }} />
+                          )}
+                          {stats.bounced > 0 && (
+                            <span style={{ flex: stats.bounced, background: '#f43f5e' }} />
+                          )}
+                          {stats.unissued > 0 && (
+                            <span style={{ flex: stats.unissued, background: 'rgba(148, 163, 184, 0.32)' }} />
+                          )}
+                        </div>
+
+                        <div className="chb-book-chips">
+                          <span className="chb-mini-stat is-cleared">
+                            ✅ {toFaDigits(stats.cleared)} پاس‌شده
+                          </span>
+                          <span className="chb-mini-stat is-guarantee">
+                            🛡️ {toFaDigits(stats.guarantee)} ضمانت
+                          </span>
+                          <span className="chb-mini-stat is-bounced">
+                            ⚠️ {toFaDigits(stats.bounced)} برگشتی
+                          </span>
+                          <span className="chb-mini-stat is-unissued">
+                            📄 {toFaDigits(stats.unissued)} صادر نشده
+                          </span>
+                        </div>
+
+                        <div className="chb-book-foot">
+                          <span>{book.bankName}</span>
+                          <span className="chb-book-open-hint">مشاهده برگ‌ها ←</span>
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )
+          ) : (
+            /* ── SINGLE CHEQUES LIST VIEW ── */
+            <div>
+              {/* Cheque Totals KPI */}
+              <div className="chb-kpi-grid">
+                <div className="home-kpi lg chb-kpi-card">
+                  <span>پرداختی در جریان</span>
+                  <strong className="down">{formatMoney(totalPayablePending)}</strong>
+                  <small>
+                    {toFaDigits(activeCheques.filter((c) => c.direction === 'payable' && c.status === 'pending').length)} فقره
+                  </small>
+                </div>
+                <div className="home-kpi lg chb-kpi-card">
+                  <span>دریافتی در جریان</span>
+                  <strong className="up">{formatMoney(totalReceivablePending)}</strong>
+                  <small>
+                    {toFaDigits(activeCheques.filter((c) => c.direction === 'receivable' && c.status === 'pending').length)} فقره
+                  </small>
+                </div>
+              </div>
+
+              {/* Filter Pills */}
+              <div className="chb-filter-strip">
+                <button
+                  className={`chb-filter-pill${chequeFilter === 'all' ? ' active' : ''}`}
+                  type="button"
+                  onClick={() => setChequeFilter('all')}
+                >
+                  جاری ({toFaDigits(activeCheques.length)})
+                </button>
+                <button
+                  className={`chb-filter-pill${chequeFilter === 'payable' ? ' active' : ''}`}
+                  type="button"
+                  onClick={() => setChequeFilter('payable')}
+                >
+                  پرداختی ({toFaDigits(activeCheques.filter((c) => c.direction === 'payable').length)})
+                </button>
+                <button
+                  className={`chb-filter-pill${chequeFilter === 'receivable' ? ' active' : ''}`}
+                  type="button"
+                  onClick={() => setChequeFilter('receivable')}
+                >
+                  دریافتی ({toFaDigits(activeCheques.filter((c) => c.direction === 'receivable').length)})
+                </button>
+                <button
+                  className={`chb-filter-pill${chequeFilter === 'guarantee' ? ' active' : ''}`}
+                  type="button"
+                  style={
+                    chequeFilter === 'guarantee'
+                      ? { background: CHEQUE_STATUS_META.guarantee.bg, color: CHEQUE_STATUS_META.guarantee.color, borderColor: CHEQUE_STATUS_META.guarantee.border }
+                      : undefined
+                  }
+                  onClick={() => setChequeFilter('guarantee')}
+                >
+                  🛡️ ضمانت ({toFaDigits(guaranteeCheques.length)})
+                </button>
+                <button
+                  className={`chb-filter-pill${chequeFilter === 'bounced' ? ' active' : ''}`}
+                  type="button"
+                  style={
+                    chequeFilter === 'bounced'
+                      ? { background: CHEQUE_STATUS_META.bounced.bg, color: CHEQUE_STATUS_META.bounced.color, borderColor: CHEQUE_STATUS_META.bounced.border }
+                      : undefined
+                  }
+                  onClick={() => setChequeFilter('bounced')}
+                >
+                  ⚠️ برگشتی ({toFaDigits(bouncedCheques.length)})
+                </button>
+                <button
+                  className={`chb-filter-pill${chequeFilter === 'cleared' ? ' active' : ''}`}
+                  type="button"
+                  style={
+                    chequeFilter === 'cleared'
+                      ? { background: CHEQUE_STATUS_META.cleared.bg, color: CHEQUE_STATUS_META.cleared.color, borderColor: CHEQUE_STATUS_META.cleared.border }
+                      : undefined
+                  }
+                  onClick={() => setChequeFilter('cleared')}
+                >
+                  ✅ پاس‌شده ({toFaDigits(clearedCheques.length)})
+                </button>
+              </div>
+
+              {/* Sort Bar */}
+              {issuedCheques.length > 0 && (
+                <div className="chb-sort-bar">
+                  <span>سورت:</span>
+                  <div className="chb-sort-btns">
+                    <button
+                      type="button"
+                      className={`cat-mini${chequeSort === 'due-date' ? ' active' : ''}`}
+                      onClick={() => setChequeSort('due-date')}
+                    >
+                      سررسید
+                    </button>
+                    <button
+                      type="button"
+                      className={`cat-mini${chequeSort === 'overdue' ? ' active' : ''}`}
+                      onClick={() => setChequeSort('overdue')}
+                    >
+                      معوق
+                    </button>
+                    <button
+                      type="button"
+                      className={`cat-mini${chequeSort === 'amount' ? ' active' : ''}`}
+                      onClick={() => setChequeSort('amount')}
+                    >
+                      مبلغ
+                    </button>
+                    <button
+                      type="button"
+                      className={`cat-mini${chequeSort === 'manual' ? ' active' : ''}`}
+                      onClick={() => setChequeSort('manual')}
+                    >
+                      دستی
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {issuedCheques.length === 0 ? (
+                <div className="empty-state lg chb-empty-card">
+                  <div className="empty-ico">🧾</div>
+                  <h2>چکی ثبت نشده است</h2>
+                  <p>چک‌های پرداختی، دریافتی یا ضمانت را ثبت کنید یا یک دسته چک کامل بسازید.</p>
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                    <button
+                      className="cta-confirm"
+                      type="button"
+                      onClick={() => {
+                        setEditingCheque(undefined)
+                        setChequeSheetOpen(true)
+                      }}
+                    >
+                      ＋ ثبت اولین چک
+                    </button>
+                    <button
+                      className="chb-action-btn is-secondary"
+                      type="button"
+                      style={{ padding: '10px 16px', fontSize: 13 }}
+                      onClick={() => setChequeBookSheetOpen(true)}
+                    >
+                      📒 ساخت دسته چک
+                    </button>
+                  </div>
+                </div>
+              ) : sortedCheques.length === 0 ? (
+                <div className="empty-state" style={{ padding: '24px 16px', margin: '10px 0' }}>
+                  <p className="sheet-sub">
+                    {chequeFilter === 'cleared'
+                      ? 'هنوز چکی به عنوان پاس‌شده ثبت نشده است.'
+                      : 'چکی در این دسته یافت نشد.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="plan-list">
+                  {sortedCheques.map((c, idx, arr) => {
+                    const statusMeta = CHEQUE_STATUS_META[c.status]
+                    const isOverdue = c.status === 'pending' && Boolean(c.dueDate) && c.dueDate < today
+                    const isDueToday = c.status === 'pending' && Boolean(c.dueDate) && c.dueDate === today
+                    const isCleared = c.status === 'cleared'
+                    const isGuarantee = c.status === 'guarantee'
+                    const isShared = isIncomingSharedAsset(c, myUserId)
+                    const linkedBook = c.chequeBookId ? chequeBooks.find((b) => b.id === c.chequeBookId) : undefined
+
+                    return (
+                      <div
+                        key={c.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          width: '100%',
+                        }}
+                      >
+                        {chequeSort === 'manual' ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                moveChequeUp(c.id)
+                              }}
+                              disabled={idx === 0}
+                              className="chb-move-btn"
+                              title="انتقال چک به بالا"
+                            >
+                              ▲
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                moveChequeDown(c.id)
+                              }}
+                              disabled={idx === arr.length - 1}
+                              className="chb-move-btn"
+                              title="انتقال چک به پایین"
+                            >
+                              ▼
+                            </button>
+                          </div>
+                        ) : null}
+
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <SwipeRow
+                            onEdit={
+                              isShared
+                                ? undefined
+                                : () => {
+                                    setEditingCheque(c)
+                                    setChequeSheetOpen(true)
+                                  }
+                            }
+                            onDelete={isShared ? undefined : () => void handleDeleteCheque(c.id)}
+                          >
+                            <div
+                              className={`plan-card lg-row chb-cheque-card${isDueToday ? ' highlight-due-today' : ''}`}
+                              style={{
+                                textAlign: 'right',
+                                cursor: 'pointer',
+                                width: '100%',
+                                borderRightColor: isOverdue ? '#e11d48' : statusMeta.color,
+                              }}
+                              onClick={() => {
+                                if (isShared) {
+                                  setSelectedSharedAsset({ kind: 'cheque', cheque: c })
+                                } else {
+                                  setEditingCheque(c)
+                                  setChequeSheetOpen(true)
+                                }
+                              }}
+                            >
+                              <div className="plan-top">
+                                <div style={{ minWidth: 0, flex: 1 }}>
+                                  <div className="plan-name" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                    <span>{c.direction === 'payable' ? '📤' : '📥'}</span>
+                                    <span>{c.party || (isGuarantee ? 'چک ضمانت' : c.bankName)}</span>
+                                    <span style={{ fontSize: 11, color: 'var(--hy-text-tertiary)', fontWeight: 'normal' }}>
+                                      ({c.bankName})
+                                    </span>
+                                    {c.serialNumber ? (
+                                      <span className="chb-inline-serial" dir="ltr">
+                                        #{c.serialNumber}
+                                      </span>
+                                    ) : null}
+                                    {isShared ? (
+                                      <span
+                                        style={{
+                                          fontSize: 10.5,
+                                          padding: '2px 7px',
+                                          borderRadius: 6,
+                                          background: 'rgba(16, 185, 129, 0.16)',
+                                          color: 'var(--hy-income, #10b981)',
+                                          fontWeight: 700,
+                                        }}
+                                      >
+                                        🤝 مشترک ({c.ownerDisplayName || 'کاربر'})
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className="plan-meta">
+                                    {isCleared
+                                      ? `وصول شده: ${c.clearedAt ? formatPersianDateFull(c.clearedAt) : 'نامشخص'}`
+                                      : isDueToday
+                                        ? <span style={{ color: '#c2410c', fontWeight: 800 }}>🔔 سررسید امروز · {formatPersianDateFull(c.dueDate)}</span>
+                                        : c.dueDate
+                                          ? `سررسید: ${formatPersianDateFull(c.dueDate)}`
+                                          : 'بدون تاریخ سررسید'}
+                                    {c.sayadId ? ` · صیاد: ${toFaDigits(c.sayadId.slice(-4))}` : ''}
+                                    {linkedBook ? ` · ${linkedBook.title}` : ''}
+                                  </div>
+                                </div>
+                                <div className="plan-right">
+                                  <span
+                                    className="chb-leaf-badge"
+                                    style={{
+                                      color: isOverdue ? '#e11d48' : statusMeta.color,
+                                      background: isOverdue ? 'rgba(244, 63, 94, 0.14)' : statusMeta.bg,
+                                      borderColor: isOverdue ? 'rgba(244, 63, 94, 0.36)' : statusMeta.border,
+                                    }}
+                                  >
+                                    {isOverdue ? '⏰ معوق' : isDueToday ? '🔔 امروز' : `${statusMeta.icon} ${statusMeta.shortLabel}`}
+                                  </span>
+                                  <div className={`plan-amount ${c.direction === 'payable' ? 'down' : 'up'}`}>
+                                    {c.amount > 0 ? formatMoney(c.amount) : 'بدون مبلغ'}
+                                  </div>
+                                </div>
+                              </div>
+                              {c.note ? (
+                                <div style={{ fontSize: 12, color: 'var(--hy-text-secondary)', marginTop: 6 }}>
+                                  بابت: {c.note}
+                                </div>
+                              ) : null}
+
+                              <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                {isShared ? (
+                                  <button
+                                    type="button"
+                                    className="cat-mini"
+                                    style={{ fontSize: 11, padding: '4px 10px' }}
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      setSelectedSharedAsset({ kind: 'cheque', cheque: c })
+                                    }}
+                                  >
+                                    ℹ️ جزئیات اشتراک
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="cat-mini"
+                                    style={{ background: 'rgba(14, 165, 233, 0.15)', color: 'var(--hy-teal)', fontSize: 11, padding: '4px 10px' }}
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      window.dispatchEvent(
+                                        new CustomEvent('hy-open-share', {
+                                          detail: {
+                                            kind: 'cheque',
+                                            item: {
+                                              id: c.id,
+                                              name: `چک ${c.party || c.bankName}`,
+                                              party: c.party,
+                                              bankName: c.bankName,
+                                              direction: c.direction,
+                                              amount: c.amount,
+                                              dueDate: c.dueDate,
+                                              status: c.status,
+                                              sayadId: c.sayadId,
+                                              note: c.note,
+                                              clearedAt: c.clearedAt,
+                                              details: serializeChequeShareDetails(c),
+                                            },
+                                          },
+                                        }),
+                                      )
+                                    }}
+                                  >
+                                    🤝 اشتراک
+                                  </button>
+                                )}
+
+                                {isCleared && !isShared ? (
+                                  <button
+                                    type="button"
+                                    className="cat-mini"
+                                    style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#2563eb', fontSize: 11, padding: '4px 10px' }}
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      void handleRestoreChequeToPending(c)
+                                    }}
+                                  >
+                                    ↩️ بازگردانی به در جریان
+                                  </button>
+                                ) : null}
+                              </div>
+                            </div>
+                          </SwipeRow>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1817,9 +2192,21 @@ export function InstallmentsPage({
       {chequeSheetOpen ? (
         <ChequeSheet
           cheque={editingCheque}
+          initialChequeBookId={chequeSubView === 'books' && selectedBookId ? selectedBookId : undefined}
           onClose={() => {
             setChequeSheetOpen(false)
             setEditingCheque(undefined)
+          }}
+        />
+      ) : null}
+
+      {chequeBookSheetOpen ? (
+        <ChequeBookSheet
+          onClose={() => setChequeBookSheetOpen(false)}
+          onCreated={(book) => {
+            setChequeSubView('books')
+            setSelectedBookId(book.id)
+            setBookLeafFilter('all')
           }}
         />
       ) : null}

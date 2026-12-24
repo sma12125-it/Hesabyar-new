@@ -840,7 +840,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
       })
     }
 
-    for (const c of cheques.filter((c) => c.status === 'pending')) {
+    for (const c of cheques.filter((c) => c.status === 'pending' && Boolean(c.dueDate))) {
       const isOverdue = compareIso(c.dueDate, today) < 0
       const isDueToday = compareIso(c.dueDate, today) === 0
       list.push({

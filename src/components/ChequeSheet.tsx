@@ -2,52 +2,46 @@ import { useState } from 'react'
 import { DateField } from './DateField'
 import { AmountField } from './AmountField'
 import { WindowPopup } from './WindowPopup'
+import {
+  CHEQUE_STATUS_META,
+  CHEQUE_STATUS_ORDER,
+  COMMON_CHEQUE_BANKS,
+} from '../lib/cheques'
 import { todayIso } from '../lib/iso'
-import { digitsOnly } from '../lib/money'
+import { digitsOnly, toFaDigits } from '../lib/money'
 import { notifyUser } from '../lib/sync'
 import { getStableUserId, isIncomingSharedAsset, serializeChequeShareDetails } from '../lib/userShare'
 import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
 import type { Cheque, ChequeDirection, ChequeStatus } from '../types'
 
-const COMMON_BANKS = [
-  'بانک ملی',
-  'بانک ملت',
-  'بانک صادرات',
-  'بانک تجارت',
-  'بانک سپه',
-  'بانک پاسارگاد',
-  'بانک سامان',
-  'بانک پارسیان',
-  'بلوبانک',
-  'بانک رسالت',
-  'بانک آینده',
-  'بانک شهر',
-  'بانک مسکن',
-  'بانک کشاورزی',
-  'بانک رفاه',
-]
-
 export function ChequeSheet({
   cheque,
+  initialChequeBookId,
   onClose,
   onMinimize,
 }: {
   cheque?: Cheque
+  initialChequeBookId?: string
   onClose: () => void
   onMinimize?: () => void
 }) {
-  const { saveCheque, deleteCheque } = useExtras()
+  const { saveCheque, deleteCheque, chequeBooks } = useExtras()
   const { activeAccounts, addQuickEntry } = useStore()
+
+  const initialBookId = cheque?.chequeBookId ?? initialChequeBookId ?? ''
+  const initialBook = chequeBooks.find((b) => b.id === initialBookId)
 
   const [direction, setDirection] = useState<ChequeDirection>(cheque?.direction ?? 'payable')
   const [amount, setAmount] = useState(cheque?.amount ?? 0)
   const [sayadId, setSayadId] = useState(cheque?.sayadId ?? '')
-  const [bankName, setBankName] = useState(cheque?.bankName ?? COMMON_BANKS[0])
-  const [dueDate, setDueDate] = useState(cheque?.dueDate ?? todayIso())
-  const [party, setParty] = useState(cheque?.party ?? '')
+  const [bankName, setBankName] = useState(cheque?.bankName ?? initialBook?.bankName ?? COMMON_CHEQUE_BANKS[0])
   const [status, setStatus] = useState<ChequeStatus>(cheque?.status ?? 'pending')
-  const [accountId, setAccountId] = useState(cheque?.accountId ?? activeAccounts[0]?.id ?? '')
+  const [dueDate, setDueDate] = useState(cheque?.dueDate ?? (cheque?.status === 'guarantee' || cheque?.status === 'unissued' ? '' : todayIso()))
+  const [party, setParty] = useState(cheque?.party ?? '')
+  const [accountId, setAccountId] = useState(cheque?.accountId ?? initialBook?.accountId ?? activeAccounts[0]?.id ?? '')
+  const [serialNumber, setSerialNumber] = useState(cheque?.serialNumber ?? '')
+  const [chequeBookId, setChequeBookId] = useState(initialBookId)
   const [note, setNote] = useState(cheque?.note ?? '')
   const [createTxOnClear, setCreateTxOnClear] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -55,52 +49,79 @@ export function ChequeSheet({
 
   const isEdit = Boolean(cheque)
   const isIncomingShared = isIncomingSharedAsset(cheque, getStableUserId())
+  const isOptionalFieldsStatus = status === 'guarantee' || status === 'unissued'
+
+  const canSubmit = isOptionalFieldsStatus
+    ? true
+    : amount > 0 && Boolean(party.trim()) && Boolean(dueDate)
+
+  function handleSelectStatus(next: ChequeStatus) {
+    setStatus(next)
+    setError(null)
+    // When switching to guarantee/unissued keep current date optional; when switching to active status default today if blank
+    if ((next === 'pending' || next === 'cleared' || next === 'bounced') && !dueDate) {
+      setDueDate(todayIso())
+    }
+  }
 
   async function handleSave() {
     setError(null)
-    if (amount <= 0) {
-      setError('لطفاً مبلغ معتبری وارد کنید.')
-      return
-    }
-    if (!party.trim()) {
-      setError(direction === 'payable' ? 'نام گیرنده را وارد کنید.' : 'نام صادرکننده را وارد کنید.')
-      return
+    if (!isOptionalFieldsStatus) {
+      if (amount <= 0) {
+        setError('لطفاً مبلغ معتبری وارد کنید.')
+        return
+      }
+      if (!party.trim()) {
+        setError(direction === 'payable' ? 'نام گیرنده را وارد کنید.' : 'نام صادرکننده را وارد کنید.')
+        return
+      }
+      if (!dueDate) {
+        setError('لطفاً تاریخ سررسید چک را انتخاب کنید.')
+        return
+      }
     }
 
     setSaving(true)
     try {
-      let txId = cheque?.transactionId
+      const txId = cheque?.transactionId
 
-      // If user marks as cleared right now and wants an expense/income record
-      if (createTxOnClear && status === 'cleared' && !txId && accountId) {
+      if (createTxOnClear && status === 'cleared' && !txId && accountId && amount > 0) {
         const kind = direction === 'payable' ? 'expense' : 'income'
-        const txNote = `وصول چک صیادی (${party}) - ${note || bankName}`
+        const txNote = `وصول چک صیادی (${party || bankName}) - ${note || bankName}`
         await addQuickEntry({
           kind,
           amount,
           accountId,
           categoryId: direction === 'payable' ? 'other-exp' : 'other-inc',
           note: txNote,
-          date: dueDate,
+          date: dueDate || todayIso(),
         })
       }
+
+      const normalizedParty =
+        status === 'unissued'
+          ? party.trim()
+          : party.trim() || (status === 'guarantee' ? 'چک ضمانت' : '')
 
       await saveCheque({
         id: cheque?.id,
         direction,
-        amount,
+        amount: Math.max(0, amount),
         sayadId: digitsOnly(sayadId),
         bankName,
-        dueDate,
-        party: party.trim(),
+        dueDate: isOptionalFieldsStatus && !dueDate ? '' : dueDate,
+        party: normalizedParty,
         status,
         accountId: accountId || undefined,
         note: note.trim(),
         transactionId: txId,
         clearedAt: status === 'cleared' ? (cheque?.clearedAt ?? todayIso()) : undefined,
+        chequeBookId: chequeBookId || undefined,
+        serialNumber: serialNumber.trim() || undefined,
+        leafIndex: cheque?.leafIndex,
       })
 
-      notifyUser(isEdit ? 'چک به‌روزرسانی شد' : 'چک جدید ثبت شد')
+      notifyUser(isEdit ? 'اطلاعات چک به‌روزرسانی شد' : 'چک جدید ثبت شد')
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در ثبت چک')
@@ -124,16 +145,22 @@ export function ChequeSheet({
     }
   }
 
+  const popupSubtitle = cheque?.serialNumber
+    ? `سریال ${toFaDigits(cheque.serialNumber)}${cheque.leafIndex ? ` · برگ ${toFaDigits(cheque.leafIndex)}` : ''}`
+    : direction === 'payable'
+      ? 'چک پرداختی (صادره)'
+      : 'چک دریافتی'
+
   return (
     <WindowPopup
-      title={isEdit ? 'ویرایش چک صیادی' : 'ثبت چک صیادی'}
-      subtitle={direction === 'payable' ? 'چک پرداختی (صادره)' : 'چک دریافتی'}
+      title={isEdit ? 'ویرایش اطلاعات چک' : 'ثبت چک جدید'}
+      subtitle={popupSubtitle}
       icon="🧾"
       isOpen={true}
       onClose={onClose}
       onMinimize={onMinimize}
       defaultWidth={540}
-      defaultHeight={680}
+      defaultHeight={720}
       footer={
         isIncomingShared ? (
           <button className="home-pill ghost" type="button" onClick={onClose} style={{ width: '100%', justifyContent: 'center' }}>
@@ -152,7 +179,7 @@ export function ChequeSheet({
                 حذف
               </button>
             ) : null}
-            {isEdit && cheque ? (
+            {isEdit && cheque && cheque.status !== 'unissued' ? (
               <button
                 className="cat-mini"
                 type="button"
@@ -165,7 +192,7 @@ export function ChequeSheet({
                         kind: 'cheque',
                         item: {
                           id: cheque.id,
-                          name: `چک ${cheque.party}`,
+                          name: `چک ${cheque.party || cheque.bankName}`,
                           party: cheque.party,
                           bankName: cheque.bankName,
                           direction: cheque.direction,
@@ -189,7 +216,7 @@ export function ChequeSheet({
             <button
               className="cta-confirm"
               type="button"
-              disabled={saving || amount <= 0 || !party.trim()}
+              disabled={saving || !canSubmit}
               onClick={() => void handleSave()}
               style={{ flex: 1 }}
             >
@@ -199,8 +226,12 @@ export function ChequeSheet({
         )
       }
     >
-      <div className="sheet-body-scroll" style={{ padding: '4px 0 16px' }}>
-        {error ? <div className="banner error"><span>{error}</span></div> : null}
+      <div className="sheet-body-scroll chb-sheet-body">
+        {error ? (
+          <div className="banner error" style={{ marginBottom: 10 }}>
+            <span>{error}</span>
+          </div>
+        ) : null}
 
         {isIncomingShared && cheque ? (
           <div className="banner archive" style={{ marginBottom: 12 }}>
@@ -209,8 +240,51 @@ export function ChequeSheet({
           </div>
         ) : null}
 
+        {/* Status Quick Picker */}
+        <div className="chb-status-picker-wrap">
+          <div className="chb-section-label">وضعیت چک</div>
+          <div className="chb-status-grid" role="radiogroup" aria-label="وضعیت چک">
+            {CHEQUE_STATUS_ORDER.map((s) => {
+              const meta = CHEQUE_STATUS_META[s]
+              const active = status === s
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={isIncomingShared}
+                  className={`chb-status-choice${active ? ' is-active' : ''}`}
+                  style={
+                    active
+                      ? {
+                          color: meta.color,
+                          background: meta.bg,
+                          borderColor: meta.border,
+                        }
+                      : undefined
+                  }
+                  onClick={() => handleSelectStatus(s)}
+                >
+                  <span aria-hidden="true">{meta.icon}</span>
+                  <span>{meta.shortLabel}</span>
+                </button>
+              )
+            })}
+          </div>
+          {status === 'guarantee' ? (
+            <div className="chb-optional-hint is-guarantee">
+              🛡️ در حالت <strong>ضمانت</strong>، وارد کردن تاریخ سررسید، مبلغ و نام طرف حساب اختیاری است.
+            </div>
+          ) : status === 'unissued' ? (
+            <div className="chb-optional-hint is-unissued">
+              📄 این برگ به عنوان <strong>صادر نشده</strong> ذخیره می‌شود و هر زمان خواستید می‌توانید تکمیلش کنید.
+            </div>
+          ) : null}
+        </div>
+
         {/* Direction toggle */}
-        <div className="seg" role="tablist" style={{ marginBottom: 16 }}>
+        <div className="seg" role="tablist">
           <button
             className={`seg-btn${direction === 'payable' ? ' active' : ''}`}
             type="button"
@@ -229,113 +303,183 @@ export function ChequeSheet({
           </button>
         </div>
 
-          {/* Amount */}
-          <AmountField
-            variant="hero"
-            value={amount}
-            onChange={setAmount}
-            hint={direction === 'payable' ? 'مبلغ چک پرداختی' : 'مبلغ چک دریافتی'}
-            caret={direction === 'payable' ? 'expense' : 'income'}
-          />
+        {/* Amount */}
+        <AmountField
+          variant="hero"
+          value={amount}
+          onChange={setAmount}
+          hint={
+            isOptionalFieldsStatus
+              ? 'مبلغ چک (اختیاری)'
+              : direction === 'payable'
+                ? 'مبلغ چک پرداختی'
+                : 'مبلغ چک دریافتی'
+          }
+          caret={direction === 'payable' ? 'expense' : 'income'}
+        />
 
-          <div className="field-stack" style={{ marginTop: 12 }}>
-            <label className="field-stack">
-              <span>طرف حساب ({direction === 'payable' ? 'در وجه / گیرنده' : 'صادرکننده'})</span>
-              <input
-                className="field-input"
-                placeholder={direction === 'payable' ? 'مثلاً: شرکت الف، آقای محمدی' : 'مثلاً: علی رضایی'}
-                value={party}
+        <div className="chb-form-card">
+          <div className="chb-field-row">
+            <span className="chb-field-label">
+              طرف حساب ({direction === 'payable' ? 'در وجه / گیرنده' : 'صادرکننده'})
+              {isOptionalFieldsStatus ? ' (اختیاری)' : ' *'}
+            </span>
+            <input
+              className="chb-field-input"
+              placeholder={
+                status === 'guarantee'
+                  ? 'اختیاری (مثلاً: شرکت، موجر)'
+                  : direction === 'payable'
+                    ? 'مثلاً: شرکت الف، آقای محمدی'
+                    : 'مثلاً: علی رضایی'
+              }
+              value={party}
+              disabled={isIncomingShared}
+              onChange={(e) => setParty(e.target.value)}
+            />
+          </div>
+
+          <div className="chb-field-row">
+            <div className="chb-label-with-action">
+              <span className="chb-field-label">
+                تاریخ سررسید چک {isOptionalFieldsStatus ? '(اختیاری)' : '*'}
+              </span>
+              {isOptionalFieldsStatus && dueDate && !isIncomingShared ? (
+                <button
+                  type="button"
+                  className="chb-clear-date-btn"
+                  onClick={() => setDueDate('')}
+                >
+                  حذف تاریخ
+                </button>
+              ) : null}
+            </div>
+            {isOptionalFieldsStatus && !dueDate ? (
+              <button
+                type="button"
+                className="chb-add-date-btn"
                 disabled={isIncomingShared}
-                onChange={(e) => setParty(e.target.value)}
+                onClick={() => setDueDate(todayIso())}
+              >
+                📅 بدون تاریخ سررسید (برای افزودن تاریخ کلیک کنید)
+              </button>
+            ) : (
+              <DateField
+                label="تاریخ سررسید"
+                value={dueDate || todayIso()}
+                onChange={setDueDate}
+                variant="ledger"
               />
-            </label>
+            )}
+          </div>
 
-            <DateField label="تاریخ سررسید چک" value={dueDate} onChange={setDueDate} />
+          <div className="chb-field-row">
+            <span className="chb-field-label">بانک صادرکننده</span>
+            <select
+              className="chb-field-input"
+              value={bankName}
+              disabled={isIncomingShared}
+              onChange={(e) => setBankName(e.target.value)}
+            >
+              {COMMON_CHEQUE_BANKS.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+          </div>
 
-            <label className="field-stack">
-              <span>شناسه ۱۶ رقمی صیاد (اختیاری)</span>
+          <div className="chb-field-row">
+            <span className="chb-field-label">توضیحات کوتاه / بابت</span>
+            <input
+              className="chb-field-input"
+              placeholder={
+                status === 'guarantee'
+                  ? 'مثلاً: ضمانت قرارداد اجاره / حسن انجام کار'
+                  : 'مثلاً: قسط قرارداد، رهن خانه، خرید تجهیزات'
+              }
+              value={note}
+              disabled={isIncomingShared}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
+
+          <div className="chb-two-col">
+            <div className="chb-field-row">
+              <span className="chb-field-label">شماره سریال (اختیاری)</span>
               <input
-                className="field-input"
+                className="chb-field-input"
+                dir="ltr"
+                placeholder="مثلاً: 123401"
+                value={serialNumber}
+                disabled={isIncomingShared}
+                onChange={(e) => setSerialNumber(e.target.value)}
+              />
+            </div>
+
+            <div className="chb-field-row">
+              <span className="chb-field-label">شناسه صیاد (اختیاری)</span>
+              <input
+                className="chb-field-input"
+                dir="ltr"
                 inputMode="numeric"
                 maxLength={16}
-                placeholder="مثلاً: 1234567890123456"
+                placeholder="۱۶ رقم صیاد"
                 value={sayadId}
                 disabled={isIncomingShared}
                 onChange={(e) => setSayadId(e.target.value)}
               />
-            </label>
+            </div>
+          </div>
 
-            <label className="field-stack">
-              <span>بانک صادرکننده</span>
+          {chequeBooks.length > 0 && !isIncomingShared ? (
+            <div className="chb-field-row">
+              <span className="chb-field-label">متصل به دسته چک (اختیاری)</span>
               <select
-                className="field-input"
-                value={bankName}
-                disabled={isIncomingShared}
-                onChange={(e) => setBankName(e.target.value)}
+                className="chb-field-input"
+                value={chequeBookId}
+                onChange={(e) => setChequeBookId(e.target.value)}
               >
-                {COMMON_BANKS.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
+                <option value="">-- چک تکی (خارج از دسته چک) --</option>
+                {chequeBooks.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.title} ({b.bankName})
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
+          ) : null}
 
-            {activeAccounts.length > 0 && !isIncomingShared ? (
-              <label className="field-stack">
-                <span>حساب بانکی متصل</span>
-                <select
-                  className="field-input"
-                  value={accountId}
-                  onChange={(e) => setAccountId(e.target.value)}
-                >
-                  <option value="">-- بدون اتصال به حساب --</option>
-                  {activeAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name} ({acc.type === 'bank' ? 'بانکی' : 'نقد'})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-
-            <label className="field-stack">
-              <span>وضعیت چک</span>
+          {activeAccounts.length > 0 && !isIncomingShared ? (
+            <div className="chb-field-row">
+              <span className="chb-field-label">حساب بانکی متصل</span>
               <select
-                className="field-input"
-                value={status}
-                disabled={isIncomingShared}
-                onChange={(e) => setStatus(e.target.value as ChequeStatus)}
+                className="chb-field-input"
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
               >
-                <option value="pending">در انتظار سررسید / در جریان وصول</option>
-                <option value="cleared">پاس‌شده / وصول‌شده</option>
-                <option value="bounced">برگشت‌خورده</option>
+                <option value="">-- بدون اتصال به حساب --</option>
+                {activeAccounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name} ({acc.type === 'bank' ? 'بانکی' : 'نقد'})
+                  </option>
+                ))}
               </select>
-            </label>
+            </div>
+          ) : null}
 
-            {status === 'cleared' && !cheque?.transactionId && !isIncomingShared ? (
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--hy-text)' }}>
-                <input
-                  type="checkbox"
-                  checked={createTxOnClear}
-                  onChange={(e) => setCreateTxOnClear(e.target.checked)}
-                />
-                <span>ثبت خودکار تراکنش {direction === 'payable' ? 'هزینه' : 'درآمد'} در دفتر حساب</span>
-              </label>
-            ) : null}
-
-            <label className="field-stack">
-              <span>بابت / توضیحات</span>
+          {status === 'cleared' && !cheque?.transactionId && !isIncomingShared && amount > 0 ? (
+            <label className="chb-checkbox-row">
               <input
-                className="field-input"
-                placeholder="مثلاً: قسط قرارداد، رهن خانه، خرید تجهیزات"
-                value={note}
-                disabled={isIncomingShared}
-                onChange={(e) => setNote(e.target.value)}
+                type="checkbox"
+                checked={createTxOnClear}
+                onChange={(e) => setCreateTxOnClear(e.target.checked)}
               />
+              <span>ثبت خودکار تراکنش {direction === 'payable' ? 'هزینه' : 'درآمد'} در دفتر حساب</span>
             </label>
-          </div>
+          ) : null}
         </div>
-      </WindowPopup>
-    )
-  }
+      </div>
+    </WindowPopup>
+  )
+}

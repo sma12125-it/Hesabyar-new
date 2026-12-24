@@ -427,7 +427,20 @@ export interface ReminderSettings {
 export type CurrencyUnit = 'IRT' | 'IRR'
 
 export type ChequeDirection = 'payable' | 'receivable'
-export type ChequeStatus = 'pending' | 'cleared' | 'bounced'
+export type ChequeStatus = 'unissued' | 'pending' | 'cleared' | 'guarantee' | 'bounced'
+
+export interface ChequeBook {
+  id: string
+  title: string
+  bankName: string
+  startSerial: string
+  leafCount: number
+  accountId?: string
+  sayadSeries?: string
+  note?: string
+  createdAt: number
+  updatedAt?: number
+}
 
 export interface Cheque {
   id: string
@@ -450,6 +463,9 @@ export interface Cheque {
   ownerUserId?: string
   recipientUserId?: string
   sourceAssetId?: string
+  chequeBookId?: string
+  serialNumber?: string
+  leafIndex?: number
 }
 
 export type DebtLoanDirection = 'borrowed' | 'lent'

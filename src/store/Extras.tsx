@@ -38,8 +38,9 @@ import {
   syncSharedAssetState,
 } from '../lib/userShare'
 import { debtRepaidTotal } from '../lib/debts'
+import { generateSerialSequence } from '../lib/cheques'
 import { useStore } from './Store'
-import type { BankCard, Budget, Cheque, ChequeStatus, CurrencyUnit, DebtLoan, DongEvent, InvestmentAsset, InvestmentTransaction, ReminderSettings, SavingsGoal } from '../types'
+import type { BankCard, Budget, Cheque, ChequeBook, ChequeStatus, CurrencyUnit, DebtLoan, DongEvent, InvestmentAsset, InvestmentTransaction, ReminderSettings, SavingsGoal } from '../types'
 
 interface VaultBlob {
   salt: string
@@ -59,6 +60,7 @@ interface ExtrasValue {
   investments: InvestmentAsset[]
   dongEvents: DongEvent[]
   cheques: Cheque[]
+  chequeBooks: ChequeBook[]
   debts: DebtLoan[]
   reminders: ReminderSettings
   currencyUnit: CurrencyUnit
@@ -106,6 +108,16 @@ interface ExtrasValue {
   saveCheque: (cheque: Omit<Cheque, 'id' | 'createdAt'> & { id?: string }) => Promise<Cheque>
   deleteCheque: (id: string) => Promise<void>
   updateChequeStatus: (id: string, status: ChequeStatus, clearedDate?: string) => Promise<void>
+  createChequeBook: (input: {
+    title: string
+    bankName: string
+    startSerial: string
+    leafCount: number
+    accountId?: string
+    sayadSeries?: string
+    note?: string
+  }) => Promise<{ book: ChequeBook; leaves: Cheque[] }>
+  deleteChequeBook: (id: string, mode?: 'keep-issued' | 'remove-all') => Promise<void>
   upsertSharedCheque: (cheque: Cheque) => Promise<void>
   removeSharedCheque: (shareIdOrId: string) => Promise<void>
   saveDebt: (debt: Omit<DebtLoan, 'id' | 'createdAt'> & { id?: string }) => Promise<DebtLoan>
@@ -198,6 +210,9 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
   const chequesRef = useRef<Cheque[]>([])
   const [cheques, setCheques] = useState<Cheque[]>([])
   chequesRef.current = cheques
+  const chequeBooksRef = useRef<ChequeBook[]>([])
+  const [chequeBooks, setChequeBooks] = useState<ChequeBook[]>([])
+  chequeBooksRef.current = chequeBooks
   const debtsRef = useRef<DebtLoan[]>([])
   const [debts, setDebts] = useState<DebtLoan[]>([])
   debtsRef.current = debts
@@ -367,6 +382,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
         nextGoals,
         nextReminders,
         nextCheques,
+        nextChequeBooks,
         nextDebts,
         savedUnit,
         nextInvestments,
@@ -378,6 +394,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
         db.getKv<SavingsGoal[]>('goals'),
         db.getKv<ReminderSettings>('reminders'),
         db.getKv<Cheque[]>('cheques'),
+        db.getKv<ChequeBook[]>('chequeBooks'),
         db.getKv<DebtLoan[]>('debts'),
         db.getKv<CurrencyUnit>('currencyUnit'),
         db.getKv<InvestmentAsset[]>('investments'),
@@ -649,6 +666,9 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
 
       setCheques(initialCheques)
       chequesRef.current = initialCheques
+      const initialChequeBooks = Array.isArray(nextChequeBooks) ? nextChequeBooks : []
+      setChequeBooks(initialChequeBooks)
+      chequeBooksRef.current = initialChequeBooks
       setDebts(initialDebts)
       debtsRef.current = initialDebts
       setInvestments(initialInvestments)
@@ -1162,6 +1182,83 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const createChequeBook = useCallback(
+    async (input: {
+      title: string
+      bankName: string
+      startSerial: string
+      leafCount: number
+      accountId?: string
+      sayadSeries?: string
+      note?: string
+    }): Promise<{ book: ChequeBook; leaves: Cheque[] }> => {
+      const now = Date.now()
+      const myId = getStableUserId()
+      const count = Math.max(1, Math.min(200, Math.floor(input.leafCount) || 10))
+      const serials = generateSerialSequence(input.startSerial, count)
+      const bookId = createId('chb')
+      const book: ChequeBook = {
+        id: bookId,
+        title: input.title.trim() || `دسته چک ${input.bankName.trim()}`,
+        bankName: input.bankName.trim(),
+        startSerial: serials[0] ?? input.startSerial.trim(),
+        leafCount: count,
+        accountId: input.accountId || undefined,
+        sayadSeries: input.sayadSeries?.trim() || undefined,
+        note: input.note?.trim() || undefined,
+        createdAt: now,
+        updatedAt: now,
+      }
+      const leaves: Cheque[] = serials.map((serial, idx) => ({
+        id: createId('chq'),
+        direction: 'payable',
+        sayadId: '',
+        bankName: book.bankName,
+        amount: 0,
+        dueDate: '',
+        party: '',
+        status: 'unissued',
+        accountId: book.accountId,
+        note: '',
+        createdAt: now + idx,
+        updatedAt: now,
+        ownerUserId: myId,
+        chequeBookId: bookId,
+        serialNumber: serial,
+        leafIndex: idx + 1,
+      }))
+
+      const nextBooks = [book, ...chequeBooksRef.current]
+      const nextCheques = [...chequesRef.current, ...leaves]
+      chequeBooksRef.current = nextBooks
+      chequesRef.current = nextCheques
+      setChequeBooks(nextBooks)
+      setCheques(nextCheques)
+      await Promise.all([db.setKv('chequeBooks', nextBooks), db.setKv('cheques', nextCheques)])
+      const { notifyLocalChange } = await import('../lib/sync')
+      notifyLocalChange()
+      return { book, leaves }
+    },
+    [],
+  )
+
+  const deleteChequeBook = useCallback(async (id: string, mode: 'keep-issued' | 'remove-all' = 'keep-issued') => {
+    const nextBooks = chequeBooksRef.current.filter((b) => b.id !== id)
+    const nextCheques =
+      mode === 'remove-all'
+        ? chequesRef.current.filter((c) => c.chequeBookId !== id)
+        : chequesRef.current
+            .filter((c) => !(c.chequeBookId === id && c.status === 'unissued'))
+            .map((c) => (c.chequeBookId === id ? { ...c, chequeBookId: undefined } : c))
+    chequeBooksRef.current = nextBooks
+    chequesRef.current = nextCheques
+    setChequeBooks(nextBooks)
+    setCheques(nextCheques)
+    await Promise.all([db.setKv('chequeBooks', nextBooks), db.setKv('cheques', nextCheques)])
+    const { notifyLocalChange } = await import('../lib/sync')
+    notifyLocalChange()
+  }, [])
+
   const upsertSharedCheque = useCallback(async (cheque: Cheque) => {
     const { withoutSync } = await import('../lib/sync')
     await withoutSync(async () => {
@@ -1562,6 +1659,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       investments,
       dongEvents,
       cheques,
+      chequeBooks,
       debts,
       reminders,
       currencyUnit,
@@ -1670,6 +1768,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
         await db.setKv('investments', [])
         await db.setKv('dongEvents', [])
         await db.setKv('cheques', [])
+        await db.setKv('chequeBooks', [])
         await db.setKv('debts', [])
         await db.setKv('reminders', emptyReminder)
         await db.setKv('cardVault', null)
@@ -1980,6 +2079,8 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       saveCheque,
       deleteCheque,
       updateChequeStatus,
+      createChequeBook,
+      deleteChequeBook,
       upsertSharedCheque,
       removeSharedCheque,
       saveDebt,
@@ -1998,6 +2099,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       exportLocal: async () => {
         const [
           storedCheques,
+          storedChequeBooks,
           storedDebts,
           storedBudgets,
           storedGoals,
@@ -2010,6 +2112,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
           storedPlan,
         ] = await Promise.all([
           db.getKv<Cheque[]>('cheques'),
+          db.getKv<ChequeBook[]>('chequeBooks'),
           db.getKv<DebtLoan[]>('debts'),
           db.getKv<Budget[]>('budgets'),
           db.getKv<SavingsGoal[]>('goals'),
@@ -2027,6 +2130,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
           investments: storedInvestments ?? investmentsRef.current,
           dongEvents: storedDong ?? dongEventsRef.current,
           cheques: storedCheques ?? chequesRef.current,
+          chequeBooks: storedChequeBooks ?? chequeBooksRef.current,
           debts: storedDebts ?? debtsRef.current,
           reminders: storedReminders ?? remindersRef.current,
           currencyUnit: storedUnit ?? currencyUnitRef.current,
@@ -2061,6 +2165,11 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
           chequesRef.current = data.cheques as Cheque[]
           setCheques(data.cheques as Cheque[])
           await db.setKv('cheques', data.cheques)
+        }
+        if (Array.isArray(data.chequeBooks)) {
+          chequeBooksRef.current = data.chequeBooks as ChequeBook[]
+          setChequeBooks(data.chequeBooks as ChequeBook[])
+          await db.setKv('chequeBooks', data.chequeBooks)
         }
         if (Array.isArray(data.debts)) {
           debtsRef.current = data.debts as DebtLoan[]
@@ -2132,9 +2241,12 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       budgets,
       allCards,
       cheques,
+      chequeBooks,
       debts,
+      createChequeBook,
       currencyUnit,
       deleteCheque,
+      deleteChequeBook,
       deleteDebt,
       formatCompactMoney,
       formatMoney,

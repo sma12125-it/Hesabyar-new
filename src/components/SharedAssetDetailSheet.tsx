@@ -472,7 +472,15 @@ export function SharedAssetDetailSheet({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 12, color: 'var(--hy-text-secondary)' }}>وضعیت</span>
                 <span style={{ fontSize: 12, fontWeight: 700 }}>
-                  {cheque.status === 'cleared' ? 'پاس‌شده' : cheque.status === 'bounced' ? 'برگشتی' : 'در جریان وصول'}
+                  {cheque.status === 'cleared'
+                    ? 'پاس‌شده'
+                    : cheque.status === 'bounced'
+                      ? 'برگشتی'
+                      : cheque.status === 'guarantee'
+                        ? 'ضمانت'
+                        : cheque.status === 'unissued'
+                          ? 'صادر نشده'
+                          : 'در جریان وصول'}
                 </span>
               </div>
               {cheque.dueDate ? (

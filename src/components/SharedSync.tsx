@@ -112,7 +112,13 @@ function buildSharedDebt(share: IncomingSharedAsset, existingDebt: DebtLoan | un
 function buildSharedCheque(share: IncomingSharedAsset, existingCheque: Cheque | undefined, myId: string): Cheque {
   const details = share.assetDetails ?? {}
   const statusRaw = details.status
-  const status: Cheque['status'] = statusRaw === 'cleared' || statusRaw === 'bounced' ? statusRaw : 'pending'
+  const status: Cheque['status'] =
+    statusRaw === 'cleared' ||
+    statusRaw === 'bounced' ||
+    statusRaw === 'guarantee' ||
+    statusRaw === 'unissued'
+      ? statusRaw
+      : 'pending'
   return {
     id: existingCheque?.id ?? `shared_cheque_${share.id}`,
     direction: details.direction === 'receivable' ? 'receivable' : 'payable',
