@@ -154,16 +154,20 @@ export function InstallmentsPage({
       : undefined
   const queryTab = searchParams.get('tab') as 'plans' | 'cheques' | 'debts' | null
 
-  const [activeTab, setActiveTabState] = useState<'plans' | 'cheques' | 'debts'>(
-    initialTab || pathTab || queryTab || 'plans',
+  const [activeTab, setActiveTabState] = useState<'hub' | 'plans' | 'cheques' | 'debts'>(
+    initialTab || pathTab || queryTab || 'hub',
   )
 
-  const setActiveTab = (tab: 'plans' | 'cheques' | 'debts') => {
+  const setActiveTab = (tab: 'hub' | 'plans' | 'cheques' | 'debts') => {
     setActiveTabState(tab)
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
-        next.set('tab', tab)
+        if (tab === 'hub') {
+          next.delete('tab')
+        } else {
+          next.set('tab', tab)
+        }
         return next
       },
       { replace: true },
@@ -836,32 +840,78 @@ export function InstallmentsPage({
   const borrowedMoneyParts = splitMoneyText(formatMoney(totalBorrowedActive))
   const lentMoneyParts = splitMoneyText(formatMoney(totalLentActive))
 
-  const debtCardHeroTotal = totalBorrowedActive > 0 ? totalBorrowedActive : totalLentActive
-  const chequeCardHeroTotal = totalPayablePending > 0 ? totalPayablePending : totalReceivablePending
+  const pageTitle =
+    activeTab === 'plans'
+      ? 'اقساط و وام‌ها'
+      : activeTab === 'debts'
+        ? 'بدهی و طلب'
+        : activeTab === 'cheques'
+          ? 'چک‌ها و دسته‌چک‌ها'
+          : 'تعهدات'
+
+  const monthlyPlansParts = splitMoneyText(formatMoney(monthlyPlansTotal))
+  const totalPlansInstallmentsCount = activePlans.reduce((sum, p) => sum + p.totalCount, 0)
+  const totalPlansPaidCount = activePlans.reduce(
+    (sum, p) => sum + paidCount(items.filter((i) => i.planId === p.id), today),
+    0,
+  )
+  const overallPlansPct =
+    totalPlansInstallmentsCount > 0
+      ? Math.min(100, Math.round((totalPlansPaidCount / totalPlansInstallmentsCount) * 100))
+      : 0
+  const pendingChequesCount = activeCheques.filter((c) => c.status === 'pending').length
 
   return (
     <div
-      className={`app-scroll page-installments ins-tone-${activeTab}`}
+      className={`app-scroll page-installments ins-tone-${activeTab === 'hub' ? 'plans' : activeTab}`}
       onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}
     >
       {/* Unified Compact Header */}
       <header className="acc-header ins-header">
         <div className="acc-header-title">
-          <button
-            type="button"
-            className="icon-btn mobile-only-icon acc-menu-btn"
-            onClick={() => window.dispatchEvent(new CustomEvent('hy:open-drawer'))}
-            title="منوی ناوبری"
-            aria-label="منوی ناوبری"
-          >
-            ☰
-          </button>
-          <h1>تعهدات</h1>
+          {activeTab === 'hub' ? (
+            <button
+              type="button"
+              className="icon-btn mobile-only-icon acc-menu-btn"
+              onClick={() => window.dispatchEvent(new CustomEvent('hy:open-drawer'))}
+              title="منوی ناوبری"
+              aria-label="منوی ناوبری"
+            >
+              ☰
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="icon-btn ins-back-btn"
+              onClick={() => {
+                if (activeTab === 'cheques' && selectedBookId) {
+                  setSelectedBookId(null)
+                  setBookLeafFilter('all')
+                  return
+                }
+                setActiveTab('hub')
+              }}
+              title="بازگشت به صفحه تعهدات"
+              aria-label="بازگشت به صفحه تعهدات"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
+            </button>
+          )}
+          <h1>{pageTitle}</h1>
         </div>
 
-        <button type="button" className="acc-primary-btn ins-primary-btn" onClick={handlePrimaryCreate}>
-          {primaryCtaLabel}
-        </button>
+        {activeTab === 'hub' ? (
+          <span className="ins-hub-count-badge">
+            {toFaDigits(activePlans.length + activeBorrowedCount + activeLentCount + activeCheques.length)} مورد فعال
+          </span>
+        ) : (
+          <button type="button" className="acc-primary-btn ins-primary-btn" onClick={handlePrimaryCreate}>
+            {primaryCtaLabel}
+          </button>
+        )}
       </header>
 
       {/* Pending incoming commitment shares */}
@@ -1024,98 +1074,183 @@ export function InstallmentsPage({
         </section>
       ) : null}
 
-      {/* Unified 3-Column Vibrant Summary Strip (mirrors AccountsPage) */}
-      <div className="acc-class-wrap">
-        <div className="acc-class-strip ins-summary-strip" role="tablist" aria-label="بخش‌های تعهدات">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'plans'}
-            className={`acc-class-card ins-sum-card tone-plans${activeTab === 'plans' ? ' active' : ''}`}
-            onClick={() => setActiveTab('plans')}
-          >
-            <span className="acc-class-top">
-              <span className="acc-class-label">
-                <span>اقساط</span>
-                <span className="acc-class-count">({toFaDigits(activePlans.length)})</span>
-              </span>
-              <span className="acc-class-badge" aria-hidden="true">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="3" />
-                  <path d="M16 2v4M8 2v4M3 10h18" />
-                </svg>
-              </span>
-            </span>
-            <span className="acc-class-total">{formatMoney(monthlyPlansTotal, false)}</span>
-            <span className="acc-class-meta">
-              {totalOverduePlansCount > 0
-                ? `${toFaDigits(totalOverduePlansCount)} قسط معوق`
-                : `${toFaDigits(finished.length)} بایگانی`}
-            </span>
-          </button>
+      {/* HUB VIEW: 3 LARGE SUMMARY CARDS */}
+      {activeTab === 'hub' ? (
+        <section className="ins-hub-wrap" aria-label="خلاصه تعهدات">
+          {totalSummaryWeight > 0 ? (
+            <div className="acc-ratio-bar ins-ratio-bar ins-hub-ratio" aria-hidden="true">
+              {plansPct > 0 ? <span className="seg-plans" style={{ width: `${plansPct}%` }} /> : null}
+              {debtsPct > 0 ? <span className="seg-debts" style={{ width: `${debtsPct}%` }} /> : null}
+              {chequesPct > 0 ? <span className="seg-cheques" style={{ width: `${chequesPct}%` }} /> : null}
+            </div>
+          ) : null}
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'debts'}
-            className={`acc-class-card ins-sum-card tone-debts${activeTab === 'debts' ? ' active' : ''}`}
-            onClick={() => setActiveTab('debts')}
-          >
-            <span className="acc-class-top">
-              <span className="acc-class-label">
-                <span>بدهی/طلب</span>
-                <span className="acc-class-count">({toFaDigits(activeBorrowedCount + activeLentCount)})</span>
-              </span>
-              <span className="acc-class-badge" aria-hidden="true">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="m17 11-5-5-5 5" />
-                  <path d="m7 13 5 5 5-5" />
-                </svg>
-              </span>
-            </span>
-            <span className="acc-class-total">{formatMoney(debtCardHeroTotal, false)}</span>
-            <span className="acc-class-meta">
-              {toFaDigits(activeBorrowedCount)} بدهی · {toFaDigits(activeLentCount)} طلب
-            </span>
-          </button>
+          <div className="ins-hub-grid">
+            {/* Large Card 1: Installments & Loans */}
+            <button
+              type="button"
+              className="ins-hub-card tone-plans"
+              onClick={() => setActiveTab('plans')}
+            >
+              <div className="ins-hub-card-head">
+                <div className="ins-hub-card-title">
+                  <span className="ins-hub-ico" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="4" width="18" height="18" rx="3" />
+                      <path d="M16 2v4M8 2v4M3 10h18" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h2>اقساط و وام‌ها</h2>
+                    <span className="ins-hub-sub">
+                      {toFaDigits(activePlans.length)} برنامه فعال · {toFaDigits(finished.length)} بایگانی
+                    </span>
+                  </div>
+                </div>
+                <span className="ins-hub-enter">
+                  <span>مشاهده</span>
+                  <span aria-hidden="true">‹</span>
+                </span>
+              </div>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'cheques'}
-            className={`acc-class-card ins-sum-card tone-cheques${activeTab === 'cheques' ? ' active' : ''}`}
-            onClick={() => setActiveTab('cheques')}
-          >
-            <span className="acc-class-top">
-              <span className="acc-class-label">
-                <span>چک‌ها</span>
-                <span className="acc-class-count">({toFaDigits(activeCheques.length)})</span>
-              </span>
-              <span className="acc-class-badge" aria-hidden="true">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
-                  <path d="M8 10h8M8 14h5" />
-                </svg>
-              </span>
-            </span>
-            <span className="acc-class-total">{formatMoney(chequeCardHeroTotal, false)}</span>
-            <span className="acc-class-meta">
-              {toFaDigits(activeCheques.length)} جاری · {toFaDigits(chequeBooks.length)} دسته
-            </span>
-          </button>
-        </div>
+              <div className="ins-hub-hero-metric">
+                <span className="ins-hub-metric-label">مجموع قسط ماهانه</span>
+                <div className="ins-hub-metric-value">
+                  <strong>{monthlyPlansParts.value}</strong>
+                  {monthlyPlansParts.unit ? <small>{monthlyPlansParts.unit}</small> : null}
+                </div>
+              </div>
 
-        {totalSummaryWeight > 0 ? (
-          <div className="acc-ratio-bar ins-ratio-bar" aria-hidden="true">
-            {plansPct > 0 ? <span className="seg-plans" style={{ width: `${plansPct}%` }} /> : null}
-            {debtsPct > 0 ? <span className="seg-debts" style={{ width: `${debtsPct}%` }} /> : null}
-            {chequesPct > 0 ? <span className="seg-cheques" style={{ width: `${chequesPct}%` }} /> : null}
+              <div className="ins-hub-progress-wrap">
+                <div className="ins-progress ins-hub-progress">
+                  <span style={{ width: `${overallPlansPct}%` }} />
+                </div>
+                <div className="ins-hub-progress-meta">
+                  <span>پیشرفت تسویه: {toFaDigits(overallPlansPct)}٪</span>
+                  <span>{toFaDigits(totalPlansPaidCount)} از {toFaDigits(totalPlansInstallmentsCount)} قسط</span>
+                </div>
+              </div>
+
+              <div className="ins-hub-chips is-plans">
+                <span className="ins-hub-chip is-teal">ثابت: {toFaDigits(fixedPlansCount)}</span>
+                <span className="ins-hub-chip is-blue">وام: {toFaDigits(loanPlansCount)}</span>
+                <span className={`ins-hub-chip${totalOverduePlansCount > 0 ? ' is-rose' : ' is-muted'}`}>
+                  {totalOverduePlansCount > 0 ? `⚠️ ${toFaDigits(totalOverduePlansCount)} معوق` : '✓ بدون معوق'}
+                </span>
+              </div>
+            </button>
+
+            {/* Large Card 2: Debts & Credits */}
+            <button
+              type="button"
+              className="ins-hub-card tone-debts"
+              onClick={() => setActiveTab('debts')}
+            >
+              <div className="ins-hub-card-head">
+                <div className="ins-hub-card-title">
+                  <span className="ins-hub-ico" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="m17 11-5-5-5 5" />
+                      <path d="m7 13 5 5 5-5" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h2>بدهی و طلب</h2>
+                    <span className="ins-hub-sub">
+                      {toFaDigits(activeBorrowedCount + activeLentCount)} مورد جاری · {toFaDigits(settledDebtsCount)} تسویه
+                    </span>
+                  </div>
+                </div>
+                <span className="ins-hub-enter">
+                  <span>مشاهده</span>
+                  <span aria-hidden="true">‹</span>
+                </span>
+              </div>
+
+              <div className="ins-hub-dual">
+                <div className="ins-hub-dual-col is-rose">
+                  <span className="ins-hub-metric-label">بدهی فعال</span>
+                  <div className="ins-hub-dual-val">
+                    <strong>{borrowedMoneyParts.value}</strong>
+                    {borrowedMoneyParts.unit ? <small>{borrowedMoneyParts.unit}</small> : null}
+                  </div>
+                  <span className="ins-hub-dual-count">{toFaDigits(activeBorrowedCount)} مورد</span>
+                </div>
+
+                <div className="ins-hub-dual-col is-emerald">
+                  <span className="ins-hub-metric-label">طلب فعال</span>
+                  <div className="ins-hub-dual-val">
+                    <strong>{lentMoneyParts.value}</strong>
+                    {lentMoneyParts.unit ? <small>{lentMoneyParts.unit}</small> : null}
+                  </div>
+                  <span className="ins-hub-dual-count">{toFaDigits(activeLentCount)} مورد</span>
+                </div>
+              </div>
+            </button>
+
+            {/* Large Card 3: Cheques & Chequebooks */}
+            <button
+              type="button"
+              className="ins-hub-card tone-cheques"
+              onClick={() => setActiveTab('cheques')}
+            >
+              <div className="ins-hub-card-head">
+                <div className="ins-hub-card-title">
+                  <span className="ins-hub-ico" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+                      <path d="M8 10h8M8 14h5" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h2>چک‌ها و دسته‌چک‌ها</h2>
+                    <span className="ins-hub-sub">
+                      {toFaDigits(activeCheques.length)} چک جاری · {toFaDigits(chequeBooks.length)} دسته‌چک
+                    </span>
+                  </div>
+                </div>
+                <span className="ins-hub-enter">
+                  <span>مشاهده</span>
+                  <span aria-hidden="true">‹</span>
+                </span>
+              </div>
+
+              <div className="ins-hub-dual">
+                <div className="ins-hub-dual-col is-rose">
+                  <span className="ins-hub-metric-label">پرداختی در جریان</span>
+                  <div className="ins-hub-dual-val">
+                    <strong>{payableMoneyParts.value}</strong>
+                    {payableMoneyParts.unit ? <small>{payableMoneyParts.unit}</small> : null}
+                  </div>
+                  <span className="ins-hub-dual-count">
+                    {toFaDigits(activeCheques.filter((c) => c.direction === 'payable' && c.status === 'pending').length)} فقره
+                  </span>
+                </div>
+
+                <div className="ins-hub-dual-col is-emerald">
+                  <span className="ins-hub-metric-label">دریافتی در جریان</span>
+                  <div className="ins-hub-dual-val">
+                    <strong>{receivableMoneyParts.value}</strong>
+                    {receivableMoneyParts.unit ? <small>{receivableMoneyParts.unit}</small> : null}
+                  </div>
+                  <span className="ins-hub-dual-count">
+                    {toFaDigits(activeCheques.filter((c) => c.direction === 'receivable' && c.status === 'pending').length)} فقره
+                  </span>
+                </div>
+              </div>
+
+              <div className="chb-book-chips ins-hub-chq-chips">
+                <span className="chb-mini-stat is-cleared">✅ {toFaDigits(clearedCheques.length)} پاس</span>
+                <span className="chb-mini-stat is-pending">⏳ {toFaDigits(pendingChequesCount)} در جریان</span>
+                <span className="chb-mini-stat is-guarantee">🛡️ {toFaDigits(guaranteeCheques.length)} ضمانت</span>
+                <span className="chb-mini-stat is-bounced">⚠️ {toFaDigits(bouncedCheques.length)} برگشتی</span>
+                <span className="chb-mini-stat is-cancelled">🚫 {toFaDigits(cancelledCheques.length)} ابطال</span>
+                <span className="chb-mini-stat is-unissued">📒 {toFaDigits(chequeBooks.length)} دسته</span>
+              </div>
+            </button>
           </div>
-        ) : null}
-      </div>
-
-      {/* TAB 1: INSTALLMENT PLANS (reminder bar removed; reminders live in Notification Center) */}
-      {activeTab === 'plans' ? (
+        </section>
+      ) : activeTab === 'plans' ? (
         <section aria-label="برنامه‌های اقساط و وام">
           {!empty && activePlans.length > 0 ? (
             <div className="acc-toolbar ins-toolbar">
@@ -2011,6 +2146,7 @@ export function InstallmentsPage({
 
                             <div className="chb-book-chips">
                               <span className="chb-mini-stat is-cleared">✅ {toFaDigits(stats.cleared)} پاس</span>
+                              <span className="chb-mini-stat is-pending">⏳ {toFaDigits(stats.pending)} در جریان</span>
                               <span className="chb-mini-stat is-guarantee">🛡️ {toFaDigits(stats.guarantee)} ضمانت</span>
                               <span className="chb-mini-stat is-bounced">⚠️ {toFaDigits(stats.bounced)} برگشتی</span>
                               <span className="chb-mini-stat is-cancelled">🚫 {toFaDigits(stats.cancelled)} ابطال</span>
