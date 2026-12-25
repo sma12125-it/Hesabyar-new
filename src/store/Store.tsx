@@ -236,8 +236,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       resolvedPockets = demo.pockets.filter((p) => known.has(p.accountId))
       if (resolvedPockets.length) await db.putPockets(resolvedPockets)
     }
+    const hydratedAccounts = hydrateAccounts(raw, txs)
+    const existingDebts = (await db.getKv<DebtLoan[]>('debts')) ?? []
+    const syncedRes = syncPocketLinkedDebts(
+      { accounts: hydratedAccounts, transactions: txs, pockets: resolvedPockets, pocketTransfers: nextPocketTransfers },
+      existingDebts,
+    )
+    if (syncedRes.pocketsChanged) {
+      resolvedPockets = syncedRes.pockets
+      await db.putPockets(resolvedPockets)
+    }
+    if (syncedRes.changed) {
+      await db.setKv('debts', syncedRes.debts)
+      window.dispatchEvent(new Event('hy-debts-updated'))
+    }
     applySnapshot({
-      accounts: hydrateAccounts(raw, txs),
+      accounts: hydratedAccounts,
       transactions: txs,
       plans: nextPlans,
       items: nextItems,
@@ -487,14 +501,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const syncLinkedDebtsForData = useCallback(async (nextData: AppData, onlyAccountId?: string, preloadedDebts?: DebtLoan[]) => {
     const existingDebts = preloadedDebts ?? ((await db.getKv<DebtLoan[]>('debts')) ?? [])
-    const { debts: synced, changed } = syncPocketLinkedDebts(nextData, existingDebts, onlyAccountId)
+    const { debts: synced, pockets: nextPockets, changed, pocketsChanged } = syncPocketLinkedDebts(nextData, existingDebts, onlyAccountId)
+    if (pocketsChanged) {
+      await db.putPockets(nextPockets)
+      applySnapshot({ ...nextData, pockets: nextPockets })
+    }
     if (changed) {
       await db.setKv('debts', synced)
       window.dispatchEvent(new Event('hy-debts-updated'))
       return synced
     }
     return existingDebts
-  }, [])
+  }, [applySnapshot])
 
   const createPocket = useCallback(async (input: { accountId: string; name: string; isOwn?: boolean; openingBalance?: number; priorityOrder?: number }) => {
     const prev = dataRef.current
@@ -847,6 +865,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         tags: patch.tags,
         pocketId: patch.pocketId,
         forPocketId: patch.forPocketId,
+        fromPocketId: patch.fromPocketId,
+        toPocketId: patch.toPocketId,
       },
       { customCategories },
     )

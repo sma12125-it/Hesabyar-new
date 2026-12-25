@@ -158,6 +158,8 @@ export interface UpdateTransactionParams {
   tags?: string[]
   pocketId?: string
   forPocketId?: string
+  fromPocketId?: string
+  toPocketId?: string
 }
 
 export interface CreateTransferParams {
@@ -556,11 +558,25 @@ export function updateTransaction(
     if (transferErr) throw new Error(transferErr)
 
     const now = Date.now()
+    const nextFromPocketId =
+      fromId !== outTx.accountId
+        ? patch.fromPocketId || undefined
+        : patch.fromPocketId !== undefined
+          ? patch.fromPocketId || undefined
+          : outTx.pocketId
+    const nextToPocketId =
+      toId !== inTx.accountId
+        ? patch.toPocketId || undefined
+        : patch.toPocketId !== undefined
+          ? patch.toPocketId || undefined
+          : inTx.pocketId
+
     const nextOut: Transaction = {
       ...outTx,
       amount,
       accountId: fromId,
       counterpartyAccountId: toId,
+      pocketId: nextFromPocketId,
       note,
       date,
       updatedAt: now,
@@ -570,6 +586,7 @@ export function updateTransaction(
       amount,
       accountId: toId,
       counterpartyAccountId: fromId,
+      pocketId: nextToPocketId,
       note,
       date,
       updatedAt: now,

@@ -4,6 +4,7 @@ import { todayIso } from '../lib/iso'
 import { useScrollFocusedIntoView } from '../lib/keyboardInset'
 import { notifyUser } from '../lib/sync'
 import { getAccountVisual } from '../lib/accountVisual'
+import { computePocketLedger } from '../lib/balance'
 import { useStore } from '../store/Store'
 import { useExtras } from '../store/Extras'
 import { AmountField } from './AmountField'
@@ -25,7 +26,7 @@ export function TransferSheet({
   onClose: () => void
   onMinimize?: () => void
 }) {
-  const { activeAccounts, pockets, addTransfer, updateTransaction, transactions } = useStore()
+  const { activeAccounts, pockets, pocketTransfers, addTransfer, updateTransaction, transactions } = useStore()
   const { formatMoney } = useExtras()
   const existingOut = transferId
     ? transactions.find((t) => t.transferId === transferId && t.kind === 'transferOut')
@@ -53,8 +54,10 @@ export function TransferSheet({
   const [fromPocketId, setFromPocketId] = useState<string | undefined>(existingOut?.pocketId)
   const [toPocketId, setToPocketId] = useState<string | undefined>(existingIn?.pocketId)
 
-  const fromPocket = fromPockets.find((p) => p.id === fromPocketId)
-  const toPocket = toPockets.find((p) => p.id === toPocketId)
+  const fromMainPocket = fromPockets.find((p) => p.isMain)
+  const toMainPocket = toPockets.find((p) => p.isMain)
+  const fromPocket = fromPockets.find((p) => p.id === fromPocketId) ?? fromMainPocket
+  const toPocket = toPockets.find((p) => p.id === toPocketId) ?? toMainPocket
 
   const [amount, setAmount] = useState(existingOut?.amount ?? 0)
   const [fee, setFee] = useState<number>(0)
@@ -81,6 +84,62 @@ export function TransferSheet({
   const same = Boolean(from && to && from.id === to.id)
   const disabled = saving || empty || over || same
 
+  const fromLedger = useMemo(() => {
+    if (!from || fromPockets.length <= 1) return null
+    const baseTxs = existingOut
+      ? transactions.filter((t) => t.id !== existingOut.id && t.id !== existingIn?.id)
+      : transactions
+    const baseBal = from.balance + (existingOut && existingOut.accountId === from.id ? existingOut.amount : 0)
+    return computePocketLedger({ ...from, balance: baseBal }, baseTxs, pockets, pocketTransfers)
+  }, [from, fromPockets.length, existingOut, existingIn, transactions, pockets, pocketTransfers])
+
+  const toLedger = useMemo(() => {
+    if (!to || toPockets.length <= 1) return null
+    const baseTxs = existingIn
+      ? transactions.filter((t) => t.id !== existingOut?.id && t.id !== existingIn.id)
+      : transactions
+    const baseBal = to.balance - (existingIn && existingIn.accountId === to.id ? existingIn.amount : 0)
+    return computePocketLedger({ ...to, balance: baseBal }, baseTxs, pockets, pocketTransfers)
+  }, [to, toPockets.length, existingOut, existingIn, transactions, pockets, pocketTransfers])
+
+  const fromPocketPreview = useMemo(() => {
+    if (!fromLedger || !fromPocket || amount <= 0 || over) return null
+    const entry = fromLedger.entries[fromPocket.id]
+    if (!entry) return null
+    const avail = entry.displayBalance
+    if (amount <= avail) return null
+
+    let deficit = amount - avail
+    const covers: Array<{ name: string; amount: number }> = []
+    for (const c of fromLedger.orderedPockets) {
+      if (deficit <= 0) break
+      if (c.id === fromPocket.id) continue
+      const cAvail = fromLedger.entries[c.id]?.displayBalance ?? 0
+      const take = Math.min(deficit, cAvail)
+      if (take > 0) {
+        covers.push({ name: c.name, amount: take })
+        deficit -= take
+      }
+    }
+    if (covers.length === 0) return null
+    const summary = covers.map((c) => `${formatMoney(c.amount, true)} از ${c.name}`).join(' و ')
+    return avail === 0
+      ? `موجودی «${fromPocket.name}» صفر است؛ انتقال انجام می‌شود و کل مبلغ (${summary}) به‌عنوان بدهی «${fromPocket.name}» ثبت خواهد شد.`
+      : `موجودی «${fromPocket.name}» صفر می‌شود؛ کسری (${summary}) به‌عنوان بدهی «${fromPocket.name}» ثبت خواهد شد.`
+  }, [fromLedger, fromPocket, amount, over, formatMoney])
+
+  const toPocketPreview = useMemo(() => {
+    if (!toLedger || !toPocket || amount <= 0) return null
+    const entry = toLedger.entries[toPocket.id]
+    if (!entry || entry.totalOwed <= 0) return null
+    const settleAmt = Math.min(amount, entry.totalOwed)
+    const leftover = amount - settleAmt
+    const creditors = entry.owesTo.map((o) => o.name).join('، ')
+    return leftover > 0
+      ? `ابتدا ${formatMoney(settleAmt, true)} بدهی «${toPocket.name}» به ${creditors} تسویه می‌شود و ${formatMoney(leftover, true)} به موجودی اضافه می‌گردد.`
+      : `${formatMoney(settleAmt, true)} از بدهی «${toPocket.name}» به ${creditors} تسویه می‌شود.`
+  }, [toLedger, toPocket, amount, formatMoney])
+
   function swapAccounts() {
     if (!fromId && !toId) return
     const nextFrom = toId
@@ -105,8 +164,8 @@ export function TransferSheet({
           toAccountId: toId,
           note,
           date,
-          fromPocketId,
-          toPocketId,
+          fromPocketId: fromPocket?.id,
+          toPocketId: toPocket?.id,
         })
       } else {
         const transferNote = hasFee && fee > 0 ? `${note ? note + ' · ' : ''}کارمزد: ${formatRial(fee)} ریال` : note
@@ -116,8 +175,8 @@ export function TransferSheet({
           toAccountId: toId,
           note: transferNote,
           date,
-          fromPocketId,
-          toPocketId,
+          fromPocketId: fromPocket?.id,
+          toPocketId: toPocket?.id,
         })
       }
       onClose()
@@ -163,26 +222,42 @@ export function TransferSheet({
   if (picker === 'fromPocket') {
     return (
       <PickerSheet title="انتخاب جیب مبدأ" onClose={() => setPicker(null)}>
-        {fromPockets.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="option-item lg-light"
-            onClick={() => {
-              setFromPocketId(p.id)
-              setPicker(null)
-            }}
-          >
-            <span className="oico">{p.isMain ? '💰' : p.isOwn ? '👛' : '🤝'}</span>
-            <div>
-              <div className="otitle" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span>{p.name}</span>
-                {p.isMain ? <span className="badge">اصلی</span> : null}
+        {fromPockets.map((p) => {
+          const entry = fromLedger?.entries[p.id]
+          const sub =
+            entry && entry.totalOwed > 0
+              ? `موجودی: ${formatMoney(entry.displayBalance, true)} · بدهکار ${formatMoney(entry.totalOwed, true)}`
+              : entry && entry.displayBalance === 0 && !p.isMain
+                ? 'موجودی: ۰ · امکان انتقال با ثبت بدهی به جیب اصلی'
+                : entry
+                  ? `موجودی: ${formatMoney(entry.displayBalance, true)}`
+                  : p.isMain
+                    ? 'جیب اصلی حساب'
+                    : p.isOwn
+                      ? 'شخصی'
+                      : 'امانی / دیگران'
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className="option-item lg-light"
+              onClick={() => {
+                setFromPocketId(p.id)
+                setPicker(null)
+              }}
+            >
+              <span className="oico">{p.isMain ? 'اص' : p.isOwn ? 'ج' : 'ام'}</span>
+              <div>
+                <div className="otitle" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>{p.name}</span>
+                  {p.isMain ? <span className="badge">اصلی</span> : null}
+                  {!p.isOwn ? <span className="badge" style={{ background: '#ea580c', color: '#fff' }}>امانی</span> : null}
+                </div>
+                <div className="osub">{sub}</div>
               </div>
-              <div className="osub">{p.isMain ? 'جیب اصلی حساب' : p.isOwn ? 'شخصی' : 'امانی / دیگران'}</div>
-            </div>
-          </button>
-        ))}
+            </button>
+          )
+        })}
       </PickerSheet>
     )
   }
@@ -190,26 +265,40 @@ export function TransferSheet({
   if (picker === 'toPocket') {
     return (
       <PickerSheet title="انتخاب جیب مقصد" onClose={() => setPicker(null)}>
-        {toPockets.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="option-item lg-light"
-            onClick={() => {
-              setToPocketId(p.id)
-              setPicker(null)
-            }}
-          >
-            <span className="oico">{p.isMain ? '💰' : p.isOwn ? '👛' : '🤝'}</span>
-            <div>
-              <div className="otitle" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span>{p.name}</span>
-                {p.isMain ? <span className="badge">اصلی</span> : null}
+        {toPockets.map((p) => {
+          const entry = toLedger?.entries[p.id]
+          const sub =
+            entry && entry.totalOwed > 0
+              ? `موجودی: ${formatMoney(entry.displayBalance, true)} · بدهکار ${formatMoney(entry.totalOwed, true)}`
+              : entry
+                ? `موجودی: ${formatMoney(entry.displayBalance, true)}`
+                : p.isMain
+                  ? 'جیب اصلی حساب'
+                  : p.isOwn
+                    ? 'شخصی'
+                    : 'امانی / دیگران'
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className="option-item lg-light"
+              onClick={() => {
+                setToPocketId(p.id)
+                setPicker(null)
+              }}
+            >
+              <span className="oico">{p.isMain ? 'اص' : p.isOwn ? 'ج' : 'ام'}</span>
+              <div>
+                <div className="otitle" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>{p.name}</span>
+                  {p.isMain ? <span className="badge">اصلی</span> : null}
+                  {!p.isOwn ? <span className="badge" style={{ background: '#ea580c', color: '#fff' }}>امانی</span> : null}
+                </div>
+                <div className="osub">{sub}</div>
               </div>
-              <div className="osub">{p.isMain ? 'جیب اصلی حساب' : p.isOwn ? 'شخصی' : 'امانی / دیگران'}</div>
-            </div>
-          </button>
-        ))}
+            </button>
+          )
+        })}
       </PickerSheet>
     )
   }
@@ -317,8 +406,14 @@ export function TransferSheet({
                 <span className="qe-row-value qe-row-value-inline">
                   <span>{fromPocket?.name ?? 'جیب اصلی'}</span>
                   {fromPocket?.isMain ? <span className="qe-mini-badge is-main">اصلی</span> : null}
+                  {fromPocket && !fromPocket.isOwn ? <span className="qe-mini-badge is-trust">امانی</span> : null}
                 </span>
               </span>
+              {fromPocket && fromLedger?.entries[fromPocket.id] ? (
+                <span className="qe-row-meta tabular-nums">
+                  {formatMoney(fromLedger.entries[fromPocket.id].displayBalance, false)}
+                </span>
+              ) : null}
               <span className="qe-row-chev" aria-hidden="true">‹</span>
             </button>
           ) : null}
@@ -390,12 +485,29 @@ export function TransferSheet({
                 <span className="qe-row-value qe-row-value-inline">
                   <span>{toPocket?.name ?? 'جیب اصلی'}</span>
                   {toPocket?.isMain ? <span className="qe-mini-badge is-main">اصلی</span> : null}
+                  {toPocket && !toPocket.isOwn ? <span className="qe-mini-badge is-trust">امانی</span> : null}
                 </span>
               </span>
+              {toPocket && toLedger?.entries[toPocket.id] ? (
+                <span className="qe-row-meta tabular-nums">
+                  {formatMoney(toLedger.entries[toPocket.id].displayBalance, false)}
+                </span>
+              ) : null}
               <span className="qe-row-chev" aria-hidden="true">‹</span>
             </button>
           ) : null}
         </div>
+
+        {fromPocketPreview ? (
+          <div className="pk-live-preview is-warn">
+            <span>{fromPocketPreview}</span>
+          </div>
+        ) : null}
+        {toPocketPreview ? (
+          <div className="pk-live-preview is-settle">
+            <span>{toPocketPreview}</span>
+          </div>
+        ) : null}
 
         {/* Grouped Details Ledger Card */}
         <div className="qe-group-card">

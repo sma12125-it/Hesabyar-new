@@ -597,8 +597,8 @@ export function QuickEntrySheet({
           </div>
         ) : null}
 
-        {/* Loan toggle: if expense and selected pocket has isOwn=false */}
-        {kind === 'expense' && selectedPocket && !selectedPocket.isOwn && !beneficiaryPocket ? (
+        {/* Loan toggle: if expense and selected pocket has isOwn=false and is not already auto-synced */}
+        {kind === 'expense' && selectedPocket && !selectedPocket.isOwn && !beneficiaryPocket && !selectedPocket.linkedDebtId ? (
           <div className={`qe-toggle-card is-loan${countAsLoan ? ' is-active' : ''}`}>
             <div className="qe-toggle-info">
               <strong>حساب شود قرض از این جیب</strong>

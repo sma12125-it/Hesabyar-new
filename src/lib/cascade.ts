@@ -1,5 +1,6 @@
 import { computePocketLedger, hydrateAccounts } from './balance'
 import { debtRepaidTotal } from './debts'
+import { createId } from './ids'
 import { itemEffectiveStatus } from './installments'
 import { todayIso } from './iso'
 import type {
@@ -317,27 +318,30 @@ export function resolvePocketDebtSyncState(
 
 /**
  * Synchronize all DebtLoan records that are linked to active pockets with `autoSyncDebt !== false`.
- * Returns the next debts array and whether anything changed.
+ * Also automatically creates & links a live DebtLoan (both `lent` / طلب من and `borrowed` / بدهی من)
+ * for non-own shared pockets (`!isOwn`, `autoSyncDebt !== false`) whenever they develop a non-zero
+ * inter-pocket obligation and don't already have a manual DebtLoan linked.
  */
 export function syncPocketLinkedDebts(
   data: Pick<AppData, 'accounts' | 'transactions' | 'pockets' | 'pocketTransfers'>,
   debts: DebtLoan[] = [],
   onlyAccountId?: string,
   today = todayIso(),
-): { debts: DebtLoan[]; changed: boolean } {
-  const activeLinked = (data.pockets ?? []).filter(
+): { debts: DebtLoan[]; pockets: Pocket[]; changed: boolean; pocketsChanged: boolean } {
+  const allPockets = data.pockets ?? []
+  const candidatePockets = allPockets.filter(
     (p) =>
       !p.archived &&
-      p.linkedDebtId &&
       p.autoSyncDebt !== false &&
-      (!onlyAccountId || p.accountId === onlyAccountId),
+      (!onlyAccountId || p.accountId === onlyAccountId) &&
+      (Boolean(p.linkedDebtId) || (!p.isMain && !p.isOwn)),
   )
 
-  if (activeLinked.length === 0 || debts.length === 0) {
-    return { debts, changed: false }
+  if (candidatePockets.length === 0) {
+    return { debts, pockets: allPockets, changed: false, pocketsChanged: false }
   }
 
-  const accountIds = new Set(activeLinked.map((p) => p.accountId))
+  const accountIds = new Set(candidatePockets.map((p) => p.accountId))
   const ledgerByAccount = new Map<string, ReturnType<typeof computePocketLedger>>()
 
   for (const accId of accountIds) {
@@ -345,17 +349,20 @@ export function syncPocketLinkedDebts(
     if (!account) continue
     ledgerByAccount.set(
       accId,
-      computePocketLedger(account, data.transactions, data.pockets ?? [], data.pocketTransfers ?? []),
+      computePocketLedger(account, data.transactions, allPockets, data.pocketTransfers ?? []),
     )
   }
 
   const now = Date.now()
   let changed = false
+  let pocketsChanged = false
+
+  const activeLinked = candidatePockets.filter((p) => Boolean(p.linkedDebtId))
   const linkByDebtId = new Map<string, Pocket>(
     activeLinked.map((p) => [p.linkedDebtId!, p]),
   )
 
-  const nextDebts = debts.map((d) => {
+  let nextDebts = debts.map((d) => {
     const pocket = linkByDebtId.get(d.id)
     if (!pocket) return d
     const ledger = ledgerByAccount.get(pocket.accountId)
@@ -395,7 +402,77 @@ export function syncPocketLinkedDebts(
     }
   })
 
-  return { debts: changed ? nextDebts : debts, changed }
+  // Auto-create DebtLoan records (both طلب من and بدهی من) for unlinked non-own shared pockets
+  const unlinkedNonOwn = candidatePockets.filter((p) => !p.linkedDebtId && !p.isMain && !p.isOwn)
+  const newLinks = new Map<string, string>()
+  const createdDebts: DebtLoan[] = []
+
+  for (const pocket of unlinkedNonOwn) {
+    const ledger = ledgerByAccount.get(pocket.accountId)
+    const entry = ledger?.entries[pocket.id]
+    if (!entry || entry.netDebtPosition === 0) continue
+
+    // Don't duplicate if user already has an active manual debt for this pocket
+    const hasManualActive = nextDebts.some(
+      (d) => d.pocketId === pocket.id && d.status === 'active' && !d.autoSyncedFromPocket,
+    )
+    if (hasManualActive) continue
+
+    const account = data.accounts.find((a) => a.id === pocket.accountId)
+    const resolved = resolvePocketDebtSyncState(
+      { ...pocket, linkedDebtRole: 'auto', autoSyncDebt: true },
+      entry.netDebtPosition,
+      entry.netDebtPosition < 0 ? 'lent' : 'borrowed',
+    )
+    if (resolved.isSettled) continue
+
+    const newDebtId = createId('debt')
+    const newDebt: DebtLoan = {
+      id: newDebtId,
+      direction: resolved.direction,
+      party: pocket.name,
+      amount: resolved.amount,
+      repaidAmount: 0,
+      status: 'active',
+      accountId: pocket.accountId,
+      pocketId: pocket.id,
+      autoSyncedFromPocket: true,
+      note: `همگام‌سازی خودکار با جیب «${pocket.name}»${account ? ` در حساب ${account.name}` : ''}`,
+      createdAt: now,
+      updatedAt: now,
+    }
+
+    createdDebts.push(newDebt)
+    newLinks.set(pocket.id, newDebtId)
+    changed = true
+  }
+
+  if (createdDebts.length > 0) {
+    nextDebts = [...createdDebts, ...nextDebts]
+  }
+
+  const nextPockets =
+    newLinks.size > 0
+      ? allPockets.map((p) => {
+          const linkId = newLinks.get(p.id)
+          if (!linkId) return p
+          pocketsChanged = true
+          return {
+            ...p,
+            linkedDebtId: linkId,
+            linkedDebtRole: 'auto' as const,
+            autoSyncDebt: true,
+            updatedAt: now,
+          }
+        })
+      : allPockets
+
+  return {
+    debts: changed ? nextDebts : debts,
+    pockets: pocketsChanged ? nextPockets : allPockets,
+    changed,
+    pocketsChanged,
+  }
 }
 
 /**

@@ -442,5 +442,63 @@ describe('Pockets (جیب) data model and calculations', () => {
     expect(step2.debts[0].status).toBe('settled')
     expect(step2.debts[0].repaidAmount).toBe(step2.debts[0].amount)
   })
+
+  it('auto-creates a lent receivable when a zero-balance non-own pocket transfers out to another account', async () => {
+    const { computePocketLedger } = await import('../lib/balance')
+    const { syncPocketLinkedDebts } = await import('../lib/cascade')
+
+    const zeroMother: Pocket = {
+      ...motherPocket,
+      openingBalance: 0,
+      linkedDebtId: undefined,
+      autoSyncDebt: undefined,
+    }
+    const accMain: Account = { ...account, openingBalance: 5_000_000, balance: 5_000_000 }
+    const txTransferOut: Transaction = {
+      id: 'tx_tr_out_zero',
+      kind: 'transferOut',
+      amount: 1_500_000,
+      accountId: 'acc_1',
+      counterpartyAccountId: 'acc_2',
+      pocketId: 'pkt_mother',
+      transferId: 'tr_1',
+      categoryId: 'transfer',
+      note: 'انتقال از جیب صفر',
+      date: '2026-03-16',
+      createdAt: 16_000,
+    }
+
+    const balAfter = computeBalance(accMain.openingBalance, [txTransferOut], accMain.id) // 3,500,000
+    const ledger = computePocketLedger({ ...accMain, balance: balAfter }, [txTransferOut], [mainPocket, zeroMother], [])
+
+    expect(ledger.entries['pkt_mother'].displayBalance).toBe(0)
+    expect(ledger.entries['pkt_mother'].owesTo).toEqual([
+      { pocketId: 'pkt_main', name: 'جیب اصلی', amount: 1_500_000 },
+    ])
+    expect(ledger.entries['pkt_main'].displayBalance).toBe(3_500_000)
+
+    const syncRes = syncPocketLinkedDebts(
+      {
+        accounts: [{ ...accMain, balance: balAfter }],
+        transactions: [txTransferOut],
+        pockets: [mainPocket, zeroMother],
+        pocketTransfers: [],
+      },
+      [],
+      'acc_1',
+      '2026-03-16',
+    )
+
+    expect(syncRes.changed).toBe(true)
+    expect(syncRes.pocketsChanged).toBe(true)
+    expect(syncRes.debts.length).toBe(1)
+    expect(syncRes.debts[0].direction).toBe('lent')
+    expect(syncRes.debts[0].amount).toBe(1_500_000)
+    expect(syncRes.debts[0].status).toBe('active')
+    expect(syncRes.debts[0].party).toBe('سهم مادر')
+    const updatedMother = syncRes.pockets.find((p) => p.id === 'pkt_mother')
+    expect(updatedMother?.linkedDebtId).toBe(syncRes.debts[0].id)
+  })
 })
+
 
