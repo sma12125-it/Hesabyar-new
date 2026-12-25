@@ -7,11 +7,13 @@ import { TxRow } from '../components/TxRow'
 import { PocketFormSheet } from '../components/PocketFormSheet'
 import { PocketTransferSheet } from '../components/PocketTransferSheet'
 import { ConfirmSheet } from '../components/ConfirmSheet'
-import { computePocketBalances } from '../lib/balance'
-import { pocketHasOpenLoan } from '../lib/cascade'
+import { WindowPopup } from '../components/WindowPopup'
+import { computePocketLedger } from '../lib/balance'
+import { pocketHasOpenLoan, resolvePocketDebtSyncState } from '../lib/cascade'
 import { toFaDigits } from '../lib/money'
 import { formatRelativeFromIso } from '../lib/dates'
 import { notifyUser } from '../lib/sync'
+import type { PocketDebtRole } from '../types'
 
 export function PocketDetailPage({
   onScroll,
@@ -20,34 +22,57 @@ export function PocketDetailPage({
 }) {
   const { accountId, pocketId } = useParams()
   const navigate = useNavigate()
-  const { accounts, transactions, pockets, pocketTransfers, deletePocket, deletePocketTransfer } = useStore()
+  const {
+    accounts,
+    transactions,
+    pockets,
+    pocketTransfers,
+    deletePocket,
+    deletePocketTransfer,
+    updatePocket,
+    convertPocketToDebt,
+    linkPocketToDebt,
+    unlinkPocketDebt,
+  } = useStore()
   const { debts, formatMoney, unitLabel } = useExtras()
 
   const [formOpen, setFormOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
+  // Convert / Link debt modals
+  const [convertOpen, setConvertOpen] = useState(false)
+  const [linkOpen, setLinkOpen] = useState(false)
+  const [debtRole, setDebtRole] = useState<PocketDebtRole>('auto')
+  const [convertParty, setConvertParty] = useState('')
+  const [convertNote, setConvertNote] = useState('')
+  const [selectedExistingDebtId, setSelectedExistingDebtId] = useState<string>('')
+  const [savingLink, setSavingLink] = useState(false)
+
   const account = accounts.find((a) => a.id === accountId)
   const pocket = pockets.find((p) => p.id === pocketId && p.accountId === accountId && !p.archived)
 
-  const balances = useMemo(() => {
-    if (!account) return {}
-    return computePocketBalances(account, transactions, pockets, pocketTransfers)
+  const ledger = useMemo(() => {
+    if (!account) return null
+    return computePocketLedger(account, transactions, pockets, pocketTransfers)
   }, [account, transactions, pockets, pocketTransfers])
 
-  const pocketBalance = pocket ? (balances[pocket.id] ?? 0) : 0
+  const entry = pocket && ledger ? ledger.entries[pocket.id] : undefined
+  const pocketBalance = entry?.displayBalance ?? 0
 
-  // Filter transactions belonging to this pocket
+  // Include transactions paid from this pocket OR attributed to this pocket via forPocketId
   const pocketTxs = useMemo(() => {
     if (!account || !pocket) return []
-    return transactions.filter(
-      (tx) =>
-        tx.accountId === account.id &&
-        (pocket.isMain ? !tx.pocketId || tx.pocketId === pocket.id : tx.pocketId === pocket.id),
-    )
+    return transactions.filter((tx) => {
+      if (tx.accountId !== account.id) return false
+      if (tx.forPocketId === pocket.id) return true
+      if (tx.pocketId === pocket.id) return true
+      if (pocket.isMain && !tx.pocketId && !tx.forPocketId) return true
+      return false
+    })
   }, [account, pocket, transactions])
 
-  // Filter transfers involving this pocket
+  // Internal transfers involving this pocket
   const relatedTransfers = useMemo(() => {
     if (!pocket) return []
     return (pocketTransfers ?? []).filter(
@@ -55,11 +80,31 @@ export function PocketDetailPage({
     )
   }, [pocketTransfers, accountId, pocket])
 
-  // Check open loans associated with this pocket
+  // Linked debt record if connected
+  const linkedDebt = useMemo(() => {
+    if (!pocket?.linkedDebtId) return undefined
+    return (debts ?? []).find((d) => d.id === pocket.linkedDebtId)
+  }, [debts, pocket?.linkedDebtId])
+
+  // Available existing debts to link (exclude already linked to another pocket)
+  const linkableDebts = useMemo(() => {
+    const taken = new Set(
+      (pockets ?? [])
+        .filter((p) => !p.archived && p.linkedDebtId && p.id !== pocket?.id)
+        .map((p) => p.linkedDebtId!),
+    )
+    return (debts ?? []).filter((d) => !taken.has(d.id))
+  }, [debts, pockets, pocket?.id])
+
+  // Legacy open loans created with countAsLoan
   const activeLoans = useMemo(() => {
     if (!pocket) return []
     return (debts ?? []).filter(
-      (d) => d.pocketId === pocket.id && d.status === 'active' && d.direction === 'borrowed',
+      (d) =>
+        d.pocketId === pocket.id &&
+        d.status === 'active' &&
+        !d.autoSyncedFromPocket &&
+        d.direction === 'borrowed',
     )
   }, [debts, pocket])
 
@@ -67,19 +112,7 @@ export function PocketDetailPage({
     return activeLoans.reduce((sum, d) => sum + Math.max(0, d.amount - (d.repaidAmount || 0)), 0)
   }, [activeLoans])
 
-  const pocketExpense = useMemo(() => {
-    return pocketTxs
-      .filter((t) => t.kind === 'expense')
-      .reduce((sum, t) => sum + t.amount, 0)
-  }, [pocketTxs])
-
-  const pocketIncome = useMemo(() => {
-    return pocketTxs
-      .filter((t) => t.kind === 'income')
-      .reduce((sum, t) => sum + t.amount, 0)
-  }, [pocketTxs])
-
-  if (!account || !pocket) {
+  if (!account || !pocket || !entry) {
     return (
       <div className="app-scroll">
         <div className="empty-state lg">
@@ -97,6 +130,67 @@ export function PocketDetailPage({
   }
 
   const hasOpenLoan = pocketHasOpenLoan(pocket.id, debts)
+  const previewSync = resolvePocketDebtSyncState(
+    { ...pocket, linkedDebtRole: debtRole, autoSyncDebt: true },
+    entry.netDebtPosition,
+    debtRole === 'lent' ? 'lent' : 'borrowed',
+  )
+
+  const openConvertModal = () => {
+    const firstCounterparty = entry.owesTo[0]?.name || entry.owedBy[0]?.name || pocket.name
+    setConvertParty(firstCounterparty)
+    setConvertNote('')
+    setDebtRole('auto')
+    setConvertOpen(true)
+  }
+
+  const openLinkModal = () => {
+    setDebtRole(pocket.linkedDebtRole || 'auto')
+    setSelectedExistingDebtId(pocket.linkedDebtId || linkableDebts[0]?.id || '')
+    setLinkOpen(true)
+  }
+
+  const handleConvertSubmit = async () => {
+    setSavingLink(true)
+    try {
+      await convertPocketToDebt({
+        pocketId: pocket.id,
+        party: convertParty.trim() || pocket.name,
+        role: debtRole,
+        note: convertNote.trim() || undefined,
+      })
+      notifyUser('این جیب به بدهی/طلب متصل و با همگام‌سازی زنده ثبت شد')
+      setConvertOpen(false)
+    } catch (err) {
+      notifyUser(err instanceof Error ? err.message : 'ثبت انجام نشد')
+    } finally {
+      setSavingLink(false)
+    }
+  }
+
+  const handleLinkSubmit = async () => {
+    if (!selectedExistingDebtId) {
+      notifyUser('یک مورد بدهی یا طلب را انتخاب کنید')
+      return
+    }
+    setSavingLink(true)
+    try {
+      await linkPocketToDebt({
+        pocketId: pocket.id,
+        debtId: selectedExistingDebtId,
+        role: debtRole,
+      })
+      notifyUser('اتصال زنده به بدهی/طلب برقرار و مبلغ همگام شد')
+      setLinkOpen(false)
+    } catch (err) {
+      notifyUser(err instanceof Error ? err.message : 'اتصال انجام نشد')
+    } finally {
+      setSavingLink(false)
+    }
+  }
+
+  const roleLabel = (role: PocketDebtRole) =>
+    role === 'borrowed' ? 'بدهی من' : role === 'lent' ? 'طلب من' : 'خودکار'
 
   return (
     <div className="app-scroll" onScroll={(e) => onScroll?.(e.currentTarget.scrollTop > 28)}>
@@ -110,170 +204,206 @@ export function PocketDetailPage({
         >
           ›
         </button>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h1 style={{ margin: 0, fontSize: 18, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {pocket.name}
-          </h1>
-          <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>حساب: {account.name}</span>
+        <div className="pkd-top-title">
+          <h1>{pocket.name}</h1>
+          <span>{account.name}</span>
         </div>
         <button
           className="action-chip lg-light"
           type="button"
           onClick={() => setFormOpen(true)}
-          style={{ height: 34, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
         >
-          <span>✏️</span>
-          <span>ویرایش</span>
+          ویرایش
         </button>
       </div>
 
-      {/* Negative Balance Warning */}
-      {pocketBalance < 0 ? (
-        <div className="banner error" style={{ margin: '8px 2px 12px' }}>
-          <span className="bico">⚠️</span>
-          <span>
-            هشدار: موجودی این جیب <strong>{formatMoney(pocketBalance, true)}</strong> منفی است!
-          </span>
-        </div>
-      ) : null}
-
-      {/* Open Loan Card / Banner */}
-      {totalOpenLoan > 0 ? (
-        <div
-          className="home-card lg"
-          style={{
-            margin: '8px 0 14px',
-            background: 'color-mix(in srgb, #ea580c 10%, var(--glass-chrome))',
-            border: '1px solid color-mix(in srgb, #ea580c 36%, transparent)',
-            padding: '12px 16px',
-            borderRadius: 16,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: '#ea580c', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span>🤝</span>
-              <span>قرض باز از این جیب</span>
-            </span>
-            <span style={{ fontSize: 14, fontWeight: 800, color: '#ea580c' }}>
-              {formatMoney(totalOpenLoan, true)}
-            </span>
-          </div>
-          <p style={{ margin: '6px 0 0', fontSize: 11, color: 'var(--hy-text-secondary)', lineHeight: 1.5 }}>
-            از پول این جیب هزینه شخصی پرداخت شده و به عنوان قرض ثبت گردیده است. با ثبت درآمد و انتخاب گزینه بازپرداخت بدهی تسویه خواهد شد.
-          </p>
-        </div>
-      ) : null}
-
-      {/* Hero Balance */}
+      {/* Hero Balance (shows spendable >= 0) */}
       <BalanceHero
-        label={`موجودی ${pocket.name}`}
+        label={`موجودی قابل خرج ${pocket.name}`}
         amount={pocketBalance}
         sub={
           <>
-            <span className={`badge ${pocket.isMain ? 'bank' : 'cash'}`}>
-              {pocket.isMain ? 'جیب اصلی حساب' : 'جیب فرعی'}
-            </span>
-            {' · '}
-            <span
-              className="badge"
-              style={{
-                background: pocket.isOwn ? 'rgba(16, 185, 129, 0.2)' : 'rgba(234, 88, 12, 0.2)',
-                color: pocket.isOwn ? '#10b981' : '#ea580c',
-              }}
-            >
-              {pocket.isOwn ? 'شخصی' : 'امانی / دیگران'}
-            </span>
+            <span>{pocket.isMain ? 'جیب اصلی' : 'جیب فرعی'}</span>
+            <span aria-hidden="true"> · </span>
+            <span>{pocket.isOwn ? 'شخصی' : 'امانی / دیگران'}</span>
             {pocket.openingBalance > 0 ? (
-              <span style={{ fontSize: 11, opacity: 0.85, marginRight: 6 }}>
-                (سهم اولیه: {formatMoney(pocket.openingBalance, true)})
-              </span>
+              <>
+                <span aria-hidden="true"> · </span>
+                <span>اولیه: {formatMoney(pocket.openingBalance, true)}</span>
+              </>
             ) : null}
           </>
         }
       />
 
-      {/* Activity Breakdown Card */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: 8,
-          marginTop: 12,
-        }}
-      >
-        <div
-          style={{
-            padding: '10px 12px',
-            borderRadius: 14,
-            background: 'var(--glass-chrome)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
-          }}
-        >
-          <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span>🔴</span>
-            <span>هزینه از حساب با این جیب</span>
-          </span>
-          <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--hy-expense)' }}>
-            {formatMoney(pocketExpense, true)}
-          </span>
+      {/* Shared Pocket Debt / Credit Status Card */}
+      <section className="pkd-status-card" aria-label="وضعیت بدهکاری و طلبکاری">
+        <div className="pkd-status-head">
+          <h2>وضعیت بدهکاری و طلبکاری</h2>
+          {entry.owesTo.length === 0 && entry.owedBy.length === 0 && entry.uncoveredShortfall === 0 ? (
+            <span className="pkd-status-tag is-clear">تسویه</span>
+          ) : entry.netDebtPosition < 0 ? (
+            <span className="pkd-status-tag is-debt">بدهکار</span>
+          ) : (
+            <span className="pkd-status-tag is-credit">طلبکار</span>
+          )}
         </div>
-        <div
-          style={{
-            padding: '10px 12px',
-            borderRadius: 14,
-            background: 'var(--glass-chrome)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
-          }}
-        >
-          <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span>🟢</span>
-            <span>واریز به حساب با این جیب</span>
-          </span>
-          <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--hy-income)' }}>
-            {formatMoney(pocketIncome, true)}
-          </span>
+
+        {entry.owesTo.length === 0 && entry.owedBy.length === 0 && entry.uncoveredShortfall === 0 ? (
+          <p className="pkd-status-empty">
+            در حال حاضر بدهی یا طلب داخلی بین این جیب و سایر جیب‌های حساب وجود ندارد.
+          </p>
+        ) : (
+          <div className="pkd-rel-list">
+            {entry.owesTo.map((item) => (
+              <div key={`owe-${item.pocketId}`} className="pkd-rel-row is-debt">
+                <span>بدهکار به «{item.name}»</span>
+                <strong className="tabular-nums">{formatMoney(item.amount, true)}</strong>
+              </div>
+            ))}
+            {entry.uncoveredShortfall > 0 ? (
+              <div className="pkd-rel-row is-debt">
+                <span>کسری بدون پوشش (موجودی کل حساب کافی نیست)</span>
+                <strong className="tabular-nums">{formatMoney(entry.uncoveredShortfall, true)}</strong>
+              </div>
+            ) : null}
+            {entry.owedBy.map((item) => (
+              <div key={`cred-${item.pocketId}`} className="pkd-rel-row is-credit">
+                <span>طلبکار از «{item.name}»</span>
+                <strong className="tabular-nums">{formatMoney(item.amount, true)}</strong>
+              </div>
+            ))}
+            {entry.owesTo.length > 0 ? (
+              <p className="pkd-status-hint">
+                هر واریز جدید به این جیب ابتدا بدهی بالا را تسویه می‌کند و مازاد آن به موجودی قابل خرج اضافه می‌شود.
+              </p>
+            ) : null}
+          </div>
+        )}
+
+        {/* Linked Debt/Credit Sync Controls */}
+        <div className="pkd-sync-box">
+          {linkedDebt ? (
+            <>
+              <div className="pkd-sync-head">
+                <div>
+                  <strong>متصل به: {linkedDebt.party}</strong>
+                  <small>
+                    {linkedDebt.status === 'settled'
+                      ? 'تسویه‌شده'
+                      : linkedDebt.direction === 'borrowed'
+                        ? 'بدهی من'
+                        : 'طلب من'}
+                    {' · '}
+                    <span className="tabular-nums">
+                      {linkedDebt.status === 'settled'
+                        ? formatMoney(0, true)
+                        : formatMoney(Math.max(0, linkedDebt.amount - (linkedDebt.repaidAmount || 0)), true)}
+                    </span>
+                    {' · '}
+                    همگام‌سازی زنده فعال
+                  </small>
+                </div>
+              </div>
+
+              <div className="pkd-role-row" role="group" aria-label="نقش جیب در بدهی متصل">
+                {(['auto', 'borrowed', 'lent'] as PocketDebtRole[]).map((role) => (
+                  <button
+                    key={role}
+                    type="button"
+                    className={`pkd-role-btn${(pocket.linkedDebtRole || 'auto') === role ? ' active' : ''}`}
+                    onClick={() => {
+                      void updatePocket(pocket.id, { linkedDebtRole: role, autoSyncDebt: true }).then(() => {
+                        notifyUser(`حالت همگام‌سازی روی «${roleLabel(role)}» تنظیم شد`)
+                      })
+                    }}
+                  >
+                    {roleLabel(role)}
+                  </button>
+                ))}
+              </div>
+
+              <div className="pkd-sync-actions">
+                <button
+                  type="button"
+                  className="pkd-btn-secondary"
+                  onClick={() => navigate('/installments?tab=debts')}
+                >
+                  مشاهده در تعهدات
+                </button>
+                <button
+                  type="button"
+                  className="pkd-btn-danger"
+                  onClick={() => {
+                    void unlinkPocketDebt(pocket.id).then(() => {
+                      notifyUser('اتصال جیب به بدهی/طلب قطع شد')
+                    })
+                  }}
+                >
+                  قطع اتصال
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="pkd-sync-actions">
+              <button type="button" className="pkd-btn-primary" onClick={openConvertModal}>
+                تبدیل به بدهی / طلب
+              </button>
+              <button type="button" className="pkd-btn-secondary" onClick={openLinkModal}>
+                اتصال به بدهی موجود
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Legacy manual loan notice if any */}
+      {totalOpenLoan > 0 ? (
+        <div className="pkd-legacy-loan">
+          <div>
+            <strong>قرض دستی ثبت‌شده از این جیب</strong>
+            <small>با ثبت درآمد و فعال کردن گزینه بازپرداخت تسویه می‌شود.</small>
+          </div>
+          <span className="tabular-nums">{formatMoney(totalOpenLoan, true)}</span>
+        </div>
+      ) : null}
+
+      {/* Activity Breakdown */}
+      <div className="pkd-metrics-grid">
+        <div className="pkd-metric-card">
+          <span>جمع هزینه‌های این جیب</span>
+          <strong className="tabular-nums is-expense">{formatMoney(entry.totalExpense, true)}</strong>
+        </div>
+        <div className="pkd-metric-card">
+          <span>جمع واریزهای این جیب</span>
+          <strong className="tabular-nums is-income">{formatMoney(entry.totalIncome, true)}</strong>
         </div>
       </div>
 
       {/* Action Row */}
-      <div className="action-row" style={{ marginTop: 12 }}>
-        <button
-          className="action-chip lg-light"
-          type="button"
-          onClick={() => setTransferOpen(true)}
-        >
-          <span className="aico">🔄</span>انتقال بین جیب‌ها
+      <div className="action-row pkd-actions">
+        <button className="action-chip lg-light" type="button" onClick={() => setTransferOpen(true)}>
+          انتقال بین جیب‌ها
         </button>
-        <button
-          className="action-chip lg-light"
-          type="button"
-          onClick={() => setFormOpen(true)}
-        >
-          <span className="aico">✏️</span>ویرایش جیب
+        <button className="action-chip lg-light" type="button" onClick={() => setFormOpen(true)}>
+          ویرایش جیب
         </button>
         {!pocket.isMain ? (
           <button
-            className="action-chip lg-light"
+            className="action-chip lg-light is-danger-text"
             type="button"
-            style={{ color: '#ef4444' }}
             onClick={() => setConfirmDelete(true)}
           >
-            <span className="aico">🗑️</span>حذف جیب
+            حذف جیب
           </button>
         ) : null}
       </div>
 
-      {/* Internal Transfers section */}
+      {/* Internal Transfers */}
       {relatedTransfers.length > 0 ? (
-        <div style={{ marginTop: 20 }}>
+        <div className="pkd-section">
           <div className="section-head">
-            <h2>انتقال‌های این جیب</h2>
+            <h2>انتقال‌های بین جیب</h2>
             <span className="link">{toFaDigits(relatedTransfers.length)} مورد</span>
           </div>
           <div className="tx-list">
@@ -284,28 +414,17 @@ export function PocketDetailPage({
               const otherName = otherPocket ? otherPocket.name : 'جیب دیگر'
 
               return (
-                <div
-                  key={tr.id}
-                  className="tx-row lg-row"
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px' }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div className="tx-ico" style={{ color: isOut ? 'var(--hy-expense)' : 'var(--hy-income)' }}>
-                      {isOut ? '📤' : '📥'}
-                    </div>
-                    <div>
-                      <div className="tx-title" style={{ fontSize: 13, fontWeight: 600 }}>
-                        {isOut ? `انتقال به ${otherName}` : `دریافت از ${otherName}`}
-                      </div>
-                      <div className="tx-sub" style={{ fontSize: 11 }}>
-                        {formatRelativeFromIso(tr.date)}
-                        {tr.note ? ` · ${tr.note}` : ''}
-                      </div>
+                <div key={tr.id} className="tx-row lg-row pkd-transfer-row">
+                  <div className="pkd-transfer-main">
+                    <div className="tx-title">{isOut ? `انتقال به ${otherName}` : `دریافت از ${otherName}`}</div>
+                    <div className="tx-sub">
+                      {formatRelativeFromIso(tr.date)}
+                      {tr.note ? ` · ${tr.note}` : ''}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div className="pkd-transfer-end">
                     <div className={`tx-amt ${isOut ? 'expense' : 'income'}`}>
-                      {formatMoney(tr.amount, false)}
+                      <span className="tabular-nums">{formatMoney(tr.amount, false)}</span>
                       <span className="unit">{unitLabel}</span>
                     </div>
                     <button
@@ -328,33 +447,195 @@ export function PocketDetailPage({
         </div>
       ) : null}
 
-      {/* Transactions list */}
-      <div style={{ marginTop: 20 }}>
+      {/* Transactions */}
+      <div className="pkd-section">
         <div className="section-head">
           <h2>تراکنش‌های این جیب</h2>
-          {pocketTxs.length > 0 ? (
-            <span className="link">{toFaDigits(pocketTxs.length)} مورد</span>
-          ) : null}
+          {pocketTxs.length > 0 ? <span className="link">{toFaDigits(pocketTxs.length)} مورد</span> : null}
         </div>
 
         <div className="tx-list">
           {pocketTxs.length === 0 ? (
-            <div className="empty-state lg" style={{ marginTop: 8 }}>
-              <div className="empty-ico">🧾</div>
+            <div className="empty-state lg">
               <h2>تراکنشی روی این جیب ثبت نشده است</h2>
-              <p style={{ fontSize: 12, color: 'var(--hy-text-secondary)', marginTop: 4 }}>
-                هنگام ثبت سریع درآمد یا هزینه، این جیب را انتخاب کنید.
-              </p>
+              <p>هنگام ثبت سریع درآمد یا هزینه، این جیب را انتخاب کنید.</p>
             </div>
           ) : (
-            pocketTxs.map((tx) => (
-              <TxRow key={tx.id} tx={tx} accounts={accounts} forAccountId={account.id} />
-            ))
+            pocketTxs.map((tx) => <TxRow key={tx.id} tx={tx} accounts={accounts} forAccountId={account.id} />)
           )}
         </div>
       </div>
 
-      {/* Modals & Sheets */}
+      {/* Convert to New Debt Modal */}
+      {convertOpen ? (
+        <WindowPopup
+          title="تبدیل جیب به بدهی / طلب"
+          subtitle={`جیب «${pocket.name}» · حساب ${account.name}`}
+          isOpen={true}
+          onClose={() => setConvertOpen(false)}
+          defaultWidth={440}
+          defaultHeight={470}
+          footer={
+            <button
+              type="button"
+              className={`qe-submit-btn is-violet${savingLink ? ' is-disabled' : ''}`}
+              disabled={savingLink}
+              onClick={() => void handleConvertSubmit()}
+            >
+              {savingLink ? 'در حال ثبت…' : 'ایجاد و فعال‌سازی همگام‌سازی زنده'}
+            </button>
+          }
+        >
+          <div className="sheet-body-scroll qe-body">
+            <div className="pkd-modal-preview">
+              <span>وضعیت فعلی همگام‌سازی</span>
+              <strong className="tabular-nums">
+                {previewSync.isSettled
+                  ? 'تسویه‌شده (۰)'
+                  : `${previewSync.direction === 'borrowed' ? 'بدهی من' : 'طلب من'}: ${formatMoney(previewSync.amount, true)}`}
+              </strong>
+            </div>
+
+            <div className="qe-group-card pk-ownership-card">
+              <span className="qe-row-label pk-ownership-label">نقش این جیب در بخش بدهی و طلب</span>
+              <div className="pkd-role-row is-modal" role="group" aria-label="انتخاب نقش">
+                {(['auto', 'borrowed', 'lent'] as PocketDebtRole[]).map((role) => (
+                  <button
+                    key={role}
+                    type="button"
+                    className={`pkd-role-btn${debtRole === role ? ' active' : ''}`}
+                    onClick={() => setDebtRole(role)}
+                  >
+                    {roleLabel(role)}
+                  </button>
+                ))}
+              </div>
+              <p className="pk-ownership-note">
+                در حالت «خودکار»، با تغییر موجودی این جیب، جهت و مبلغ بدهی/طلب به‌صورت هوشمند به‌روزرسانی می‌شود.
+              </p>
+            </div>
+
+            <div className="qe-group-card">
+              <div className="qe-row is-input">
+                <div className="qe-row-body">
+                  <label className="qe-row-label" htmlFor="pkd-party">نام طرف حساب</label>
+                  <input
+                    id="pkd-party"
+                    className="qe-note-input"
+                    value={convertParty}
+                    onChange={(e) => setConvertParty(e.target.value)}
+                    placeholder="مثلاً: سارا، مادر…"
+                  />
+                </div>
+              </div>
+              <div className="qe-row is-input">
+                <div className="qe-row-body">
+                  <label className="qe-row-label" htmlFor="pkd-note">توضیح (اختیاری)</label>
+                  <input
+                    id="pkd-note"
+                    className="qe-note-input"
+                    value={convertNote}
+                    onChange={(e) => setConvertNote(e.target.value)}
+                    placeholder="مثلاً: تسویه حساب کارت مشترک…"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </WindowPopup>
+      ) : null}
+
+      {/* Link to Existing Debt Modal */}
+      {linkOpen ? (
+        <WindowPopup
+          title="اتصال به بدهی / طلب موجود"
+          subtitle={`جیب «${pocket.name}»`}
+          isOpen={true}
+          onClose={() => setLinkOpen(false)}
+          defaultWidth={440}
+          defaultHeight={500}
+          footer={
+            <button
+              type="button"
+              className={`qe-submit-btn is-violet${savingLink || !selectedExistingDebtId ? ' is-disabled' : ''}`}
+              disabled={savingLink || !selectedExistingDebtId}
+              onClick={() => void handleLinkSubmit()}
+            >
+              {savingLink ? 'در حال اتصال…' : 'اتصال و همگام‌سازی مبلغ'}
+            </button>
+          }
+        >
+          <div className="sheet-body-scroll qe-body">
+            <div className="qe-group-card pk-ownership-card">
+              <span className="qe-row-label pk-ownership-label">نقش این جیب</span>
+              <div className="pkd-role-row is-modal" role="group" aria-label="انتخاب نقش">
+                {(['auto', 'borrowed', 'lent'] as PocketDebtRole[]).map((role) => (
+                  <button
+                    key={role}
+                    type="button"
+                    className={`pkd-role-btn${debtRole === role ? ' active' : ''}`}
+                    onClick={() => setDebtRole(role)}
+                  >
+                    {roleLabel(role)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {linkableDebts.length === 0 ? (
+              <div className="pk-empty-card">
+                <strong>بدهی یا طلب فعالی برای اتصال وجود ندارد</strong>
+                <p>می‌توانید از گزینه «تبدیل به بدهی / طلب» یک مورد جدید بسازید.</p>
+              </div>
+            ) : (
+              <div className="qe-group-card">
+                {linkableDebts.map((d) => {
+                  const selected = selectedExistingDebtId === d.id
+                  const rem = d.status === 'settled' ? 0 : Math.max(0, d.amount - (d.repaidAmount || 0))
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      className={`qe-row pkd-debt-option${selected ? ' is-selected' : ''}`}
+                      onClick={() => setSelectedExistingDebtId(d.id)}
+                    >
+                      <span className="qe-row-body">
+                        <span className="qe-row-value">{d.party}</span>
+                        <span className="qe-row-label">
+                          {d.status === 'settled'
+                            ? 'تسویه‌شده'
+                            : d.direction === 'borrowed'
+                              ? 'بدهی من'
+                              : 'طلب من'}
+                          {' · '}
+                          فعلی: {formatMoney(rem, true)}
+                        </span>
+                      </span>
+                      <span className="pkd-radio-mark" aria-hidden="true">
+                        {selected ? '✓' : ''}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {selectedExistingDebtId ? (
+              <div className="pk-live-preview is-info">
+                <span>
+                  پس از اتصال، مبلغ این رکورد فوراً به وضعیت فعلی جیب (
+                  {previewSync.isSettled
+                    ? 'تسویه‌شده · ۰'
+                    : `${previewSync.direction === 'borrowed' ? 'بدهی من' : 'طلب من'} ${formatMoney(previewSync.amount, true)}`}
+                  ) همگام می‌شود.
+                </span>
+              </div>
+            ) : null}
+          </div>
+        </WindowPopup>
+      ) : null}
+
+      {/* Edit / Transfer / Delete Sheets */}
       {formOpen ? (
         <PocketFormSheet
           accountId={account.id}
@@ -376,7 +657,7 @@ export function PocketDetailPage({
           title="حذف جیب؟"
           message={
             hasOpenLoan
-              ? 'هشدار: این جیب دارای قرض یا بدهی باز است! با حذف این جیب، آن به عنوان بایگانی ثبت شده و تمام تراکنش‌ها و مانده موجودی به جیب اصلی حساب منتقل می‌گردند.'
+              ? 'این جیب دارای بدهی یا طلب متصل است. با حذف جیب، تاریخچه بدهی/طلب حفظ می‌شود و تراکنش‌ها به جیب اصلی حساب منتقل می‌گردند.'
               : 'این جیب بایگانی شده و تمام تراکنش‌ها و مانده موجودی آن به جیب اصلی حساب منتقل می‌گردند. آیا مطمئن هستید؟'
           }
           confirmLabel="حذف و انتقال به جیب اصلی"

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as db from '../db/db'
 import { sortTransactions } from '../db/db'
 import { demoDataset } from '../db/seed'
-import { hydrateAccounts } from '../lib/balance'
+import { computePocketLedger, hydrateAccounts } from '../lib/balance'
 import * as hesabyarBusiness from '../lib/business'
 import { stampChanged } from '../lib/syncMerge'
 import {
@@ -11,6 +11,8 @@ import {
   deletePlanCascade,
   deletePocketCascade,
   nextPlanStatus,
+  resolvePocketDebtSyncState,
+  syncPocketLinkedDebts,
   unpayInstallmentItem,
   patchToWrites,
   type AppData,
@@ -52,6 +54,7 @@ import type {
   InstallmentItem,
   InstallmentPlan,
   Pocket,
+  PocketDebtRole,
   PocketTransfer,
   QuickEntryInput,
   Transaction,
@@ -79,9 +82,12 @@ interface StoreValue {
   archiveAccount: (id: string) => Promise<void>
   restoreAccount: (id: string) => Promise<void>
   deleteAccount: (id: string) => Promise<void>
-  createPocket: (input: { accountId: string; name: string; isOwn?: boolean; openingBalance?: number }) => Promise<Pocket>
-  updatePocket: (id: string, patch: { name?: string; isOwn?: boolean; openingBalance?: number }) => Promise<void>
+  createPocket: (input: { accountId: string; name: string; isOwn?: boolean; openingBalance?: number; priorityOrder?: number }) => Promise<Pocket>
+  updatePocket: (id: string, patch: { name?: string; isOwn?: boolean; openingBalance?: number; priorityOrder?: number; linkedDebtId?: string | null; linkedDebtRole?: PocketDebtRole; autoSyncDebt?: boolean }) => Promise<void>
   deletePocket: (id: string, targetPocketId?: string) => Promise<void>
+  convertPocketToDebt: (input: { pocketId: string; party?: string; role: PocketDebtRole; note?: string; dueDate?: string }) => Promise<DebtLoan>
+  linkPocketToDebt: (input: { pocketId: string; debtId: string; role: PocketDebtRole }) => Promise<void>
+  unlinkPocketDebt: (pocketId: string) => Promise<void>
   addPocketTransfer: (input: { accountId: string; fromPocketId: string; toPocketId: string; amount: number; note?: string; date?: string }) => Promise<PocketTransfer>
   deletePocketTransfer: (id: string) => Promise<void>
   addQuickEntry: (input: QuickEntryInput) => Promise<Transaction>
@@ -479,7 +485,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await persistSnapshot(prev, deleteAccountCascade(id, prev))
   }, [persistSnapshot])
 
-  const createPocket = useCallback(async (input: { accountId: string; name: string; isOwn?: boolean; openingBalance?: number }) => {
+  const syncLinkedDebtsForData = useCallback(async (nextData: AppData, onlyAccountId?: string, preloadedDebts?: DebtLoan[]) => {
+    const existingDebts = preloadedDebts ?? ((await db.getKv<DebtLoan[]>('debts')) ?? [])
+    const { debts: synced, changed } = syncPocketLinkedDebts(nextData, existingDebts, onlyAccountId)
+    if (changed) {
+      await db.setKv('debts', synced)
+      window.dispatchEvent(new Event('hy-debts-updated'))
+      return synced
+    }
+    return existingDebts
+  }, [])
+
+  const createPocket = useCallback(async (input: { accountId: string; name: string; isOwn?: boolean; openingBalance?: number; priorityOrder?: number }) => {
     const prev = dataRef.current
     const account = prev.accounts.find((a) => a.id === input.accountId)
     if (!account) throw new Error('حساب پیدا نشد')
@@ -488,6 +505,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     const now = Date.now()
     const { pockets: currentPockets, mainPocket } = db.ensureMainPocketForAccount(account, prev.pockets ?? [])
+    const accountPocketCount = currentPockets.filter((p) => p.accountId === input.accountId && !p.archived).length
 
     const newPocket: Pocket = {
       id: createId('pkt'),
@@ -496,6 +514,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       isMain: false,
       isOwn: input.isOwn ?? true,
       openingBalance: input.openingBalance ?? 0,
+      priorityOrder: typeof input.priorityOrder === 'number' ? input.priorityOrder : accountPocketCount,
       archived: false,
       createdAt: now,
       updatedAt: now,
@@ -503,17 +522,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     // Pockets are ledgers: the opening amount is not taken from the main pocket.
     void mainPocket
-    const nextPockets = currentPockets
-
-    await persistSnapshot(prev, {
+    const nextData: AppData = {
       ...prev,
-      pockets: [...nextPockets, newPocket],
-    })
+      pockets: [...currentPockets, newPocket],
+    }
+
+    await persistSnapshot(prev, nextData)
+    await syncLinkedDebtsForData(nextData, input.accountId)
 
     return newPocket
-  }, [persistSnapshot])
+  }, [persistSnapshot, syncLinkedDebtsForData])
 
-  const updatePocket = useCallback(async (id: string, patch: { name?: string; isOwn?: boolean; openingBalance?: number }) => {
+  const updatePocket = useCallback(async (id: string, patch: { name?: string; isOwn?: boolean; openingBalance?: number; priorityOrder?: number; linkedDebtId?: string | null; linkedDebtRole?: PocketDebtRole; autoSyncDebt?: boolean }) => {
     const prev = dataRef.current
     const pocket = (prev.pockets ?? []).find((p) => p.id === id)
     if (!pocket) throw new Error('جیب پیدا نشد')
@@ -523,23 +543,147 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       name: patch.name !== undefined ? patch.name.trim() : pocket.name,
       isOwn: patch.isOwn !== undefined ? patch.isOwn : pocket.isOwn,
       openingBalance: patch.openingBalance !== undefined ? patch.openingBalance : pocket.openingBalance,
+      priorityOrder: patch.priorityOrder !== undefined ? patch.priorityOrder : pocket.priorityOrder,
+      linkedDebtId: patch.linkedDebtId === null ? undefined : (patch.linkedDebtId !== undefined ? patch.linkedDebtId : pocket.linkedDebtId),
+      linkedDebtRole: patch.linkedDebtRole !== undefined ? patch.linkedDebtRole : pocket.linkedDebtRole,
+      autoSyncDebt: patch.autoSyncDebt !== undefined ? patch.autoSyncDebt : pocket.autoSyncDebt,
       updatedAt: now,
     }
-    await persistSnapshot(prev, {
+    const nextData: AppData = {
       ...prev,
       pockets: (prev.pockets ?? []).map((p) => (p.id === id ? nextPocket : p)),
-    })
-  }, [persistSnapshot])
+    }
+    await persistSnapshot(prev, nextData)
+    await syncLinkedDebtsForData(nextData, pocket.accountId)
+  }, [persistSnapshot, syncLinkedDebtsForData])
 
   const deletePocket = useCallback(async (id: string, targetPocketId?: string) => {
     const prev = dataRef.current
     const existingDebts = (await db.getKv<DebtLoan[]>('debts')) ?? []
+    const pocket = (prev.pockets ?? []).find((p) => p.id === id)
     const next = deletePocketCascade(id, targetPocketId, { ...prev, debts: existingDebts })
-    if (next.debts) {
-      await db.setKv('debts', next.debts)
+    const nextDebts = next.debts ?? existingDebts
+    await db.setKv('debts', nextDebts)
+    window.dispatchEvent(new Event('hy-debts-updated'))
+    await persistSnapshot(prev, next)
+    if (pocket) {
+      await syncLinkedDebtsForData(next, pocket.accountId, nextDebts)
+    }
+  }, [persistSnapshot, syncLinkedDebtsForData])
+
+  const convertPocketToDebt = useCallback(async (input: {
+    pocketId: string
+    party?: string
+    role: PocketDebtRole
+    note?: string
+    dueDate?: string
+  }): Promise<DebtLoan> => {
+    const prev = dataRef.current
+    const pocket = (prev.pockets ?? []).find((p) => p.id === input.pocketId && !p.archived)
+    if (!pocket) throw new Error('جیب پیدا نشد')
+    const account = prev.accounts.find((a) => a.id === pocket.accountId)
+    if (!account) throw new Error('حساب پیدا نشد')
+
+    const ledger = computePocketLedger(account, prev.transactions, prev.pockets ?? [], prev.pocketTransfers ?? [])
+    const entry = ledger.entries[pocket.id]
+    const netPos = entry?.netDebtPosition ?? 0
+    const tempPocket: Pocket = { ...pocket, linkedDebtRole: input.role, autoSyncDebt: true }
+    const resolved = resolvePocketDebtSyncState(tempPocket, netPos, input.role === 'lent' ? 'lent' : 'borrowed')
+
+    const now = Date.now()
+    const newDebt: DebtLoan = {
+      id: createId('debt'),
+      direction: resolved.direction,
+      party: (input.party?.trim() || pocket.name),
+      amount: resolved.amount,
+      repaidAmount: resolved.isSettled ? resolved.amount : 0,
+      status: resolved.isSettled ? 'settled' : 'active',
+      settledAt: resolved.isSettled ? todayIso() : undefined,
+      dueDate: input.dueDate || undefined,
+      accountId: account.id,
+      pocketId: pocket.id,
+      autoSyncedFromPocket: true,
+      note: input.note?.trim() || `همگام‌سازی زنده با جیب «${pocket.name}» در حساب ${account.name}`,
+      createdAt: now,
+      updatedAt: now,
+    }
+
+    const existingDebts = (await db.getKv<DebtLoan[]>('debts')) ?? []
+    const nextDebts = [newDebt, ...existingDebts]
+    await db.setKv('debts', nextDebts)
+    window.dispatchEvent(new Event('hy-debts-updated'))
+
+    const updatedPocket: Pocket = {
+      ...pocket,
+      linkedDebtId: newDebt.id,
+      linkedDebtRole: input.role,
+      autoSyncDebt: true,
+      updatedAt: now,
+    }
+    const nextData: AppData = {
+      ...prev,
+      pockets: (prev.pockets ?? []).map((p) => (p.id === pocket.id ? updatedPocket : p)),
+      debts: nextDebts,
+    }
+    await persistSnapshot(prev, nextData)
+    return newDebt
+  }, [persistSnapshot])
+
+  const linkPocketToDebt = useCallback(async (input: {
+    pocketId: string
+    debtId: string
+    role: PocketDebtRole
+  }) => {
+    const prev = dataRef.current
+    const pocket = (prev.pockets ?? []).find((p) => p.id === input.pocketId && !p.archived)
+    if (!pocket) throw new Error('جیب پیدا نشد')
+    const existingDebts = (await db.getKv<DebtLoan[]>('debts')) ?? []
+    const targetDebt = existingDebts.find((d) => d.id === input.debtId)
+    if (!targetDebt) throw new Error('رکورد بدهی یا طلب پیدا نشد')
+
+    const now = Date.now()
+    const nextPockets = (prev.pockets ?? []).map((p) => {
+      if (p.id === pocket.id) {
+        return {
+          ...p,
+          linkedDebtId: targetDebt.id,
+          linkedDebtRole: input.role,
+          autoSyncDebt: true,
+          updatedAt: now,
+        }
+      }
+      // Ensure one debt isn't simultaneously controlled by two pockets
+      if (p.linkedDebtId === targetDebt.id) {
+        return { ...p, linkedDebtId: undefined, autoSyncDebt: false, updatedAt: now }
+      }
+      return p
+    })
+
+    const nextData: AppData = { ...prev, pockets: nextPockets }
+    await persistSnapshot(prev, nextData)
+    await syncLinkedDebtsForData(nextData, pocket.accountId, existingDebts)
+  }, [persistSnapshot, syncLinkedDebtsForData])
+
+  const unlinkPocketDebt = useCallback(async (pocketId: string) => {
+    const prev = dataRef.current
+    const pocket = (prev.pockets ?? []).find((p) => p.id === pocketId)
+    if (!pocket) return
+    const linkedId = pocket.linkedDebtId
+    const now = Date.now()
+    const nextPockets = (prev.pockets ?? []).map((p) =>
+      p.id === pocketId
+        ? { ...p, linkedDebtId: undefined, autoSyncDebt: false, updatedAt: now }
+        : p,
+    )
+    if (linkedId) {
+      const existingDebts = (await db.getKv<DebtLoan[]>('debts')) ?? []
+      const nextDebts = existingDebts.map((d) =>
+        d.id === linkedId ? { ...d, autoSyncedFromPocket: false, updatedAt: now } : d,
+      )
+      await db.setKv('debts', nextDebts)
       window.dispatchEvent(new Event('hy-debts-updated'))
     }
-    await persistSnapshot(prev, next)
+    await persistSnapshot(prev, { ...prev, pockets: nextPockets })
   }, [persistSnapshot])
 
   const addPocketTransfer = useCallback(async (input: {
@@ -569,20 +713,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       createdAt: now,
       updatedAt: now,
     }
-    await persistSnapshot(prev, {
+    const nextData: AppData = {
       ...prev,
       pocketTransfers: [tr, ...(prev.pocketTransfers ?? [])],
-    })
+    }
+    await persistSnapshot(prev, nextData)
+    await syncLinkedDebtsForData(nextData, input.accountId)
     return tr
-  }, [persistSnapshot])
+  }, [persistSnapshot, syncLinkedDebtsForData])
 
   const deletePocketTransfer = useCallback(async (id: string) => {
     const prev = dataRef.current
-    await persistSnapshot(prev, {
+    const removed = (prev.pocketTransfers ?? []).find((tr) => tr.id === id)
+    const nextData: AppData = {
       ...prev,
       pocketTransfers: (prev.pocketTransfers ?? []).filter((tr) => tr.id !== id),
-    })
-  }, [persistSnapshot])
+    }
+    await persistSnapshot(prev, nextData)
+    if (removed) {
+      await syncLinkedDebtsForData(nextData, removed.accountId)
+    }
+  }, [persistSnapshot, syncLinkedDebtsForData])
 
   const addQuickEntry = useCallback(async (input: QuickEntryInput) => {
     const prev = dataRef.current
@@ -600,10 +751,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         receiptPhoto: input.receiptPhoto,
         tags: input.tags,
         pocketId: input.pocketId,
+        forPocketId: input.forPocketId,
       },
       { customCategories },
     )
     let nextData = result.nextData
+    let currentDebts: DebtLoan[] | undefined
     if (input.countAsLoan && input.kind === 'expense' && input.pocketId) {
       const pocket = (prev.pockets ?? []).find((p) => p.id === input.pocketId)
       const now = Date.now()
@@ -624,6 +777,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const nextDebts = [newDebt, ...existingDebts]
       await db.setKv('debts', nextDebts)
       window.dispatchEvent(new Event('hy-debts-updated'))
+      currentDebts = nextDebts
       nextData = { ...nextData, debts: nextDebts }
     } else if (input.repayDebtId && input.kind === 'income') {
       const existingDebts = (await db.getKv<DebtLoan[]>('debts')) ?? []
@@ -641,12 +795,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const nextDebts = existingDebts.map((d) => (d.id === targetDebt.id ? updatedDebt : d))
         await db.setKv('debts', nextDebts)
         window.dispatchEvent(new Event('hy-debts-updated'))
+        currentDebts = nextDebts
         nextData = { ...nextData, debts: nextDebts }
       }
     }
     await persistSnapshot(prev, nextData)
+    await syncLinkedDebtsForData(nextData, input.accountId, currentDebts)
     return result.transaction
-  }, [persistSnapshot, customCategories])
+  }, [persistSnapshot, customCategories, syncLinkedDebtsForData])
 
   const addTransfer = useCallback(async (input: TransferInput) => {
     const prev = dataRef.current
@@ -666,7 +822,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       { customCategories },
     )
     await persistSnapshot(prev, result.nextData)
-  }, [persistSnapshot, customCategories])
+    await syncLinkedDebtsForData(result.nextData, input.fromAccountId)
+    if (input.toAccountId !== input.fromAccountId) {
+      await syncLinkedDebtsForData(result.nextData, input.toAccountId)
+    }
+  }, [persistSnapshot, customCategories, syncLinkedDebtsForData])
 
   const updateTransaction = useCallback(async (id: string, patch: UpdateTransactionInput) => {
     const prev = dataRef.current
@@ -686,26 +846,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         receiptPhoto: patch.receiptPhoto,
         tags: patch.tags,
         pocketId: patch.pocketId,
+        forPocketId: patch.forPocketId,
       },
       { customCategories },
     )
+    const nextDebts = result.nextData.debts ?? existingDebts
     if (result.nextData.debts) {
       await db.setKv('debts', result.nextData.debts)
       window.dispatchEvent(new Event('hy-debts-updated'))
     }
     await persistSnapshot(prev, result.nextData)
-  }, [persistSnapshot, customCategories])
+    await syncLinkedDebtsForData(result.nextData, undefined, nextDebts)
+  }, [persistSnapshot, customCategories, syncLinkedDebtsForData])
 
   const deleteTransaction = useCallback(async (id: string) => {
     const prev = dataRef.current
     const existingDebts = (await db.getKv<DebtLoan[]>('debts')) ?? []
     const result = hesabyarBusiness.deleteTransaction({ ...prev, debts: existingDebts }, id, { customCategories })
+    const nextDebts = result.nextData.debts ?? existingDebts
     if (result.nextData.debts) {
       await db.setKv('debts', result.nextData.debts)
       window.dispatchEvent(new Event('hy-debts-updated'))
     }
     await persistSnapshot(prev, result.nextData)
-  }, [persistSnapshot, customCategories])
+    await syncLinkedDebtsForData(result.nextData, undefined, nextDebts)
+  }, [persistSnapshot, customCategories, syncLinkedDebtsForData])
 
   const createInstallmentPlan = useCallback(async (input: CreateInstallmentPlanInput) => {
     const prev = dataRef.current
@@ -1075,6 +1240,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       createPocket,
       updatePocket,
       deletePocket,
+      convertPocketToDebt,
+      linkPocketToDebt,
+      unlinkPocketDebt,
       addPocketTransfer,
       deletePocketTransfer,
       addQuickEntry,
@@ -1124,6 +1292,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       createPocket,
       updatePocket,
       deletePocket,
+      convertPocketToDebt,
+      linkPocketToDebt,
+      unlinkPocketDebt,
       addPocketTransfer,
       deletePocketTransfer,
       addQuickEntry,

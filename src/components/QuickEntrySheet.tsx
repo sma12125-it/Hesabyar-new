@@ -4,6 +4,7 @@ import { todayIso } from '../lib/iso'
 import { formatRial } from '../lib/money'
 import { useScrollFocusedIntoView } from '../lib/keyboardInset'
 import { notifyUser } from '../lib/sync'
+import { computePocketLedger } from '../lib/balance'
 import { useStore } from '../store/Store'
 import { useExtras } from '../store/Extras'
 import { getAccountVisual } from '../lib/accountVisual'
@@ -28,7 +29,7 @@ export function QuickEntrySheet({
   onClose: () => void
   onMinimize?: () => void
 }) {
-  const { activeAccounts, pockets, addQuickEntry, updateTransaction, customCategories, createCategory, renameCategory, deleteCategory } = useStore()
+  const { activeAccounts, transactions, pockets, pocketTransfers, addQuickEntry, updateTransaction, customCategories, createCategory, renameCategory, deleteCategory } = useStore()
   const { debts, formatMoney } = useExtras()
   const isEdit = Boolean(transaction)
   const [kind, setKind] = useState<'expense' | 'income'>(
@@ -46,7 +47,14 @@ export function QuickEntrySheet({
   const [pocketId, setPocketId] = useState<string | undefined>(
     () => transaction?.pocketId ?? mainPocket?.id ?? accountPockets[0]?.id,
   )
+  const [forPocketId, setForPocketId] = useState<string | undefined>(
+    () => transaction?.forPocketId,
+  )
   const selectedPocket = accountPockets.find((p) => p.id === pocketId) ?? mainPocket
+  const beneficiaryPocket =
+    kind === 'expense' && forPocketId && forPocketId !== selectedPocket?.id
+      ? accountPockets.find((p) => p.id === forPocketId)
+      : undefined
 
   const [countAsLoan, setCountAsLoan] = useState(false)
   const [repayDebtId, setRepayDebtId] = useState<string | undefined>(undefined)
@@ -66,7 +74,7 @@ export function QuickEntrySheet({
   const [receiptPhoto, setReceiptPhoto] = useState<string | undefined>(transaction?.receiptPhoto)
   const [tagInput, setTagInput] = useState('')
   const [tags, setTags] = useState<string[]>(transaction?.tags ?? [])
-  const [picker, setPicker] = useState<'category' | 'account' | 'note' | 'pocket' | null>(null)
+  const [picker, setPicker] = useState<'category' | 'account' | 'note' | 'pocket' | 'forPocket' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   useScrollFocusedIntoView()
@@ -82,6 +90,82 @@ export function QuickEntrySheet({
       : Infinity
   const over = kind === 'expense' && amount > 0 && amount > available
   const disabled = saving || amount <= 0 || over || !account
+
+  const pocketLedger = useMemo(() => {
+    if (!account || accountPockets.length <= 1) return null
+    const baseTxs = transaction ? transactions.filter((t) => t.id !== transaction.id) : transactions
+    const baseBalance =
+      account.balance +
+      (transaction && transaction.accountId === account.id
+        ? transaction.kind === 'expense'
+          ? transaction.amount
+          : transaction.kind === 'income'
+            ? -transaction.amount
+            : 0
+        : 0)
+    return computePocketLedger({ ...account, balance: baseBalance }, baseTxs, pockets, pocketTransfers)
+  }, [account, accountPockets.length, transactions, transaction, pockets, pocketTransfers])
+
+  const livePocketPreview = useMemo(() => {
+    if (!pocketLedger || !selectedPocket || amount <= 0 || over) return null
+    const chargedPocket = kind === 'expense' && beneficiaryPocket ? beneficiaryPocket : selectedPocket
+    const chargedEntry = pocketLedger.entries[chargedPocket.id]
+    if (!chargedEntry) return null
+
+    if (kind === 'expense') {
+      const avail = chargedEntry.displayBalance
+      if (amount <= avail) {
+        if (beneficiaryPocket) {
+          return {
+            tone: 'info' as const,
+            text: `این هزینه از سهم «${beneficiaryPocket.name}» کسر می‌شود (پرداخت‌کننده: ${selectedPocket.name}). مانده جیب ${beneficiaryPocket.name}: ${formatMoney(avail - amount, true)}`,
+          }
+        }
+        return null
+      }
+      let deficit = amount - avail
+      const covers: Array<{ name: string; amount: number }> = []
+      const candidates = pocketLedger.orderedPockets
+        .filter((p) => p.id !== chargedPocket.id && (pocketLedger.entries[p.id]?.displayBalance ?? 0) > 0)
+        .sort((a, b) => {
+          if (beneficiaryPocket) {
+            if (a.id === selectedPocket.id) return -1
+            if (b.id === selectedPocket.id) return 1
+          }
+          return 0
+        })
+      for (const c of candidates) {
+        if (deficit <= 0) break
+        const cAvail = pocketLedger.entries[c.id]?.displayBalance ?? 0
+        const take = Math.min(deficit, cAvail)
+        if (take > 0) {
+          covers.push({ name: c.name, amount: take })
+          deficit -= take
+        }
+      }
+      if (covers.length === 0) return null
+      const summary = covers.map((c) => `${formatMoney(c.amount, true)} از ${c.name}`).join(' و ')
+      return {
+        tone: 'warn' as const,
+        text: `موجودی «${chargedPocket.name}» صفر می‌شود؛ کسری (${summary}) به‌صورت بدهی به آن جیب ثبت خواهد شد.`,
+      }
+    }
+
+    // income
+    if (chargedEntry.totalOwed > 0) {
+      const settleAmt = Math.min(amount, chargedEntry.totalOwed)
+      const leftover = amount - settleAmt
+      const creditorNames = chargedEntry.owesTo.map((o) => o.name).join('، ')
+      return {
+        tone: 'settle' as const,
+        text:
+          leftover > 0
+            ? `ابتدا ${formatMoney(settleAmt, true)} بدهی به ${creditorNames} تسویه می‌شود و ${formatMoney(leftover, true)} به موجودی «${chargedPocket.name}» اضافه می‌گردد.`
+            : `${formatMoney(settleAmt, true)} از بدهی «${chargedPocket.name}» به ${creditorNames} تسویه می‌شود.`,
+      }
+    }
+    return null
+  }, [pocketLedger, selectedPocket, beneficiaryPocket, amount, kind, over, formatMoney])
 
   function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -125,6 +209,7 @@ export function QuickEntrySheet({
     setSaving(true)
     try {
       const finalPocketId = selectedPocket?.id
+      const finalForPocketId = kind === 'expense' && beneficiaryPocket ? beneficiaryPocket.id : undefined
       if (transaction) {
         await updateTransaction(transaction.id, {
           kind,
@@ -136,6 +221,7 @@ export function QuickEntrySheet({
           receiptPhoto,
           tags,
           pocketId: finalPocketId,
+          forPocketId: finalForPocketId,
         })
       } else {
         await addQuickEntry({
@@ -148,7 +234,8 @@ export function QuickEntrySheet({
           receiptPhoto,
           tags,
           pocketId: finalPocketId,
-          countAsLoan: kind === 'expense' && selectedPocket && !selectedPocket.isOwn ? countAsLoan : false,
+          forPocketId: finalForPocketId,
+          countAsLoan: kind === 'expense' && selectedPocket && !selectedPocket.isOwn && !beneficiaryPocket ? countAsLoan : false,
           repayDebtId: kind === 'income' ? repayDebtId : undefined,
         })
       }
@@ -201,6 +288,7 @@ export function QuickEntrySheet({
                 const nextPockets = (pockets ?? []).filter((p) => p.accountId === a.id && !p.archived)
                 const nextMain = nextPockets.find((p) => p.isMain)
                 setPocketId(nextMain?.id ?? nextPockets[0]?.id)
+                setForPocketId(undefined)
                 setPicker(null)
               }}
             />
@@ -212,30 +300,88 @@ export function QuickEntrySheet({
 
   if (picker === 'pocket') {
     return (
-      <PickerSheet title={kind === 'income' ? 'به جیب' : 'از جیب'} onClose={() => setPicker(null)}>
-        {accountPockets.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="option-item lg-light"
-            onClick={() => {
-              setPocketId(p.id)
-              setPicker(null)
-            }}
-          >
-            <span className="oico">{p.isMain ? '💰' : p.isOwn ? '👛' : '🤝'}</span>
-            <div>
-              <div className="otitle" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span>{p.name}</span>
-                {p.isMain ? <span className="badge">اصلی</span> : null}
-                {!p.isOwn ? <span className="badge" style={{ background: '#ea580c', color: '#fff' }}>امانی</span> : null}
+      <PickerSheet title={kind === 'income' ? 'به جیب' : 'برداشت از جیب'} onClose={() => setPicker(null)}>
+        {accountPockets.map((p) => {
+          const entry = pocketLedger?.entries[p.id]
+          const sub =
+            entry && entry.totalOwed > 0
+              ? `موجودی: ${formatMoney(entry.displayBalance, true)} · بدهکار ${formatMoney(entry.totalOwed, true)}`
+              : entry && entry.totalReceivable > 0
+                ? `موجودی: ${formatMoney(entry.displayBalance, true)} · طلبکار ${formatMoney(entry.totalReceivable, true)}`
+                : entry
+                  ? `موجودی: ${formatMoney(entry.displayBalance, true)}`
+                  : p.isMain
+                    ? 'جیب اصلی حساب'
+                    : p.isOwn
+                      ? 'شخصی'
+                      : 'امانی / دیگران'
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className="option-item lg-light"
+              onClick={() => {
+                setPocketId(p.id)
+                if (forPocketId === p.id) setForPocketId(undefined)
+                setPicker(null)
+              }}
+            >
+              <span className="oico">{p.isMain ? 'اص' : p.isOwn ? 'ج' : 'ام'}</span>
+              <div>
+                <div className="otitle" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>{p.name}</span>
+                  {p.isMain ? <span className="badge">اصلی</span> : null}
+                  {!p.isOwn ? <span className="badge" style={{ background: '#ea580c', color: '#fff' }}>امانی</span> : null}
+                </div>
+                <div className="osub">{sub}</div>
               </div>
-              <div className="osub">
-                {p.isMain ? 'جیب اصلی حساب' : p.isOwn ? 'شخصی' : 'امانی / دیگران (امکان ثبت قرض)'}
+            </button>
+          )
+        })}
+      </PickerSheet>
+    )
+  }
+
+  if (picker === 'forPocket') {
+    const others = accountPockets.filter((p) => p.id !== selectedPocket?.id)
+    return (
+      <PickerSheet title="هزینه برای شخص دیگر" onClose={() => setPicker(null)}>
+        <button
+          type="button"
+          className="option-item lg-light"
+          onClick={() => {
+            setForPocketId(undefined)
+            setPicker(null)
+          }}
+        >
+          <span className="oico">✓</span>
+          <div>
+            <div className="otitle">برای همین جیب ({selectedPocket?.name ?? 'خودم'})</div>
+            <div className="osub">بدون تخصیص به شخص یا جیب دیگر</div>
+          </div>
+        </button>
+        {others.map((p) => {
+          const entry = pocketLedger?.entries[p.id]
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className="option-item lg-light"
+              onClick={() => {
+                setForPocketId(p.id)
+                setPicker(null)
+              }}
+            >
+              <span className="oico">{p.isMain ? 'اص' : p.isOwn ? 'ج' : 'ام'}</span>
+              <div>
+                <div className="otitle">{p.name}</div>
+                <div className="osub">
+                  {entry ? `موجودی فعلی: ${formatMoney(entry.displayBalance, true)}` : 'جیب مشترک داخل همین حساب'}
+                </div>
               </div>
-            </div>
-          </button>
-        ))}
+            </button>
+          )
+        })}
       </PickerSheet>
     )
   }
@@ -375,23 +521,50 @@ export function QuickEntrySheet({
           </button>
 
           {accountPockets.length > 1 ? (
-            <button className="qe-row" type="button" onClick={() => setPicker('pocket')}>
-              <span className="qe-row-ico tone-violet" aria-hidden="true">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
-                  <path d="M16 14h2" />
-                </svg>
-              </span>
-              <span className="qe-row-body">
-                <span className="qe-row-label">{kind === 'income' ? 'به جیب' : 'از جیب'}</span>
-                <span className="qe-row-value qe-row-value-inline">
-                  <span>{selectedPocket?.name ?? 'جیب اصلی'}</span>
-                  {selectedPocket?.isMain ? <span className="qe-mini-badge is-main">اصلی</span> : null}
-                  {!selectedPocket?.isOwn ? <span className="qe-mini-badge is-trust">امانی</span> : null}
+            <>
+              <button className="qe-row" type="button" onClick={() => setPicker('pocket')}>
+                <span className="qe-row-ico tone-violet" aria-hidden="true">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+                    <path d="M16 14h2" />
+                  </svg>
                 </span>
-              </span>
-              <span className="qe-row-chev" aria-hidden="true">‹</span>
-            </button>
+                <span className="qe-row-body">
+                  <span className="qe-row-label">{kind === 'income' ? 'واریز به جیب' : 'برداشت از جیب'}</span>
+                  <span className="qe-row-value qe-row-value-inline">
+                    <span>{selectedPocket?.name ?? 'جیب اصلی'}</span>
+                    {selectedPocket?.isMain ? <span className="qe-mini-badge is-main">اصلی</span> : null}
+                    {!selectedPocket?.isOwn ? <span className="qe-mini-badge is-trust">امانی</span> : null}
+                  </span>
+                </span>
+                {selectedPocket && pocketLedger?.entries[selectedPocket.id] ? (
+                  <span className="qe-row-meta tabular-nums">
+                    {formatMoney(pocketLedger.entries[selectedPocket.id].displayBalance, false)}
+                  </span>
+                ) : null}
+                <span className="qe-row-chev" aria-hidden="true">‹</span>
+              </button>
+
+              {kind === 'expense' ? (
+                <button className="qe-row" type="button" onClick={() => setPicker('forPocket')}>
+                  <span className="qe-row-ico tone-teal" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="9" cy="7" r="4" />
+                      <path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2" />
+                      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                      <path d="M21 21v-2a4 4 0 0 0-3-3.85" />
+                    </svg>
+                  </span>
+                  <span className="qe-row-body">
+                    <span className="qe-row-label">هزینه برای شخص دیگر (اختیاری)</span>
+                    <span className={`qe-row-value${beneficiaryPocket ? '' : ' is-placeholder'}`}>
+                      {beneficiaryPocket ? beneficiaryPocket.name : `همین جیب (${selectedPocket?.name ?? 'خودم'})`}
+                    </span>
+                  </span>
+                  <span className="qe-row-chev" aria-hidden="true">‹</span>
+                </button>
+              ) : null}
+            </>
           ) : null}
 
           <DateField label="تاریخ ثبت تراکنش" value={date} onChange={setDate} variant="ledger" />
@@ -418,8 +591,14 @@ export function QuickEntrySheet({
           </div>
         </div>
 
+        {livePocketPreview ? (
+          <div className={`pk-live-preview is-${livePocketPreview.tone}`}>
+            <span>{livePocketPreview.text}</span>
+          </div>
+        ) : null}
+
         {/* Loan toggle: if expense and selected pocket has isOwn=false */}
-        {kind === 'expense' && selectedPocket && !selectedPocket.isOwn ? (
+        {kind === 'expense' && selectedPocket && !selectedPocket.isOwn && !beneficiaryPocket ? (
           <div className={`qe-toggle-card is-loan${countAsLoan ? ' is-active' : ''}`}>
             <div className="qe-toggle-info">
               <strong>حساب شود قرض از این جیب</strong>

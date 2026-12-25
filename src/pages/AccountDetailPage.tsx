@@ -7,7 +7,7 @@ import { useExtras } from '../store/Extras'
 import { notifyUser } from '../lib/sync'
 import { toWesternDigits, toFaDigits } from '../lib/money'
 import { getCategory } from '../lib/categories'
-import { computePocketBalances } from '../lib/balance'
+import { computePocketLedger } from '../lib/balance'
 import { getAccountVisual } from '../lib/accountVisual'
 import { isoToJalali, toJalaali } from '../lib/jalaali'
 import { PocketFormSheet } from '../components/PocketFormSheet'
@@ -56,9 +56,9 @@ export function AccountDetailPage({
     return (pockets ?? []).filter((p) => p.accountId === account.id && !p.archived)
   }, [account, pockets])
 
-  const pocketBalances = useMemo(() => {
-    if (!account) return {}
-    return computePocketBalances(account, transactions, pockets, pocketTransfers)
+  const pocketLedger = useMemo(() => {
+    if (!account) return null
+    return computePocketLedger(account, transactions, pockets, pocketTransfers)
   }, [account, transactions, pockets, pocketTransfers])
 
   const accountTxs = useMemo(() => {
@@ -505,14 +505,24 @@ export function AccountDetailPage({
           </button>
         ) : (
           <div className="acd-group-card">
-            {accountPockets.map((p) => {
-              const bal = pocketBalances[p.id] ?? 0
-              const isNegative = bal < 0
-              const pocketSub = p.isMain
-                ? 'اصلی · موجودی حساب'
+            {(pocketLedger?.orderedPockets ?? accountPockets).map((p) => {
+              const entry = pocketLedger?.entries[p.id]
+              const bal = entry?.displayBalance ?? 0
+              const owesTo = entry?.owesTo ?? []
+              const owedBy = entry?.owedBy ?? []
+              const uncov = entry?.uncoveredShortfall ?? 0
+              const baseSub = p.isMain
+                ? 'اصلی'
                 : p.isOwn
                   ? 'شخصی'
-                  : 'امانی · متعلق به دیگران'
+                  : 'امانی'
+              const linkedLabel = p.linkedDebtId
+                ? p.linkedDebtRole === 'borrowed'
+                  ? 'متصل به بدهی'
+                  : p.linkedDebtRole === 'lent'
+                    ? 'متصل به طلب'
+                    : 'متصل به تعهدات'
+                : null
               const pocketRow = (
                 <button
                   type="button"
@@ -527,10 +537,33 @@ export function AccountDetailPage({
                   </span>
                   <span className="acd-pocket-info">
                     <strong>{p.name}</strong>
-                    <small>{pocketSub}</small>
+                    <small className="acd-pocket-meta">
+                      <span>{baseSub}</span>
+                      {linkedLabel ? (
+                        <>
+                          <span aria-hidden="true"> · </span>
+                          <span className="pk-inline-linked">{linkedLabel}</span>
+                        </>
+                      ) : null}
+                    </small>
+                    {owesTo.length > 0 ? (
+                      <small className="acd-pocket-rel is-debt">
+                        {owesTo.map((o) => `بدهکار ${formatMoney(o.amount, false)} ${unitLabel} به ${o.name}`).join(' · ')}
+                      </small>
+                    ) : null}
+                    {uncov > 0 ? (
+                      <small className="acd-pocket-rel is-debt">
+                        کسری بدون پوشش: {formatMoney(uncov, true)}
+                      </small>
+                    ) : null}
+                    {owedBy.length > 0 ? (
+                      <small className="acd-pocket-rel is-credit">
+                        {owedBy.map((o) => `طلبکار ${formatMoney(o.amount, false)} ${unitLabel} از ${o.name}`).join(' · ')}
+                      </small>
+                    ) : null}
                   </span>
-                  <span className={`acd-pocket-bal${bal > 0 ? ' is-pos' : isNegative ? ' is-neg' : ''}`}>
-                    <span>{formatMoney(bal, false)}</span>
+                  <span className={`acd-pocket-bal${bal > 0 ? ' is-pos' : entry && entry.totalOwed > 0 ? ' is-zero-debt' : ''}`}>
+                    <span className="tabular-nums">{formatMoney(bal, false)}</span>
                     <small>{unitLabel}</small>
                   </span>
                 </button>
@@ -559,6 +592,11 @@ export function AccountDetailPage({
                 </div>
               )
             })}
+            {pocketLedger && pocketLedger.obligations.length > 0 ? (
+              <div className="acd-pocket-summary-note">
+                جمع موجودی نمایشی جیب‌ها برابر موجودی واقعی حساب ({formatMoney(account.balance, true)}) است.
+              </div>
+            ) : null}
           </div>
         )}
       </section>

@@ -1,4 +1,4 @@
-import { hydrateAccounts } from './balance'
+import { computePocketLedger, hydrateAccounts } from './balance'
 import { debtRepaidTotal } from './debts'
 import { itemEffectiveStatus } from './installments'
 import { todayIso } from './iso'
@@ -192,10 +192,20 @@ export function deletePocketCascade(
 
   const now = Date.now()
 
-  // Move transactions from this pocket to target pocket
-  const nextTransactions = data.transactions.map((tx) =>
-    tx.pocketId === pocketId ? { ...tx, pocketId: target.id, updatedAt: now } : tx,
-  )
+  // Move transactions from this pocket to target pocket and clear matching forPocketId
+  const nextTransactions = data.transactions.map((tx) => {
+    const movePocket = tx.pocketId === pocketId
+    const moveFor = tx.forPocketId === pocketId
+    if (!movePocket && !moveFor) return tx
+    const nextPocketId = movePocket ? target.id : tx.pocketId
+    const nextForPocketId = moveFor ? undefined : tx.forPocketId
+    return {
+      ...tx,
+      pocketId: nextPocketId,
+      forPocketId: nextForPocketId === nextPocketId ? undefined : nextForPocketId,
+      updatedAt: now,
+    }
+  })
 
   // Move pocket transfers or retarget them
   const nextPocketTransfers = (data.pocketTransfers ?? []).map((tr) => {
@@ -210,10 +220,16 @@ export function deletePocketCascade(
     return tr
   })
 
-  // Transfer opening balance share to target pocket and archive deleted pocket
+  // Transfer opening balance share to target pocket, archive deleted pocket, and detach linkedDebtId
   const nextPockets = pockets.map((p) => {
     if (p.id === pocketId) {
-      return { ...p, archived: true, updatedAt: now }
+      return {
+        ...p,
+        archived: true,
+        linkedDebtId: undefined,
+        autoSyncDebt: false,
+        updatedAt: now,
+      }
     }
     if (p.id === target.id) {
       return {
@@ -225,9 +241,13 @@ export function deletePocketCascade(
     return p
   })
 
-  // Relink debts if any
+  // Detach auto-sync flag for debts linked to the deleted pocket so history stays intact
   const nextDebts = data.debts?.map((d) =>
-    d.pocketId === pocketId ? { ...d, pocketId: target.id, updatedAt: now } : d,
+    d.pocketId === pocketId
+      ? d.autoSyncedFromPocket
+        ? { ...d, autoSyncedFromPocket: false, pocketId: undefined, updatedAt: now }
+        : { ...d, pocketId: target.id, updatedAt: now }
+      : d,
   )
 
   return rebalance({
@@ -246,7 +266,7 @@ export function syncTransactionDebtLoan(
   pocketName?: string,
 ): DebtLoan[] {
   return debts.map((d) => {
-    if (d.transactionId === tx.id) {
+    if (d.transactionId === tx.id && !d.autoSyncedFromPocket) {
       return {
         ...d,
         amount: tx.amount,
@@ -257,6 +277,125 @@ export function syncTransactionDebtLoan(
     }
     return d
   })
+}
+
+/**
+ * Determine the DebtLoan direction and live amount for a pocket's net obligation.
+ * - `borrowed` role: always sync as user's debt (`borrowed`).
+ * - `lent` role: always sync as user's receivable (`lent`).
+ * - `auto` role:
+ *    - For a non-main pocket (e.g. سهم مادر): if pocket owes others (net < 0) -> user is owed (`lent`);
+ *      if others owe pocket (net > 0) -> user owes (`borrowed`).
+ *    - For the main pocket (e.g. من): if main owes others (net < 0) -> user owes (`borrowed`);
+ *      if others owe main (net > 0) -> user is owed (`lent`).
+ */
+export function resolvePocketDebtSyncState(
+  pocket: Pocket,
+  netDebtPosition: number,
+  fallbackDirection: 'borrowed' | 'lent' = 'borrowed',
+): { amount: number; direction: 'borrowed' | 'lent'; isSettled: boolean } {
+  const role = pocket.linkedDebtRole || 'auto'
+  const absAmount = Math.max(0, Math.abs(Math.round(netDebtPosition)))
+
+  let direction: 'borrowed' | 'lent' = fallbackDirection
+  if (role === 'borrowed' || role === 'lent') {
+    direction = role
+  } else if (netDebtPosition !== 0) {
+    if (pocket.isMain) {
+      direction = netDebtPosition < 0 ? 'borrowed' : 'lent'
+    } else {
+      direction = netDebtPosition < 0 ? 'lent' : 'borrowed'
+    }
+  }
+
+  return {
+    amount: absAmount,
+    direction,
+    isSettled: absAmount === 0,
+  }
+}
+
+/**
+ * Synchronize all DebtLoan records that are linked to active pockets with `autoSyncDebt !== false`.
+ * Returns the next debts array and whether anything changed.
+ */
+export function syncPocketLinkedDebts(
+  data: Pick<AppData, 'accounts' | 'transactions' | 'pockets' | 'pocketTransfers'>,
+  debts: DebtLoan[] = [],
+  onlyAccountId?: string,
+  today = todayIso(),
+): { debts: DebtLoan[]; changed: boolean } {
+  const activeLinked = (data.pockets ?? []).filter(
+    (p) =>
+      !p.archived &&
+      p.linkedDebtId &&
+      p.autoSyncDebt !== false &&
+      (!onlyAccountId || p.accountId === onlyAccountId),
+  )
+
+  if (activeLinked.length === 0 || debts.length === 0) {
+    return { debts, changed: false }
+  }
+
+  const accountIds = new Set(activeLinked.map((p) => p.accountId))
+  const ledgerByAccount = new Map<string, ReturnType<typeof computePocketLedger>>()
+
+  for (const accId of accountIds) {
+    const account = data.accounts.find((a) => a.id === accId)
+    if (!account) continue
+    ledgerByAccount.set(
+      accId,
+      computePocketLedger(account, data.transactions, data.pockets ?? [], data.pocketTransfers ?? []),
+    )
+  }
+
+  const now = Date.now()
+  let changed = false
+  const linkByDebtId = new Map<string, Pocket>(
+    activeLinked.map((p) => [p.linkedDebtId!, p]),
+  )
+
+  const nextDebts = debts.map((d) => {
+    const pocket = linkByDebtId.get(d.id)
+    if (!pocket) return d
+    const ledger = ledgerByAccount.get(pocket.accountId)
+    const entry = ledger?.entries[pocket.id]
+    if (!entry) return d
+
+    const resolved = resolvePocketDebtSyncState(pocket, entry.netDebtPosition, d.direction)
+    const nextStatus = resolved.isSettled ? 'settled' : 'active'
+    const nextAmount = resolved.isSettled ? d.amount : resolved.amount
+    const nextRepaid = resolved.isSettled ? nextAmount : 0
+    const nextSettledAt = resolved.isSettled ? (d.settledAt || today) : undefined
+    const nextDirection = resolved.direction
+
+    if (
+      d.status === nextStatus &&
+      d.amount === nextAmount &&
+      (d.repaidAmount ?? 0) === nextRepaid &&
+      d.direction === nextDirection &&
+      d.pocketId === pocket.id &&
+      d.autoSyncedFromPocket === true &&
+      d.settledAt === nextSettledAt
+    ) {
+      return d
+    }
+
+    changed = true
+    return {
+      ...d,
+      direction: nextDirection,
+      amount: nextAmount,
+      repaidAmount: nextRepaid,
+      status: nextStatus as DebtLoan['status'],
+      settledAt: nextSettledAt,
+      pocketId: pocket.id,
+      autoSyncedFromPocket: true,
+      updatedAt: now,
+    }
+  })
+
+  return { debts: changed ? nextDebts : debts, changed }
 }
 
 /**

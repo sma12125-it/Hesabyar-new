@@ -141,6 +141,7 @@ export interface CreateTransactionParams {
   receiptPhoto?: string
   tags?: string[]
   pocketId?: string
+  forPocketId?: string
 }
 
 export interface UpdateTransactionParams {
@@ -156,6 +157,7 @@ export interface UpdateTransactionParams {
   receiptPhoto?: string
   tags?: string[]
   pocketId?: string
+  forPocketId?: string
 }
 
 export interface CreateTransferParams {
@@ -466,6 +468,7 @@ export function createTransaction(
     ...(params.receiptPhoto ? { receiptPhoto: params.receiptPhoto } : {}),
     ...(params.tags && params.tags.length > 0 ? { tags: params.tags } : {}),
     ...(params.pocketId ? { pocketId: params.pocketId } : {}),
+    ...(params.forPocketId && params.type === 'expense' ? { forPocketId: params.forPocketId } : {}),
   }
 
   const balanceBefore = targetAccount.balance
@@ -634,6 +637,10 @@ export function updateTransaction(
 
   const accountChanged = accountId !== prevTx.accountId
   const targetPocketId = accountChanged ? undefined : (patch.pocketId !== undefined ? patch.pocketId : prevTx.pocketId)
+  const targetForPocketId =
+    accountChanged || kind !== 'expense'
+      ? undefined
+      : (patch.forPocketId !== undefined ? patch.forPocketId : prevTx.forPocketId)
 
   const nextTx: Transaction = {
     ...prevTx,
@@ -641,6 +648,7 @@ export function updateTransaction(
     amount,
     accountId,
     pocketId: targetPocketId || undefined,
+    forPocketId: targetForPocketId && targetForPocketId !== targetPocketId ? targetForPocketId : undefined,
     categoryId: prevTx.installmentItemId ? INSTALLMENT_CATEGORY_ID : categoryId,
     note: patch.description != null ? patch.description.trim() : prevTx.note,
     date,

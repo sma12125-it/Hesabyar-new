@@ -1609,6 +1609,9 @@ export function InstallmentsPage({
                                   <span className="ins-item-tag">
                                     {d.direction === 'borrowed' ? 'بدهی من' : 'طلب من'}
                                   </span>
+                                  {d.autoSyncedFromPocket ? (
+                                    <span className="pk-debt-sync-note">· متصل به جیب</span>
+                                  ) : null}
                                   {isShared ? (
                                     <span className="ins-shared-tag">
                                       مشترک · {d.ownerDisplayName || 'کاربر'}

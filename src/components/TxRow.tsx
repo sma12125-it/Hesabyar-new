@@ -57,6 +57,7 @@ export const TxRow = memo(function TxRow({
   const { formatMoney, unitLabel } = useExtras()
   const account = accounts.find((a) => a.id === tx.accountId)
   const pocket = tx.pocketId ? (pockets ?? []).find((p) => p.id === tx.pocketId) : undefined
+  const forPocket = tx.forPocketId ? (pockets ?? []).find((p) => p.id === tx.forPocketId) : undefined
   const amtClass =
     tx.kind === 'income' || tx.kind === 'transferIn'
       ? 'income'
@@ -69,6 +70,13 @@ export const TxRow = memo(function TxRow({
     const otherId = tx.counterpartyAccountId
     const other = accounts.find((a) => a.id === otherId)
     if (other) subBits.push(other.name)
+  }
+  if (pocket && forPocket && pocket.id !== forPocket.id) {
+    subBits.push(`پرداخت: ${pocket.name} · برای: ${forPocket.name}`)
+  } else if (pocket) {
+    subBits.push(`جیب: ${pocket.name}`)
+  } else if (forPocket) {
+    subBits.push(`برای: ${forPocket.name}`)
   }
   const who = actorLabel(tx.actorEmail)
   if (who) subBits.push(`ثبت ${who}`)
@@ -96,20 +104,6 @@ export const TxRow = memo(function TxRow({
         <div className="tx-meta">
           <div className="tx-title" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <span>{txTitle(tx, accounts, customCategories)}</span>
-            {pocket ? (
-              <span
-                className="badge"
-                style={{
-                  fontSize: 11.5,
-                  padding: '1px 6px',
-                  background: pocket.isOwn ? 'rgba(15, 118, 110, 0.15)' : 'rgba(234, 88, 12, 0.2)',
-                  color: pocket.isOwn ? 'var(--hy-accent)' : '#ea580c',
-                  fontWeight: 600,
-                }}
-              >
-                {pocket.isOwn ? '👛' : '👥'} {pocket.name}
-              </span>
-            ) : null}
             {tx.receiptPhoto ? <span style={{ fontSize: 12 }} title="دارای تصویر رسید">🧾</span> : null}
           </div>
           <div className="tx-sub">{subBits.join(' · ')}</div>

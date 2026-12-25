@@ -254,4 +254,193 @@ describe('Pockets (جیب) data model and calculations', () => {
     const movedTx = nextData.transactions.find((t) => t.id === 'tx_m_1')
     expect(movedTx?.pocketId).toBe('pkt_main')
   })
+
+  it('overdraft displays 0 on debtor, covers shortfall from other pocket, and deposit settles debt first', async () => {
+    const { computePocketLedger } = await import('../lib/balance')
+    const pockets = [mainPocket, motherPocket]
+    // mother opening: 4M, main opening: 6M (bank: 10M)
+    const txOverdraft: Transaction = {
+      id: 'tx_od_1',
+      kind: 'expense',
+      amount: 5_200_000,
+      accountId: 'acc_1',
+      pocketId: 'pkt_mother',
+      categoryId: 'shopping',
+      note: 'خرید بیش از سهم مادر',
+      date: '2026-03-10',
+      createdAt: 10_000,
+    }
+
+    const balAfterExpense = computeBalance(account.openingBalance, [txOverdraft], account.id)
+    expect(balAfterExpense).toBe(4_800_000)
+
+    const ledger1 = computePocketLedger({ ...account, balance: balAfterExpense }, [txOverdraft], pockets, [])
+    expect(ledger1.entries['pkt_mother'].rawBalance).toBe(-1_200_000)
+    expect(ledger1.entries['pkt_mother'].displayBalance).toBe(0)
+    expect(ledger1.entries['pkt_mother'].totalOwed).toBe(1_200_000)
+    expect(ledger1.entries['pkt_mother'].owesTo).toEqual([
+      { pocketId: 'pkt_main', name: 'جیب اصلی', amount: 1_200_000 },
+    ])
+    expect(ledger1.entries['pkt_main'].displayBalance).toBe(4_800_000)
+    expect(ledger1.entries['pkt_main'].totalReceivable).toBe(1_200_000)
+    expect(
+      ledger1.entries['pkt_main'].displayBalance + ledger1.entries['pkt_mother'].displayBalance,
+    ).toBe(balAfterExpense)
+
+    // Deposit 2M into mother's pocket -> 1.2M settles debt first, 800k remains in balance
+    const txDeposit: Transaction = {
+      id: 'tx_dep_1',
+      kind: 'income',
+      amount: 2_000_000,
+      accountId: 'acc_1',
+      pocketId: 'pkt_mother',
+      categoryId: 'salary',
+      note: 'واریز مادر',
+      date: '2026-03-11',
+      createdAt: 11_000,
+    }
+    const balAfterDeposit = computeBalance(account.openingBalance, [txOverdraft, txDeposit], account.id)
+    const ledger2 = computePocketLedger(
+      { ...account, balance: balAfterDeposit },
+      [txOverdraft, txDeposit],
+      pockets,
+      [],
+    )
+    expect(ledger2.entries['pkt_mother'].displayBalance).toBe(800_000)
+    expect(ledger2.entries['pkt_mother'].totalOwed).toBe(0)
+    expect(ledger2.entries['pkt_main'].displayBalance).toBe(6_000_000)
+    expect(ledger2.entries['pkt_main'].totalReceivable).toBe(0)
+    expect(ledger2.obligations).toEqual([])
+  })
+
+  it('splits shortfall sequentially across multiple positive pockets by priorityOrder', async () => {
+    const { computePocketLedger } = await import('../lib/balance')
+    const p1: Pocket = { ...mainPocket, openingBalance: 1_000_000, priorityOrder: 0 }
+    const p2: Pocket = {
+      id: 'pkt_b',
+      accountId: 'acc_1',
+      name: 'جیب دوم',
+      isMain: false,
+      isOwn: true,
+      openingBalance: 2_000_000,
+      priorityOrder: 1,
+      archived: false,
+      createdAt: 2000,
+      updatedAt: 2000,
+    }
+    const p3: Pocket = {
+      id: 'pkt_c',
+      accountId: 'acc_1',
+      name: 'جیب سوم',
+      isMain: false,
+      isOwn: false,
+      openingBalance: 500_000,
+      priorityOrder: 2,
+      archived: false,
+      createdAt: 3000,
+      updatedAt: 3000,
+    }
+    const acc3: Account = { ...account, openingBalance: 3_500_000, balance: 3_500_000 }
+    const txBig: Transaction = {
+      id: 'tx_seq',
+      kind: 'expense',
+      amount: 2_000_000,
+      accountId: 'acc_1',
+      pocketId: 'pkt_c',
+      categoryId: 'shopping',
+      note: 'خرج سنگین',
+      date: '2026-03-12',
+      createdAt: 12_000,
+    }
+    const bal = computeBalance(acc3.openingBalance, [txBig], acc3.id) // 1,500,000
+    const ledger = computePocketLedger({ ...acc3, balance: bal }, [txBig], [p1, p2, p3], [])
+
+    // pkt_c deficit is 1,500,000 -> 1,000,000 from main (p1) + 500,000 from p2
+    expect(ledger.entries['pkt_c'].displayBalance).toBe(0)
+    expect(ledger.entries['pkt_c'].owesTo).toEqual([
+      { pocketId: 'pkt_main', name: 'جیب اصلی', amount: 1_000_000 },
+      { pocketId: 'pkt_b', name: 'جیب دوم', amount: 500_000 },
+    ])
+    expect(ledger.entries['pkt_main'].displayBalance).toBe(0)
+    expect(ledger.entries['pkt_b'].displayBalance).toBe(1_500_000)
+    expect(
+      ledger.entries['pkt_main'].displayBalance +
+        ledger.entries['pkt_b'].displayBalance +
+        ledger.entries['pkt_c'].displayBalance,
+    ).toBe(bal)
+  })
+
+  it('syncs linked DebtLoan live when pocket balance changes and auto-settles on zero', async () => {
+    const { syncPocketLinkedDebts } = await import('../lib/cascade')
+    const linkedMother: Pocket = {
+      ...motherPocket,
+      linkedDebtId: 'debt_live_1',
+      linkedDebtRole: 'auto',
+      autoSyncDebt: true,
+    }
+    const linkedDebt: DebtLoan = {
+      id: 'debt_live_1',
+      direction: 'lent',
+      party: 'سهم مادر',
+      amount: 100_000,
+      repaidAmount: 0,
+      status: 'active',
+      pocketId: 'pkt_mother',
+      autoSyncedFromPocket: true,
+      note: 'اتصال زنده',
+      createdAt: 1000,
+      updatedAt: 1000,
+    }
+
+    // Mother spends 5M (opening 4M) -> owes main 1M -> user is lent 1M
+    const txSpend: Transaction = {
+      id: 'tx_sync_1',
+      kind: 'expense',
+      amount: 5_000_000,
+      accountId: 'acc_1',
+      pocketId: 'pkt_mother',
+      categoryId: 'bills',
+      note: 'قبض',
+      date: '2026-03-14',
+      createdAt: 14_000,
+    }
+    const step1 = syncPocketLinkedDebts(
+      { accounts: [account], transactions: [txSpend], pockets: [mainPocket, linkedMother], pocketTransfers: [] },
+      [linkedDebt],
+      'acc_1',
+      '2026-03-14',
+    )
+    expect(step1.changed).toBe(true)
+    expect(step1.debts[0].amount).toBe(1_000_000)
+    expect(step1.debts[0].direction).toBe('lent')
+    expect(step1.debts[0].status).toBe('active')
+
+    // Mother deposits 1M -> debt settles automatically
+    const txSettle: Transaction = {
+      id: 'tx_sync_2',
+      kind: 'income',
+      amount: 1_000_000,
+      accountId: 'acc_1',
+      pocketId: 'pkt_mother',
+      categoryId: 'salary',
+      note: 'تسویه',
+      date: '2026-03-15',
+      createdAt: 15_000,
+    }
+    const step2 = syncPocketLinkedDebts(
+      {
+        accounts: [account],
+        transactions: [txSpend, txSettle],
+        pockets: [mainPocket, linkedMother],
+        pocketTransfers: [],
+      },
+      step1.debts,
+      'acc_1',
+      '2026-03-15',
+    )
+    expect(step2.changed).toBe(true)
+    expect(step2.debts[0].status).toBe('settled')
+    expect(step2.debts[0].repaidAmount).toBe(step2.debts[0].amount)
+  })
 })
+

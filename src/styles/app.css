@@ -14472,4 +14472,501 @@ html[data-theme='dark-obsidian'] .ins-hub-dual-col.is-emerald .ins-hub-dual-val 
   padding-top: 2px;
 }
 
+/* ===== Shared Pockets: Overdraft, Beneficiary & Live Debt Sync ===== */
+
+.acd-pocket-meta {
+  display: block;
+  font-size: 11.5px;
+  color: var(--hy-text-secondary);
+}
+
+.pk-inline-linked {
+  color: var(--hy-accent);
+  font-weight: 600;
+}
+
+.acd-pocket-rel {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.acd-pocket-rel.is-debt {
+  color: #dc2626;
+}
+
+.acd-pocket-rel.is-credit {
+  color: #059669;
+}
+
+html[data-theme='dark'] .acd-pocket-rel.is-debt,
+html[data-theme='dark-obsidian'] .acd-pocket-rel.is-debt {
+  color: #fb7185;
+}
+
+html[data-theme='dark'] .acd-pocket-rel.is-credit,
+html[data-theme='dark-obsidian'] .acd-pocket-rel.is-credit {
+  color: #34d399;
+}
+
+.acd-pocket-bal.is-zero-debt > span {
+  color: #dc2626;
+}
+
+html[data-theme='dark'] .acd-pocket-bal.is-zero-debt > span,
+html[data-theme='dark-obsidian'] .acd-pocket-bal.is-zero-debt > span {
+  color: #fb7185;
+}
+
+.acd-pocket-summary-note {
+  padding: 10px 14px;
+  font-size: 11.5px;
+  color: var(--hy-text-secondary);
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  background: rgba(15, 23, 42, 0.02);
+  line-height: 1.5;
+}
+
+html[data-theme='dark'] .acd-pocket-summary-note,
+html[data-theme='dark-obsidian'] .acd-pocket-summary-note {
+  border-top-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.pk-debt-sync-note {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--hy-accent);
+  white-space: nowrap;
+}
+
+.pk-live-preview {
+  padding: 11px 14px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.pk-live-preview.is-warn {
+  background: rgba(234, 88, 12, 0.1);
+  border-color: rgba(234, 88, 12, 0.28);
+  color: #c2410c;
+}
+
+.pk-live-preview.is-settle {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.28);
+  color: #047857;
+}
+
+.pk-live-preview.is-info {
+  background: rgba(15, 118, 110, 0.09);
+  border-color: rgba(15, 118, 110, 0.24);
+  color: #0f766e;
+}
+
+html[data-theme='dark'] .pk-live-preview.is-warn,
+html[data-theme='dark-obsidian'] .pk-live-preview.is-warn {
+  color: #fdba74;
+}
+
+html[data-theme='dark'] .pk-live-preview.is-settle,
+html[data-theme='dark-obsidian'] .pk-live-preview.is-settle {
+  color: #6ee7b7;
+}
+
+html[data-theme='dark'] .pk-live-preview.is-info,
+html[data-theme='dark-obsidian'] .pk-live-preview.is-info {
+  color: #5eead4;
+}
+
+/* Pocket Detail Page */
+.pkd-top-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.pkd-top-title h1 {
+  margin: 0;
+  font-size: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pkd-top-title span {
+  font-size: 11.5px;
+  color: var(--hy-text-secondary);
+}
+
+.pkd-status-card {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--glass-chrome);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+html[data-theme='dark'] .pkd-status-card,
+html[data-theme='dark-obsidian'] .pkd-status-card {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.pkd-status-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pkd-status-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.pkd-status-tag {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pkd-status-tag.is-debt {
+  color: #dc2626;
+}
+
+.pkd-status-tag.is-credit {
+  color: #059669;
+}
+
+.pkd-status-tag.is-clear {
+  color: var(--hy-text-secondary);
+}
+
+.pkd-status-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--hy-text-secondary);
+  line-height: 1.5;
+}
+
+.pkd-rel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pkd-rel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  font-size: 13px;
+}
+
+html[data-theme='dark'] .pkd-rel-row,
+html[data-theme='dark-obsidian'] .pkd-rel-row {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.pkd-rel-row:last-of-type {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.pkd-rel-row.is-debt strong {
+  color: #dc2626;
+}
+
+.pkd-rel-row.is-credit strong {
+  color: #059669;
+}
+
+html[data-theme='dark'] .pkd-rel-row.is-debt strong,
+html[data-theme='dark-obsidian'] .pkd-rel-row.is-debt strong {
+  color: #fb7185;
+}
+
+html[data-theme='dark'] .pkd-rel-row.is-credit strong,
+html[data-theme='dark-obsidian'] .pkd-rel-row.is-credit strong {
+  color: #34d399;
+}
+
+.pkd-status-hint {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--hy-text-secondary);
+  line-height: 1.55;
+}
+
+.pkd-sync-box {
+  padding-top: 12px;
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+html[data-theme='dark'] .pkd-sync-box,
+html[data-theme='dark-obsidian'] .pkd-sync-box {
+  border-top-color: rgba(255, 255, 255, 0.09);
+}
+
+.pkd-sync-head strong {
+  display: block;
+  font-size: 13px;
+}
+
+.pkd-sync-head small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--hy-text-secondary);
+}
+
+.pkd-role-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.05);
+}
+
+html[data-theme='dark'] .pkd-role-row,
+html[data-theme='dark-obsidian'] .pkd-role-row {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.pkd-role-btn {
+  min-height: 36px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--hy-text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.pkd-role-btn.active {
+  background: #fff;
+  color: var(--hy-accent);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme='dark'] .pkd-role-btn.active,
+html[data-theme='dark-obsidian'] .pkd-role-btn.active {
+  background: rgba(255, 255, 255, 0.14);
+  color: #5eead4;
+}
+
+.pkd-sync-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pkd-btn-primary,
+.pkd-btn-secondary,
+.pkd-btn-danger {
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.pkd-btn-primary:active,
+.pkd-btn-secondary:active,
+.pkd-btn-danger:active {
+  transform: scale(0.98);
+}
+
+.pkd-btn-primary {
+  border: none;
+  background: var(--hy-accent);
+  color: #fff;
+}
+
+.pkd-btn-secondary {
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: transparent;
+  color: var(--hy-text);
+}
+
+html[data-theme='dark'] .pkd-btn-secondary,
+html[data-theme='dark-obsidian'] .pkd-btn-secondary {
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.pkd-btn-danger {
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  background: rgba(220, 38, 38, 0.06);
+  color: #dc2626;
+}
+
+html[data-theme='dark'] .pkd-btn-danger,
+html[data-theme='dark-obsidian'] .pkd-btn-danger {
+  color: #fb7185;
+}
+
+.pkd-legacy-loan {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(234, 88, 12, 0.3);
+  background: rgba(234, 88, 12, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pkd-legacy-loan strong {
+  display: block;
+  font-size: 12.5px;
+  color: #c2410c;
+}
+
+.pkd-legacy-loan small {
+  display: block;
+  font-size: 11px;
+  color: var(--hy-text-secondary);
+}
+
+.pkd-legacy-loan > span {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #c2410c;
+  white-space: nowrap;
+}
+
+.pkd-metrics-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.pkd-metric-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--glass-chrome);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+html[data-theme='dark'] .pkd-metric-card,
+html[data-theme='dark-obsidian'] .pkd-metric-card {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.pkd-metric-card span {
+  font-size: 11.5px;
+  color: var(--hy-text-secondary);
+}
+
+.pkd-metric-card strong {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.pkd-metric-card strong.is-expense {
+  color: var(--hy-expense);
+}
+
+.pkd-metric-card strong.is-income {
+  color: var(--hy-income);
+}
+
+.pkd-actions {
+  margin-top: 12px;
+}
+
+.is-danger-text {
+  color: #dc2626 !important;
+}
+
+.pkd-section {
+  margin-top: 20px;
+}
+
+.pkd-transfer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  gap: 10px;
+}
+
+.pkd-transfer-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.pkd-transfer-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pkd-modal-preview {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(15, 118, 110, 0.08);
+  border: 1px solid rgba(15, 118, 110, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pkd-modal-preview span {
+  font-size: 12px;
+  color: var(--hy-text-secondary);
+}
+
+.pkd-modal-preview strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--hy-accent);
+}
+
+.pkd-debt-option.is-selected {
+  background: rgba(15, 118, 110, 0.08);
+}
+
+.pkd-radio-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(15, 23, 42, 0.2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.pkd-debt-option.is-selected .pkd-radio-mark {
+  border-color: var(--hy-accent);
+  background: var(--hy-accent);
+}
+
+
 

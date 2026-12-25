@@ -63,7 +63,11 @@ export interface Transaction {
   tags?: string[]
   /** Optional pocket/sub-balance within the account. Empty means main pocket. */
   pocketId?: string
+  /** Optional beneficiary pocket when an expense is paid from pocketId on behalf of another pocket/person. */
+  forPocketId?: string
 }
+
+export type PocketDebtRole = 'auto' | 'borrowed' | 'lent'
 
 export interface Pocket {
   id: string
@@ -75,6 +79,14 @@ export interface Pocket {
   isOwn: boolean
   /** This pocket's share of the account opening balance */
   openingBalance: number
+  /** Deterministic order for sequential shortfall coverage (lower = used first). */
+  priorityOrder?: number
+  /** Optional link to a DebtLoan record in Commitments → Debts for live syncing. */
+  linkedDebtId?: string
+  /** Perspective role when synced to DebtLoan: borrowed (بدهی من), lent (طلب من), or auto. */
+  linkedDebtRole?: PocketDebtRole
+  /** Whether changes in this pocket automatically update the linked DebtLoan. */
+  autoSyncDebt?: boolean
   archived: boolean
   createdAt: number
   updatedAt: number
@@ -162,6 +174,8 @@ export interface QuickEntryInput {
   receiptPhoto?: string
   tags?: string[]
   pocketId?: string
+  /** Optional beneficiary pocket when spending from pocketId for another pocket/person */
+  forPocketId?: string
   /** If spending from a non-owned pocket, count as borrowed loan */
   countAsLoan?: boolean
   /** If income paying off a debt linked to this pocket */
@@ -213,6 +227,7 @@ export interface UpdateTransactionInput {
   receiptPhoto?: string
   tags?: string[]
   pocketId?: string
+  forPocketId?: string
   fromPocketId?: string
   toPocketId?: string
 }
@@ -498,6 +513,8 @@ export interface DebtLoan {
   settlementTransactionId?: string
   updatedAt?: number
   pocketId?: string
+  /** When true, amount/status/direction are auto-synced from the linked pocket's live ledger */
+  autoSyncedFromPocket?: boolean
   repaidAmount?: number
   repaymentMode?: DebtRepaymentMode
   installmentCount?: number

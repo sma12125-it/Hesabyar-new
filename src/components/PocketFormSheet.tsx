@@ -4,7 +4,7 @@ import { WindowPopup } from './WindowPopup'
 import { AmountField } from './AmountField'
 import { useStore } from '../store/Store'
 import { useExtras } from '../store/Extras'
-import { computePocketBalances } from '../lib/balance'
+import { computePocketLedger } from '../lib/balance'
 import { formatRial, toFaDigits } from '../lib/money'
 import { notifyUser } from '../lib/sync'
 import type { Pocket } from '../types'
@@ -31,12 +31,14 @@ export function PocketFormSheet({
     [pockets, accountId],
   )
 
-  const balances = useMemo(
-    () => (account ? computePocketBalances(account, transactions, pockets, pocketTransfers) : {}),
+  const pocketLedger = useMemo(
+    () => (account ? computePocketLedger(account, transactions, pockets, pocketTransfers) : null),
     [account, transactions, pockets, pocketTransfers],
   )
   const mainPocket = accountPockets.find((p) => p.isMain)
-  const mainBalance = mainPocket ? (balances[mainPocket.id] ?? 0) : (account?.balance ?? 0)
+  const mainBalance = mainPocket
+    ? (pocketLedger?.entries[mainPocket.id]?.displayBalance ?? 0)
+    : (account?.balance ?? 0)
 
   // When opened directly with a pocket prop -> edit form immediately.
   // When opened from the account menu ("جیب‌ها") -> show manager with list + create tab.
@@ -46,6 +48,13 @@ export function PocketFormSheet({
   const [name, setName] = useState(pocket?.name ?? '')
   const [isOwn, setIsOwn] = useState(pocket?.isOwn ?? true)
   const [openingBalance, setOpeningBalance] = useState(pocket?.openingBalance ?? 0)
+  const [priorityOrder, setPriorityOrder] = useState<number>(
+    typeof pocket?.priorityOrder === 'number'
+      ? pocket.priorityOrder
+      : pocket?.isMain
+        ? 0
+        : accountPockets.length,
+  )
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -59,6 +68,7 @@ export function PocketFormSheet({
     setName('')
     setIsOwn(true)
     setOpeningBalance(0)
+    setPriorityOrder(accountPockets.length)
     setError(null)
     setMode('form')
   }
@@ -68,6 +78,13 @@ export function PocketFormSheet({
     setName(target.name)
     setIsOwn(target.isOwn)
     setOpeningBalance(target.openingBalance ?? 0)
+    setPriorityOrder(
+      typeof target.priorityOrder === 'number'
+        ? target.priorityOrder
+        : target.isMain
+          ? 0
+          : accountPockets.length,
+    )
     setError(null)
     setMode('form')
   }
@@ -90,6 +107,7 @@ export function PocketFormSheet({
           name: trimmedName,
           isOwn: isMain ? true : isOwn,
           openingBalance: isMain ? activePocket.openingBalance : openingBalance,
+          priorityOrder: Math.max(0, Math.round(priorityOrder)),
         })
         notifyUser('تغییرات جیب ذخیره شد')
       } else {
@@ -98,6 +116,7 @@ export function PocketFormSheet({
           name: trimmedName,
           isOwn,
           openingBalance,
+          priorityOrder: Math.max(0, Math.round(priorityOrder)),
         })
         notifyUser('جیب جدید با موفقیت ایجاد شد')
       }
@@ -243,9 +262,25 @@ export function PocketFormSheet({
               </div>
             ) : (
               <div className="qe-group-card">
-                {accountPockets.map((p) => {
-                  const bal = balances[p.id] ?? 0
-                  const sub = p.isMain ? 'اصلی · موجودی پایه' : p.isOwn ? 'شخصی خودم' : 'امانی / دیگران'
+                {(pocketLedger?.orderedPockets ?? accountPockets).map((p) => {
+                  const entry = pocketLedger?.entries[p.id]
+                  const bal = entry?.displayBalance ?? 0
+                  const subParts = [p.isMain ? 'اصلی' : p.isOwn ? 'شخصی' : 'امانی']
+                  if (p.linkedDebtId) {
+                    subParts.push(
+                      p.linkedDebtRole === 'borrowed'
+                        ? 'متصل به بدهی'
+                        : p.linkedDebtRole === 'lent'
+                          ? 'متصل به طلب'
+                          : 'متصل به تعهدات',
+                    )
+                  }
+                  const owesText = entry?.owesTo?.length
+                    ? entry.owesTo.map((o) => `بدهکار ${formatMoney(o.amount, false)} به ${o.name}`).join(' · ')
+                    : null
+                  const creditText = entry?.owedBy?.length
+                    ? entry.owedBy.map((o) => `طلبکار ${formatMoney(o.amount, false)} از ${o.name}`).join(' · ')
+                    : null
                   return (
                     <div key={p.id} className="qe-row pk-list-row">
                       <button
@@ -265,12 +300,12 @@ export function PocketFormSheet({
                         <span className="qe-row-body">
                           <span className="qe-row-value qe-row-value-inline">
                             <span>{p.name}</span>
-                            {p.isMain ? <span className="qe-mini-badge is-main">اصلی</span> : null}
-                            {!p.isOwn ? <span className="qe-mini-badge is-trust">امانی</span> : null}
                           </span>
-                          <span className="qe-row-label">{sub}</span>
+                          <span className="qe-row-label">{subParts.join(' · ')}</span>
+                          {owesText ? <span className="acd-pocket-rel is-debt">{owesText}</span> : null}
+                          {creditText ? <span className="acd-pocket-rel is-credit">{creditText}</span> : null}
                         </span>
-                        <span className={`pk-list-bal${bal > 0 ? ' is-pos' : bal < 0 ? ' is-neg' : ''}`}>
+                        <span className={`pk-list-bal${bal > 0 ? ' is-pos' : entry && entry.totalOwed > 0 ? ' is-zero-debt' : ''}`}>
                           <span className="tabular-nums">{formatMoney(bal, false)}</span>
                           <small>{unitLabel}</small>
                         </span>
@@ -358,6 +393,27 @@ export function PocketFormSheet({
                     value={name}
                     autoFocus
                     onChange={(e) => setName(e.target.value)}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  />
+                </div>
+              </div>
+
+              <div className="qe-row is-input">
+                <span className="qe-row-ico tone-teal" aria-hidden="true">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 6h18M3 12h18M3 18h18" />
+                  </svg>
+                </span>
+                <div className="qe-row-body">
+                  <label className="qe-row-label" htmlFor="pk-priority-input">اولویت پوشش کسری (عدد کوچک‌تر زودتر استفاده می‌شود)</label>
+                  <input
+                    id="pk-priority-input"
+                    type="number"
+                    min={0}
+                    step={1}
+                    className="qe-note-input tabular-nums"
+                    value={priorityOrder}
+                    onChange={(e) => setPriorityOrder(Number(e.target.value) || 0)}
                     onKeyDown={(e) => e.stopPropagation()}
                   />
                 </div>
