@@ -58,10 +58,25 @@ type WidgetSlotMetric = {
   midDocY: number
 }
 
-export function HomeDashboard({ onAll }: { onAll: () => void }) {
+export function HomeDashboard({
+  onAll,
+  hideAmounts: hideAmountsProp,
+  editMode: editModeProp,
+  setEditMode: setEditModeProp,
+  galleryOpen: galleryOpenProp,
+  setGalleryOpen: setGalleryOpenProp,
+}: {
+  onAll: () => void
+  hideAmounts?: boolean
+  editMode?: boolean
+  setEditMode?: (next: boolean | ((prev: boolean) => boolean)) => void
+  galleryOpen?: boolean
+  setGalleryOpen?: (next: boolean | ((prev: boolean) => boolean)) => void
+}) {
   const { transactions, accounts, plans, items, customCategories, activeAccounts } = useStore()
-  const { budgets, formatMoney, cheques, debts, currencyUnit, setCurrencyUnit, unitLabel } = useExtras()
-  const [hideAmounts, setHideAmounts] = useState(true)
+  const { budgets, formatMoney, cheques, debts, currencyUnit, unitLabel } = useExtras()
+  const [localHideAmounts] = useState(true)
+  const hideAmounts = hideAmountsProp ?? localHideAmounts
   const [showMonthFlowDetail, setShowMonthFlowDetail] = useState(false)
   const [flowMonthOffset, setFlowMonthOffset] = useState(0)
   const [flowSwipeDx, setFlowSwipeDx] = useState(0)
@@ -77,8 +92,12 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
   const [showAllObligations, setShowAllObligations] = useState(false)
   const [cashflowPeriod, setCashflowPeriod] = useState<CashflowPeriod>('sixMonths')
   const [customStart, setCustomStart] = useState<number>(1)
-  const [editMode, setEditMode] = useState(false)
-  const [galleryOpen, setGalleryOpen] = useState(false)
+  const [localEditMode, setLocalEditMode] = useState(false)
+  const [localGalleryOpen, setLocalGalleryOpen] = useState(false)
+  const editMode = editModeProp ?? localEditMode
+  const setEditMode = setEditModeProp ?? setLocalEditMode
+  const galleryOpen = galleryOpenProp ?? localGalleryOpen
+  const setGalleryOpen = setGalleryOpenProp ?? setLocalGalleryOpen
   const [widgetOrder, setWidgetOrder] = useState<DashboardWidgetId[]>(() => loadDashboardWidgets())
   const [removingId, setRemovingId] = useState<DashboardWidgetId | null>(null)
   const [enteringId, setEnteringId] = useState<DashboardWidgetId | null>(null)
@@ -1083,76 +1102,113 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
           ) : null
 
         return (
-          <div className="home-kpis">
-            <div className="home-kpi lg">
-              <span>💵 نقدینگی در دسترس</span>
-              <strong>{displayMoney(cashBalance)}</strong>
-              <small>{toFaDigits(cashAccounts.length)} حساب بانکی و نقدی</small>
+          <section className="home-kpi-showcase" aria-label="شاخص‌های کلیدی مالی">
+            <div className="home-kpi-showcase-head">
+              <h2 className="home-kpi-showcase-title">شاخص‌های کلیدی</h2>
+              <span className="home-kpi-showcase-sub">خلاصه دارایی‌ها و تراز {flowMonthLabel}</span>
             </div>
 
-            <div className="home-kpi lg">
-              <span>💳 اعتبار خرید</span>
-              <strong style={{ color: 'var(--hy-transfer)' }}>{displayMoney(creditBalance)}</strong>
-              <small>{toFaDigits(creditAccounts.length)} حساب اعتباری</small>
-            </div>
+            <div className="home-kpis">
+              <div className="home-kpi is-cash">
+                <div className="home-kpi-top-line">
+                  <span className="home-kpi-icon-badge is-cash" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+                      <path d="M16 14h2" />
+                    </svg>
+                  </span>
+                  <span className="home-kpi-label-text">نقدینگی در دسترس</span>
+                </div>
+                <strong>{displayMoney(cashBalance)}</strong>
+                <small>{toFaDigits(cashAccounts.length)} حساب بانکی و نقدی</small>
+              </div>
 
-            <div className="home-kpi lg">
-              <span>📈 پس‌انداز و سرمایه</span>
-              <strong style={{ color: 'var(--hy-violet)' }}>{displayMoney(investmentBalance)}</strong>
-              <small>{toFaDigits(investmentAccounts.length)} صندوق / سپرده</small>
-            </div>
+              <div className="home-kpi is-credit">
+                <div className="home-kpi-top-line">
+                  <span className="home-kpi-icon-badge is-credit" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="2" y="5" width="20" height="14" rx="2" />
+                      <path d="M2 10h20" />
+                    </svg>
+                  </span>
+                  <span className="home-kpi-label-text">اعتبار خرید</span>
+                </div>
+                <strong>{displayMoney(creditBalance)}</strong>
+                <small>{toFaDigits(creditAccounts.length)} حساب اعتباری</small>
+              </div>
 
-            <div
-              className={`home-kpi-flip-wrap${isShiftedFlowMonth ? ' is-shifted' : ''}`}
-              role="button"
-              tabIndex={0}
-              aria-pressed={showMonthFlowDetail}
-              aria-label={`درآمد و هزینه ${flowMonthLabel}، برای چرخش لمس کنید و برای ماه قبل یا بعد به چپ و راست بکشید`}
-              title="لمس برای چرخش کارت · سوایپ چپ/راست برای ماه قبل و بعد"
-              onPointerDown={handleFlowPointerDown}
-              onPointerMove={handleFlowPointerMove}
-              onPointerUp={(e) => finishFlowPointer(e, false)}
-              onPointerCancel={(e) => finishFlowPointer(e, true)}
-              onClick={() => {
-                if (flowSuppressClickRef.current) {
-                  flowSuppressClickRef.current = false
-                  return
-                }
-                setShowMonthFlowDetail((v) => !v)
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
+              <div className="home-kpi is-invest">
+                <div className="home-kpi-top-line">
+                  <span className="home-kpi-icon-badge is-invest" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+                      <polyline points="16 7 22 7 22 13" />
+                    </svg>
+                  </span>
+                  <span className="home-kpi-label-text">پس‌انداز و سرمایه</span>
+                </div>
+                <strong>{displayMoney(investmentBalance)}</strong>
+                <small>{toFaDigits(investmentAccounts.length)} صندوق / سپرده</small>
+              </div>
+
+              <div
+                className={`home-kpi-flip-wrap${isShiftedFlowMonth ? ' is-shifted' : ''}`}
+                role="button"
+                tabIndex={0}
+                aria-pressed={showMonthFlowDetail}
+                aria-label={`درآمد و هزینه ${flowMonthLabel}، برای چرخش لمس کنید و برای ماه قبل یا بعد به چپ و راست بکشید`}
+                title="لمس برای چرخش کارت · سوایپ چپ/راست برای ماه قبل و بعد"
+                onPointerDown={handleFlowPointerDown}
+                onPointerMove={handleFlowPointerMove}
+                onPointerUp={(e) => finishFlowPointer(e, false)}
+                onPointerCancel={(e) => finishFlowPointer(e, true)}
+                onClick={() => {
+                  if (flowSuppressClickRef.current) {
+                    flowSuppressClickRef.current = false
+                    return
+                  }
                   setShowMonthFlowDetail((v) => !v)
-                } else if (e.key === 'ArrowRight') {
-                  e.preventDefault()
-                  stepFlowMonth(-1, 'left')
-                } else if (e.key === 'ArrowLeft') {
-                  e.preventDefault()
-                  stepFlowMonth(1, 'right')
-                }
-              }}
-            >
-              <div className={`home-kpi-flip-inner${showMonthFlowDetail ? ' is-flipped' : ''}`}>
-                {/* Front Face: Net Amount (color-only) + Larger Expense/Income Donut */}
-                <div className={`home-kpi lg home-kpi-face home-kpi-front${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
-                  <div
-                    key={`f-${stageSeqKey}`}
-                    className={`home-kpi-swipe-stage${flowSwipeDx ? ' is-dragging' : frontSlideClass}`}
-                    style={flowSwipeDx ? { transform: `translateX(${flowSwipeDx}px)` } : undefined}
-                  >
-                    <span className="home-kpi-head-row">
-                      <span className="home-kpi-head-title">
-                        <span>📊 درآمد و هزینه</span>
-                        <em className={`home-kpi-month-pill${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
-                          {flowMonthYearText}
-                        </em>
-                      </span>
-                      <span className="home-kpi-head-actions">
-                        {renderResetMonthBtn()}
-                        <svg
-                          className="home-kpi-flip-ico"
-                          width="13"
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setShowMonthFlowDetail((v) => !v)
+                  } else if (e.key === 'ArrowRight') {
+                    e.preventDefault()
+                    stepFlowMonth(-1, 'left')
+                  } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault()
+                    stepFlowMonth(1, 'right')
+                  }
+                }}
+              >
+                <div className={`home-kpi-flip-inner${showMonthFlowDetail ? ' is-flipped' : ''}`}>
+                  {/* Front Face: Net Amount (color-only) + Larger Expense/Income Donut */}
+                  <div className={`home-kpi home-kpi-face home-kpi-front ${isSurplus ? 'is-surplus' : 'is-deficit'}${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
+                    <div
+                      key={`f-${stageSeqKey}`}
+                      className={`home-kpi-swipe-stage${flowSwipeDx ? ' is-dragging' : frontSlideClass}`}
+                      style={flowSwipeDx ? { transform: `translateX(${flowSwipeDx}px)` } : undefined}
+                    >
+                      <span className="home-kpi-head-row">
+                        <span className="home-kpi-top-line">
+                          <span className={`home-kpi-icon-badge ${isSurplus ? 'is-surplus' : 'is-deficit'}`} aria-hidden="true">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M12 20V10" />
+                              <path d="M18 20V4" />
+                              <path d="M6 20v-4" />
+                            </svg>
+                          </span>
+                          <span className="home-kpi-label-text">تراز ماه</span>
+                          <em className={`home-kpi-month-inline${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
+                            · {flowMonthYearText}
+                          </em>
+                        </span>
+                        <span className="home-kpi-head-actions">
+                          {renderResetMonthBtn()}
+                          <svg
+                            className="home-kpi-flip-ico"
+                            width="13"
                           height="13"
                           viewBox="0 0 24 24"
                           fill="none"
@@ -1218,7 +1274,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
                 </div>
 
                 {/* Back Face: Income & Expense Breakdown (swipeable too) */}
-                <div className={`home-kpi lg home-kpi-face home-kpi-back${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
+                <div className={`home-kpi home-kpi-face home-kpi-back ${isSurplus ? 'is-surplus' : 'is-deficit'}${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
                   <div
                     key={`b-${stageSeqKey}`}
                     className={`home-kpi-swipe-stage${flowSwipeDx ? ' is-dragging' : backSlideClass}`}
@@ -1262,6 +1318,7 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
               </div>
             </div>
           </div>
+          </section>
         )
       }
 
@@ -2037,106 +2094,30 @@ export function HomeDashboard({ onAll }: { onAll: () => void }) {
 
   return (
     <div className="home-board">
-      {/* Privacy, Customize (Icon-Only) & Currency Controls Row */}
-      <div className="home-toolbar-row">
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <button
-            type="button"
-            className={`home-toolbar-icon${!hideAmounts ? ' active' : ''}`}
-            onClick={() => setHideAmounts((v) => !v)}
-            title={hideAmounts ? 'نمایش مبالغ' : 'مخفی‌سازی مبالغ'}
-            aria-label={hideAmounts ? 'نمایش مبالغ' : 'مخفی‌سازی مبالغ'}
-            aria-pressed={hideAmounts}
-          >
-            {hideAmounts ? (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
-                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
-                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
-                <line x1="2" x2="22" y1="2" y2="22" />
-              </svg>
-            ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            )}
-          </button>
-
-          <button
-            type="button"
-            className={`home-toolbar-icon${editMode ? ' active' : ''}`}
-            onClick={() => {
-              setEditMode((v) => {
-                if (v) setGalleryOpen(false)
-                else setCatDetailOpen(false)
-                return !v
-              })
-            }}
-            title={editMode ? 'اتمام ویرایش ویجت‌ها' : 'مدیریت و جابه‌جایی ویجت‌ها'}
-            aria-label={editMode ? 'اتمام ویرایش ویجت‌ها' : 'مدیریت و جابه‌جایی ویجت‌ها'}
-            aria-expanded={editMode}
-          >
-            {editMode ? (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M20 6 9 17l-5-5" />
-              </svg>
-            ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            )}
-          </button>
-
-          {editMode ? (
-            <>
-              <button
-                type="button"
-                className="home-toolbar-icon edit-pop"
-                onClick={() => setGalleryOpen(true)}
-                title="افزودن ویجت"
-                aria-label="افزودن ویجت"
-              >
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
-                  <path d="M12 5v14" />
-                  <path d="M5 12h14" />
-                </svg>
-              </button>
-
-              <button
-                type="button"
-                className="home-toolbar-icon edit-pop"
-                onClick={resetLayout}
-                title="بازگردانی چیدمان پیش‌فرض"
-                aria-label="بازگردانی چیدمان پیش‌فرض"
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-                  <path d="M3 3v5h5" />
-                </svg>
-              </button>
-            </>
-          ) : null}
+      {/* Slim contextual banner shown ONLY while editing dashboard widgets */}
+      {editMode ? (
+        <div className="home-edit-banner" role="region" aria-label="نوار ویرایش ویجت‌ها">
+          <span className="home-edit-banner-label">حالت ویرایش چیدمان</span>
+          <div className="home-edit-banner-actions">
+            <button type="button" className="home-edit-chip-btn" onClick={() => setGalleryOpen(true)}>
+              + ویجت
+            </button>
+            <button type="button" className="home-edit-chip-btn" onClick={resetLayout}>
+              پیش‌فرض
+            </button>
+            <button
+              type="button"
+              className="home-edit-chip-btn is-primary"
+              onClick={() => {
+                setGalleryOpen(false)
+                setEditMode(false)
+              }}
+            >
+              اتمام
+            </button>
+          </div>
         </div>
-
-        <div className="home-unit-seg" role="group" aria-label="واحد پول">
-          <button
-            type="button"
-            className={currencyUnit === 'IRT' ? 'active' : undefined}
-            onClick={() => void setCurrencyUnit('IRT')}
-          >
-            تومان
-          </button>
-          <button
-            type="button"
-            className={currencyUnit === 'IRR' ? 'active' : undefined}
-            onClick={() => void setCurrencyUnit('IRR')}
-          >
-            ریال
-          </button>
-        </div>
-      </div>
+      ) : null}
 
       {/* Ordered Widgets Canvas */}
       {widgetOrder.length === 0 && !floatingDrag ? (

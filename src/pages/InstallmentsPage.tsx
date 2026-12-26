@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { dueReminderLines, notifyReminders } from '../lib/reminders'
 import { useExtras } from '../store/Extras'
+import { AppPageHeader } from '../components/AppPageHeader'
 import { formatPersianDateFull } from '../lib/dates'
 import {
   debtNextDueDate,
@@ -866,53 +867,34 @@ export function InstallmentsPage({
       className={`app-scroll page-installments ins-tone-${activeTab === 'hub' ? 'plans' : activeTab}`}
       onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}
     >
-      {/* Unified Compact Header */}
-      <header className="acc-header ins-header">
-        <div className="acc-header-title">
-          {activeTab === 'hub' ? (
-            <button
-              type="button"
-              className="icon-btn mobile-only-icon acc-menu-btn"
-              onClick={() => window.dispatchEvent(new CustomEvent('hy:open-drawer'))}
-              title="منوی ناوبری"
-              aria-label="منوی ناوبری"
-            >
-              ☰
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="icon-btn ins-back-btn"
-              onClick={() => {
+      {/* Unified Hesabyar Page Header */}
+      <AppPageHeader
+        title={pageTitle}
+        onBack={
+          activeTab === 'hub'
+            ? undefined
+            : () => {
                 if (activeTab === 'cheques' && selectedBookId) {
                   setSelectedBookId(null)
                   setBookLeafFilter('all')
                   return
                 }
                 setActiveTab('hub')
-              }}
-              title="بازگشت به صفحه تعهدات"
-              aria-label="بازگشت به صفحه تعهدات"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M5 12h14" />
-                <path d="m12 5 7 7-7 7" />
-              </svg>
+              }
+        }
+        backLabel="بازگشت به صفحه تعهدات"
+        actions={
+          activeTab === 'hub' ? (
+            <span className="hy-header-meta">
+              {toFaDigits(activePlans.length + activeBorrowedCount + activeLentCount + activeCheques.length)} مورد فعال
+            </span>
+          ) : (
+            <button type="button" className="acc-primary-btn ins-primary-btn" onClick={handlePrimaryCreate}>
+              {primaryCtaLabel}
             </button>
-          )}
-          <h1>{pageTitle}</h1>
-        </div>
-
-        {activeTab === 'hub' ? (
-          <span className="ins-hub-count-badge">
-            {toFaDigits(activePlans.length + activeBorrowedCount + activeLentCount + activeCheques.length)} مورد فعال
-          </span>
-        ) : (
-          <button type="button" className="acc-primary-btn ins-primary-btn" onClick={handlePrimaryCreate}>
-            {primaryCtaLabel}
-          </button>
-        )}
-      </header>
+          )
+        }
+      />
 
       {/* Pending incoming commitment shares */}
       {pendingCommitmentShares.length > 0 ? (

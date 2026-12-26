@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+import { AppPageHeader } from '../components/AppPageHeader'
 import * as db from '../db/db'
 import { PROFILE_DIRTY_KEY, profileCloudError, syncProfile } from '../lib/profileCloud'
 import { checkHandleAvailable } from '../lib/profileApi'
@@ -17,6 +18,7 @@ import { autoRegisterCurrentProfile } from '../lib/userShare'
 import { useExtras } from '../store/Extras'
 
 export function ProfilePage({ onScroll }: { onScroll: (compact: boolean) => void }) {
+  const navigate = useNavigate()
   const { activePlanId, setActivePlanId } = useExtras()
   const [profile, setProfile] = useState<UserProfile>(emptyProfile())
   const [hint, setHint] = useState('')
@@ -162,21 +164,17 @@ export function ProfilePage({ onScroll }: { onScroll: (compact: boolean) => void
   return (
     <div className="app-scroll settings-page" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
       <div className="settings-sub-screen">
-        <div className="settings-sub-header">
-          <Link className="settings-back-btn" to="/settings">
-            <span>›</span>
-            <span>بازگشت به تنظیمات</span>
-          </Link>
-          <div className="settings-sub-title-row">
-            <span className="settings-sub-icon" aria-hidden="true">
+        <AppPageHeader
+          title="پروفایل من"
+          subtitle="نام، تماس، تصویر و شناسه اختصاصی حساب‌یار"
+          onBack={() => navigate('/settings')}
+          backLabel="بازگشت به تنظیمات"
+          leadingVisual={
+            <span className="settings-sub-icon" aria-hidden="true" style={{ width: 34, height: 34, fontSize: 18 }}>
               👤
             </span>
-            <div>
-              <h1>پروفایل من</h1>
-              <p>نام، تماس، تصویر و شناسه اختصاصی حساب‌یار</p>
-            </div>
-          </div>
-        </div>
+          }
+        />
 
         {!isEditing ? (
           <section className="lg settings-block profile-card">

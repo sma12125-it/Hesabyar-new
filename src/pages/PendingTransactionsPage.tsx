@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
+import { AppPageHeader } from '../components/AppPageHeader'
 import { AmountField } from '../components/AmountField'
 import { DateField } from '../components/DateField'
 import { categoriesFor, getCategory } from '../lib/categories'
@@ -23,12 +24,10 @@ export function PendingTransactionsPage({ onScroll }: { onScroll: (compact: bool
 
   return (
     <div className="app-scroll" onScroll={(event) => onScroll(event.currentTarget.scrollTop > 28)}>
-      <div className="detail-top">
-        <button className="back-btn" type="button" onClick={() => navigate('/')} aria-label="بازگشت">
-          ›
-        </button>
-        <h1>تراکنش‌های در انتظار تأیید</h1>
-      </div>
+      <AppPageHeader
+        title="تراکنش‌های در انتظار تأیید"
+        onBack={() => navigate('/')}
+      />
 
       <div
         style={{

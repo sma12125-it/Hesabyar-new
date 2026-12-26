@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { AppPageHeader } from '../components/AppPageHeader'
 import { useStore } from '../store/Store'
 import { TxRow } from '../components/TxRow'
 import { useUiActions } from '../components/UiActions'
@@ -141,15 +142,11 @@ export function AccountDetailPage({
 
   return (
     <div className="app-scroll acd-page" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
-      {/* Compact Header */}
-      <header className="acd-header">
-        <button className="acd-icon-btn" type="button" onClick={() => navigate('/accounts')} aria-label="بازگشت">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </button>
-
-        <div className="acd-title-wrap">
+      {/* Unified Hesabyar Page Header */}
+      <AppPageHeader
+        title={account.name}
+        onBack={() => navigate('/accounts')}
+        leadingVisual={
           <span
             className="acd-title-avatar"
             aria-hidden="true"
@@ -163,17 +160,22 @@ export function AccountDetailPage({
               visual.label
             )}
           </span>
-          <h1>{account.name}</h1>
-        </div>
-
-        <button className="acd-icon-btn" type="button" onClick={() => setMenu((v) => !v)} aria-label="گزینه‌ها">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <circle cx="5" cy="12" r="2" />
-            <circle cx="12" cy="12" r="2" />
-            <circle cx="19" cy="12" r="2" />
-          </svg>
-        </button>
-      </header>
+        }
+        actions={
+          <button
+            className="hy-app-icon-btn"
+            type="button"
+            onClick={() => setMenu((v) => !v)}
+            aria-label="گزینه‌ها"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <circle cx="19" cy="12" r="2" />
+            </svg>
+          </button>
+        }
+      />
 
       {menu ? (
         <>

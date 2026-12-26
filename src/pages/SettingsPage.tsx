@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { AppPageHeader } from '../components/AppPageHeader'
 import { SyncSheet } from '../components/SyncSheet'
 import { SyncBackupsPanel } from '../components/SyncBackupsPanel'
 import { restorePayload, syncReady } from '../lib/cloudSync'
@@ -101,26 +102,17 @@ function SettingsSubHeader({
   onBack: () => void
 }) {
   return (
-    <div className="settings-sub-header">
-      <button
-        className="settings-back-btn"
-        type="button"
-        onClick={onBack}
-        aria-label="بازگشت به فهرست تنظیمات"
-      >
-        <span aria-hidden="true">›</span>
-        <span>بازگشت به تنظیمات</span>
-      </button>
-      <div className="settings-sub-title-row">
-        <span className="settings-sub-icon" aria-hidden="true">
+    <AppPageHeader
+      title={title}
+      subtitle={subtitle}
+      onBack={onBack}
+      backLabel="بازگشت به فهرست تنظیمات"
+      leadingVisual={
+        <span className="settings-sub-icon" aria-hidden="true" style={{ width: 34, height: 34, fontSize: 18 }}>
           {icon}
         </span>
-        <div>
-          <h1>{title}</h1>
-          <p>{subtitle}</p>
-        </div>
-      </div>
-    </div>
+      }
+    />
   )
 }
 
@@ -1627,26 +1619,11 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         renderSubPage()
       ) : (
         <div className="settings-hub">
-          {/* Main Hub Top Bar */}
-          <div className="top-row" style={{ marginBottom: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <button
-                type="button"
-                className="icon-btn mobile-only-icon"
-                onClick={() => window.dispatchEvent(new CustomEvent('hy:open-drawer'))}
-                title="منوی ناوبری"
-                aria-label="منوی ناوبری"
-              >
-                ☰
-              </button>
-              <div>
-                <h1 style={{ fontSize: '20px', fontWeight: 800 }}>تنظیمات حساب‌یار</h1>
-                <p style={{ fontSize: '11.5px', color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                  شخصی‌سازی تم، امنیت، پشتیبان‌گیری و بروزرسانی نرم‌افزار
-                </p>
-              </div>
-            </div>
-          </div>
+          {/* Unified Hesabyar Page Header */}
+          <AppPageHeader
+            title="تنظیمات حساب‌یار"
+            subtitle="شخصی‌سازی تم، امنیت، پشتیبان‌گیری و بروزرسانی نرم‌افزار"
+          />
 
           <Link to="/profile" className="settings-hero-card lg" style={{ textDecoration: 'none', marginBottom: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

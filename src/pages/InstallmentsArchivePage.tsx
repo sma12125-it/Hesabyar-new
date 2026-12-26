@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { AppPageHeader } from '../components/AppPageHeader'
 import { todayIso } from '../lib/iso'
 import { toFaDigits } from '../lib/money'
 import { useStore } from '../store/Store'
@@ -14,12 +15,10 @@ export function InstallmentsArchivePage({ onScroll }: { onScroll: (compact: bool
 
   return (
     <div className="app-scroll" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
-      <div className="detail-top">
-        <button className="back-btn" type="button" onClick={() => navigate('/installments')} aria-label="بازگشت">
-          ›
-        </button>
-        <h1>بایگانی اقساط</h1>
-      </div>
+      <AppPageHeader
+        title="بایگانی اقساط"
+        onBack={() => navigate('/installments')}
+      />
 
       {empty ? (
         <div className="empty-state lg">

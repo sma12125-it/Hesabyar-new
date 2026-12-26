@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { AppPageHeader } from '../components/AppPageHeader'
 import { useStore } from '../store/Store'
 import { useExtras } from '../store/Extras'
 import { BalanceHero } from '../components/BalanceHero'
@@ -194,28 +195,21 @@ export function PocketDetailPage({
 
   return (
     <div className="app-scroll" onScroll={(e) => onScroll?.(e.currentTarget.scrollTop > 28)}>
-      {/* Top Bar */}
-      <div className="detail-top">
-        <button
-          className="back-btn"
-          type="button"
-          onClick={() => navigate(`/accounts/${account.id}`)}
-          aria-label="بازگشت"
-        >
-          ›
-        </button>
-        <div className="pkd-top-title">
-          <h1>{pocket.name}</h1>
-          <span>{account.name}</span>
-        </div>
-        <button
-          className="action-chip lg-light"
-          type="button"
-          onClick={() => setFormOpen(true)}
-        >
-          ویرایش
-        </button>
-      </div>
+      {/* Unified Hesabyar Page Header */}
+      <AppPageHeader
+        title={pocket.name}
+        subtitle={account.name}
+        onBack={() => navigate(`/accounts/${account.id}`)}
+        actions={
+          <button
+            className="action-chip lg-light"
+            type="button"
+            onClick={() => setFormOpen(true)}
+          >
+            ویرایش
+          </button>
+        }
+      />
 
       {/* Hero Balance (shows spendable >= 0) */}
       <BalanceHero

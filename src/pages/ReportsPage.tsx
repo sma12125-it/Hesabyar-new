@@ -4,6 +4,7 @@ import { monthKey, expenseByCategory, spentInCategory } from '../lib/reports'
 import { todayIso } from '../lib/iso'
 import { createId } from '../lib/ids'
 import { digitsOnly, formatSeparatedNumber, toFaDigits } from '../lib/money'
+import { AppPageHeader } from '../components/AppPageHeader'
 import { WindowPopup } from '../components/WindowPopup'
 import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
@@ -593,26 +594,11 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
 
   return (
     <div className="app-scroll" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
-      {/* Header */}
-      <div className="top-row">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button
-            type="button"
-            className="icon-btn mobile-only-icon"
-            onClick={() => window.dispatchEvent(new CustomEvent('hy:open-drawer'))}
-            title="منوی ناوبری سایدبار"
-            aria-label="منوی ناوبری سایدبار"
-          >
-            ☰
-          </button>
-          <div>
-            <h1>مدیریت بودجه و دارایی‌ها</h1>
-            <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--hy-text-secondary)' }}>
-              بودجه‌بندی دسته‌بندی‌ها و پیگیری اهداف پس‌انداز
-            </p>
-          </div>
-        </div>
-      </div>
+      {/* Unified Hesabyar Page Header */}
+      <AppPageHeader
+        title="مدیریت بودجه و دارایی‌ها"
+        subtitle="بودجه‌بندی دسته‌بندی‌ها و پیگیری اهداف پس‌انداز"
+      />
 
       {/* Top Summary Banner */}
       <div

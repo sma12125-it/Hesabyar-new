@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { AppPageHeader } from '../components/AppPageHeader'
 import { useStore } from '../store/Store'
 import { useExtras } from '../store/Extras'
 import { requestNotificationPermission } from '../lib/permissions'
@@ -297,38 +298,29 @@ export function NotificationsPage({ onScroll }: { onScroll: (compact: boolean) =
 
   return (
     <div className="app-scroll page-notifications" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
-      <div className="hy-notif-header">
-        <button
-          type="button"
-          className="hy-notif-back"
-          onClick={() => navigate(-1)}
-          aria-label="بازگشت"
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </button>
-        <div className="hy-notif-head-title">
-          <h1>مرکز اعلان‌ها و یادآوری</h1>
-          <p>
-            {unread > 0
-              ? `${toFaDigits(unread)} اعلان خوانده‌نشده`
-              : `${toFaDigits(scheduled.filter((r) => r.enabled && r.status !== 'fired').length)} یادآوری فعال`}
-          </p>
-        </div>
-        <button
-          type="button"
-          className="home-toolbar-icon"
-          onClick={openCreateCustom}
-          title="یادآوری جدید"
-          aria-label="یادآوری جدید"
-        >
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
-            <path d="M12 5v14" />
-            <path d="M5 12h14" />
-          </svg>
-        </button>
-      </div>
+      <AppPageHeader
+        title="مرکز اعلان‌ها و یادآوری"
+        subtitle={
+          unread > 0
+            ? `${toFaDigits(unread)} اعلان خوانده‌نشده`
+            : `${toFaDigits(scheduled.filter((r) => r.enabled && r.status !== 'fired').length)} یادآوری فعال`
+        }
+        onBack={() => navigate(-1)}
+        actions={
+          <button
+            type="button"
+            className="hy-app-icon-btn"
+            onClick={openCreateCustom}
+            title="یادآوری جدید"
+            aria-label="یادآوری جدید"
+          >
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+        }
+      />
 
       {notice ? <div className="hy-notif-inline-notice">{notice}</div> : null}
 

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { AppPageHeader } from '../components/AppPageHeader'
 import { DateField } from '../components/DateField'
 import { formatPersianDateFull } from '../lib/dates'
 import { todayIso } from '../lib/iso'
@@ -203,12 +204,10 @@ export function InvestmentDetailPage({ onScroll }: { onScroll: (compact: boolean
 
   return (
     <div className="app-scroll" onScroll={(event) => onScroll(event.currentTarget.scrollTop > 28)}>
-      <div className="detail-top">
-        <button className="back-btn" type="button" onClick={() => navigate('/reports?tab=investments')} aria-label="بازگشت">
-          ›
-        </button>
-        <h1>{asset.name}</h1>
-      </div>
+      <AppPageHeader
+        title={asset.name}
+        onBack={() => navigate('/reports?tab=investments')}
+      />
 
       <div className="inv-page">
         <section className="home-card lg inv-note">

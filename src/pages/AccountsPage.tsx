@@ -18,6 +18,7 @@ import {
 import { SharedAssetDetailSheet } from '../components/SharedAssetDetailSheet'
 import { notifyUser } from '../lib/sync'
 import { usePointerReorder } from '../hooks/usePointerReorder'
+import { AppPageHeader } from '../components/AppPageHeader'
 import type { Account, AccountClassification, BankCard } from '../types'
 
 type AccountSortMode = 'balance-desc' | 'balance-asc' | 'usage' | 'name' | 'manual'
@@ -390,29 +391,19 @@ export function AccountsPage({
       className={`app-scroll page-accounts acc-tone-${activeTab}`}
       onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}
     >
-      {/* Single-line Compact Header */}
-      <header className="acc-header">
-        <div className="acc-header-title">
+      {/* Unified Hesabyar Page Header */}
+      <AppPageHeader
+        title="حساب‌ها"
+        actions={
           <button
             type="button"
-            className="icon-btn mobile-only-icon acc-menu-btn"
-            onClick={() => window.dispatchEvent(new CustomEvent('hy:open-drawer'))}
-            title="منوی ناوبری"
-            aria-label="منوی ناوبری"
+            className="acc-primary-btn"
+            onClick={handleCreatePrimary}
           >
-            ☰
+            {subTab === 'accounts' ? '＋ حساب جدید' : '＋ کارت جدید'}
           </button>
-          <h1>حساب‌ها</h1>
-        </div>
-
-        <button
-          type="button"
-          className="acc-primary-btn"
-          onClick={handleCreatePrimary}
-        >
-          {subTab === 'accounts' ? '＋ حساب جدید' : '＋ کارت جدید'}
-        </button>
-      </header>
+        }
+      />
 
       {/* Pending Share Invitations */}
       {pendingShares.length > 0 ? (

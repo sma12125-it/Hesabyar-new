@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { AppPageHeader } from '../components/AppPageHeader'
 import { formatPersianDateFull } from '../lib/dates'
 import {
   itemEffectiveStatus,
@@ -95,20 +96,19 @@ export function InstallmentDetailPage({
 
   return (
     <div className="app-scroll" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
-      <div className="detail-top">
-        <button
-          className="back-btn"
-          type="button"
-          onClick={() => navigate(plan.status === 'active' ? '/installments' : '/installments/archive')}
-          aria-label="بازگشت"
-        >
-          ›
-        </button>
-        <h1>{plan.name}</h1>
-        <button className="icon-btn" type="button" onClick={() => setMenu((v) => !v)} aria-label="گزینه‌ها">
-          ⋯
-        </button>
-      </div>
+      <AppPageHeader
+        title={plan.name}
+        onBack={() => navigate(plan.status === 'active' ? '/installments' : '/installments/archive')}
+        actions={
+          <button className="hy-app-icon-btn" type="button" onClick={() => setMenu((v) => !v)} aria-label="گزینه‌ها">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <circle cx="19" cy="12" r="2" />
+            </svg>
+          </button>
+        }
+      />
 
       {menu ? (
         <div className="menu-card lg">
