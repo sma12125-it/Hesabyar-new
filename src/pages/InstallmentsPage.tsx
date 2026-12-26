@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { dueReminderLines, notifyReminders } from '../lib/reminders'
 import { useExtras } from '../store/Extras'
@@ -682,128 +683,342 @@ export function InstallmentsPage({
     notifyUser(`وضعیت چک به «${CHEQUE_STATUS_META[status].label}» تغییر کرد`)
   }
 
-  function renderInlineChequeMenu(item: Cheque) {
-    const isUnissued = item.status === 'unissued'
+  function renderChequeStatusSvg(status: 'cleared' | 'bounced' | 'cancelled') {
+    if (status === 'cleared') {
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+          <path d="m9 11 3 3L22 4" />
+        </svg>
+      )
+    }
+    if (status === 'bounced') {
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+          <path d="M12 9v4" />
+          <path d="M12 17h.01" />
+        </svg>
+      )
+    }
     return (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" />
+        <path d="m4.9 4.9 14.2 14.2" />
+      </svg>
+    )
+  }
+
+  function renderChequeContextOverlay(item: Cheque) {
+    const isUnissued = item.status === 'unissued'
+    const display = getEffectiveChequeDisplay(item, today)
+    const leafTitle = item.leafIndex ? `برگ ${toFaDigits(item.leafIndex)}` : item.bankName || 'برگ چک'
+    const primaryDesc = item.party?.trim()
+      ? item.party.trim()
+      : isUnissued
+        ? 'برگ سفید صادر نشده'
+        : item.status === 'guarantee'
+          ? 'چک ضمانت'
+          : 'بدون نام طرف حساب'
+
+    return createPortal(
       <div
-        className={`chb-inline-menu${isUnissued ? ' is-compact-single' : ''}`}
-        role="menu"
-        aria-label={isUnissued ? 'صدور چک' : 'منوی عملیات چک'}
-        onClick={(e) => e.stopPropagation()}
+        className="chb-ctx-overlay"
+        role="presentation"
+        onClick={() => setContextCheque(null)}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        {isUnissued ? (
-          <button
-            type="button"
-            className="chb-inline-btn is-primary"
-            onClick={() => {
-              setContextCheque(null)
-              setEditingCheque(item)
-              setChequeSheetOpen(true)
-            }}
-          >
-            <span>📝</span>
-            <span>صدور چک</span>
-          </button>
-        ) : (
-          <>
-            <div className="chb-inline-status-row">
-              {CHEQUE_CONTEXT_STATUS_ACTIONS.map((st) => {
-                const meta = CHEQUE_STATUS_META[st]
-                const active = item.status === st
-                return (
-                  <button
-                    key={st}
-                    type="button"
-                    className={`chb-inline-chip${active ? ' is-current' : ''}`}
-                    style={{
-                      color: meta.color,
-                      background: active ? meta.bg : undefined,
-                      borderColor: active ? meta.color : meta.border,
-                    }}
-                    title={active ? 'کلیک مجدد برای برگشت به حالت قبلی' : `تغییر به ${meta.label}`}
-                    onClick={() => void handleSetChequeStatus(item, st)}
-                  >
-                    <span>{meta.icon}</span>
-                    <span>{meta.shortLabel}</span>
-                  </button>
-                )
-              })}
+        <div
+          className={`chb-ctx-card${isUnissued ? ' is-single' : ''}`}
+          role="menu"
+          aria-label={isUnissued ? 'صدور چک' : 'منوی عملیات چک'}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="chb-ctx-head" style={{ borderRightColor: display.color }}>
+            <div className="chb-ctx-head-top">
+              <span className="chb-ctx-leaf-tag">{leafTitle}</span>
+              {item.serialNumber ? (
+                <span className="chb-ctx-serial" dir="ltr">
+                  {item.serialNumber}
+                </span>
+              ) : null}
+              <span
+                className="chb-ctx-status-pill"
+                style={{
+                  color: display.color,
+                  background: display.bg,
+                  borderColor: display.border,
+                }}
+              >
+                {display.label}
+              </span>
             </div>
-            <div className="chb-inline-action-row">
+            <div className="chb-ctx-head-main">
+              <strong className="chb-ctx-party">{primaryDesc}</strong>
+              {item.amount > 0 ? (
+                <span className="chb-ctx-amount">{formatMoney(item.amount)}</span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="chb-ctx-list">
+            {isUnissued ? (
               <button
                 type="button"
-                className="chb-inline-btn"
+                role="menuitem"
+                className="chb-ctx-item is-primary"
+                style={{ animationDelay: '30ms' }}
                 onClick={() => {
                   setContextCheque(null)
                   setEditingCheque(item)
                   setChequeSheetOpen(true)
                 }}
               >
-                <span>✏️</span>
-                <span>ویرایش</span>
+                <span className="chb-ctx-ico" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                </span>
+                <span className="chb-ctx-text">
+                  <span className="chb-ctx-label">صدور چک</span>
+                  <span className="chb-ctx-sub">ثبت مبلغ، طرف حساب و تاریخ سررسید</span>
+                </span>
+                <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
               </button>
-              <button
-                type="button"
-                className="chb-inline-btn is-reset"
-                onClick={() => void handleResetChequeIssue(item)}
-              >
-                <span>↩️</span>
-                <span>حذف صدور</span>
-              </button>
-              {!item.chequeBookId ? (
+            ) : (
+              <>
+                {CHEQUE_CONTEXT_STATUS_ACTIONS.map((st, idx) => {
+                  const meta = CHEQUE_STATUS_META[st]
+                  const active = item.status === st
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      role="menuitem"
+                      className={`chb-ctx-item is-status is-${st}${active ? ' is-current' : ''}`}
+                      style={{
+                        animationDelay: `${25 + idx * 28}ms`,
+                        ...(active
+                          ? {
+                              background: meta.bg,
+                              borderColor: meta.border,
+                            }
+                          : undefined),
+                      }}
+                      onClick={() => void handleSetChequeStatus(item, st)}
+                    >
+                      <span
+                        className="chb-ctx-ico"
+                        style={{
+                          color: meta.color,
+                          background: meta.bg,
+                          borderColor: meta.border,
+                        }}
+                        aria-hidden="true"
+                      >
+                        {renderChequeStatusSvg(st)}
+                      </span>
+                      <span className="chb-ctx-text">
+                        <span className="chb-ctx-label" style={{ color: active ? meta.color : undefined }}>
+                          {meta.shortLabel}
+                        </span>
+                        {active ? (
+                          <span className="chb-ctx-sub">وضعیت فعلی · لمس مجدد برای بازگشت</span>
+                        ) : null}
+                      </span>
+                      {active ? (
+                        <svg className="chb-ctx-check" style={{ color: meta.color }} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5" />
+                        </svg>
+                      ) : (
+                        <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
+                      )}
+                    </button>
+                  )
+                })}
+
+                <div className="chb-ctx-divider" role="separator" />
+
                 <button
                   type="button"
-                  className="chb-inline-btn is-danger"
-                  onClick={async () => {
-                    const id = item.id
+                  role="menuitem"
+                  className="chb-ctx-item is-edit"
+                  style={{ animationDelay: '115ms' }}
+                  onClick={() => {
                     setContextCheque(null)
-                    await handleDeleteCheque(id)
+                    setEditingCheque(item)
+                    setChequeSheetOpen(true)
                   }}
                 >
-                  <span>🗑</span>
-                  <span>حذف</span>
+                  <span className="chb-ctx-ico" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                      <path d="m15 5 4 4" />
+                    </svg>
+                  </span>
+                  <span className="chb-ctx-text">
+                    <span className="chb-ctx-label">ویرایش</span>
+                  </span>
+                  <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
                 </button>
-              ) : null}
-            </div>
-          </>
-        )}
-      </div>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chb-ctx-item is-reset"
+                  style={{ animationDelay: '145ms' }}
+                  onClick={() => void handleResetChequeIssue(item)}
+                >
+                  <span className="chb-ctx-ico" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                      <path d="M3 3v5h5" />
+                    </svg>
+                  </span>
+                  <span className="chb-ctx-text">
+                    <span className="chb-ctx-label">حذف صدور</span>
+                    <span className="chb-ctx-sub">بازگشت به برگ صادر نشده</span>
+                  </span>
+                  <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
+                </button>
+
+                {!item.chequeBookId ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="chb-ctx-item is-danger"
+                    style={{ animationDelay: '175ms' }}
+                    onClick={async () => {
+                      const id = item.id
+                      setContextCheque(null)
+                      await handleDeleteCheque(id)
+                    }}
+                  >
+                    <span className="chb-ctx-ico" aria-hidden="true">
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                      </svg>
+                    </span>
+                    <span className="chb-ctx-text">
+                      <span className="chb-ctx-label">حذف کامل</span>
+                    </span>
+                    <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="m15 18-6-6 6-6" />
+                    </svg>
+                  </button>
+                ) : null}
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="chb-ctx-close-btn"
+            onClick={() => setContextCheque(null)}
+          >
+            بستن
+          </button>
+        </div>
+      </div>,
+      document.body,
     )
   }
 
-  function renderInlineBookMenu(book: ChequeBook) {
-    return (
+  function renderBookContextOverlay(book: ChequeBook) {
+    return createPortal(
       <div
-        className="chb-inline-menu is-book"
-        role="menu"
-        aria-label="منوی دسته چک"
-        onClick={(e) => e.stopPropagation()}
+        className="chb-ctx-overlay"
+        role="presentation"
+        onClick={() => setContextBook(null)}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <div className="chb-inline-action-row">
+        <div
+          className="chb-ctx-card"
+          role="menu"
+          aria-label="منوی دسته چک"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="chb-ctx-head" style={{ borderRightColor: getChequeBookAccent(book.bankName).color }}>
+            <div className="chb-ctx-head-top">
+              <span className="chb-ctx-leaf-tag">دسته‌چک</span>
+              <span className="chb-ctx-serial">{toFaDigits(book.leafCount)} برگ</span>
+            </div>
+            <div className="chb-ctx-head-main">
+              <strong className="chb-ctx-party">{book.title}</strong>
+              <span className="chb-ctx-amount">{book.bankName}</span>
+            </div>
+          </div>
+
+          <div className="chb-ctx-list">
+            <button
+              type="button"
+              role="menuitem"
+              className="chb-ctx-item is-edit"
+              style={{ animationDelay: '30ms' }}
+              onClick={() => {
+                setContextBook(null)
+                setEditingBook(book)
+                setChequeBookSheetOpen(true)
+              }}
+            >
+              <span className="chb-ctx-ico" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                  <path d="m15 5 4 4" />
+                </svg>
+              </span>
+              <span className="chb-ctx-text">
+                <span className="chb-ctx-label">ویرایش دسته‌چک</span>
+              </span>
+              <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              className="chb-ctx-item is-danger"
+              style={{ animationDelay: '65ms' }}
+              onClick={() => void handleDeleteBook(book)}
+            >
+              <span className="chb-ctx-ico" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                </svg>
+              </span>
+              <span className="chb-ctx-text">
+                <span className="chb-ctx-label">حذف دسته‌چک</span>
+              </span>
+              <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </button>
+          </div>
+
           <button
             type="button"
-            className="chb-inline-btn is-primary"
-            onClick={() => {
-              setContextBook(null)
-              setEditingBook(book)
-              setChequeBookSheetOpen(true)
-            }}
+            className="chb-ctx-close-btn"
+            onClick={() => setContextBook(null)}
           >
-            <span>✏️</span>
-            <span>ویرایش</span>
-          </button>
-          <button
-            type="button"
-            className="chb-inline-btn is-danger"
-            onClick={() => void handleDeleteBook(book)}
-          >
-            <span>🗑</span>
-            <span>حذف</span>
+            بستن
           </button>
         </div>
-      </div>
+      </div>,
+      document.body,
     )
   }
 
@@ -2065,7 +2280,6 @@ export function InstallmentsPage({
                                   ⋯
                                 </button>
                               </div>
-                              {isMenuOpen ? renderInlineChequeMenu(leaf) : null}
                             </div>
                           )
                         })}
@@ -2177,7 +2391,6 @@ export function InstallmentsPage({
                             </div>
                           </div>
                         </div>
-                        {isBookMenuOpen ? renderInlineBookMenu(book) : null}
                       </div>
                     )
                   })}
@@ -2586,7 +2799,6 @@ export function InstallmentsPage({
                               </div>
                             </div>
                           </SwipeRow>
-                          {contextCheque?.id === c.id && !isShared ? renderInlineChequeMenu(c) : null}
                         </div>
                       </div>
                     )
@@ -2625,17 +2837,9 @@ export function InstallmentsPage({
         />
       ) : null}
 
-      {/* Transparent click-outside layer for compact inline menus */}
-      {contextCheque || contextBook ? (
-        <div
-          className="chb-inline-scrim"
-          aria-hidden="true"
-          onClick={() => {
-            setContextCheque(null)
-            setContextBook(null)
-          }}
-        />
-      ) : null}
+      {/* Full-screen dimmed vertical context menu overlay for cheques & chequebooks */}
+      {contextCheque ? renderChequeContextOverlay(contextCheque) : null}
+      {contextBook && !contextCheque ? renderBookContextOverlay(contextBook) : null}
 
       {debtSheetOpen ? (
         <DebtSheet
