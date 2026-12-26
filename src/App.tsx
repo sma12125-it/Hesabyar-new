@@ -20,6 +20,7 @@ import { DongPage } from './pages/DongPage'
 import { InvestmentDetailPage } from './pages/InvestmentDetailPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { AuthGate } from './components/AuthGate'
+import { SplashScreen } from './components/SplashScreen'
 import { VoiceSheet } from './components/VoiceSheet'
 import { MobileDrawer } from './components/MobileDrawer'
 import { getCurrentTheme, applyTheme } from './lib/theme'
@@ -702,8 +703,22 @@ function InstallmentDetailRoute({
   )
 }
 
-export default function App() {
+function AppRoot() {
+  const { ready } = useStore()
   const [open, setOpen] = useState(false)
+  const [splashVisible, setSplashVisible] = useState(true)
+
+  return (
+    <PhoneShell>
+      {open ? <Shell /> : <AuthGate onUnlock={() => setOpen(true)} />}
+      {splashVisible ? (
+        <SplashScreen ready={ready} onDone={() => setSplashVisible(false)} />
+      ) : null}
+    </PhoneShell>
+  )
+}
+
+export default function App() {
   useEffect(() => {
     const theme = getCurrentTheme()
     applyTheme(theme)
@@ -711,9 +726,7 @@ export default function App() {
   return (
     <StoreProvider>
       <ExtrasProvider>
-        <PhoneShell>
-          {open ? <Shell /> : <AuthGate onUnlock={() => setOpen(true)} />}
-        </PhoneShell>
+        <AppRoot />
       </ExtrasProvider>
     </StoreProvider>
   )

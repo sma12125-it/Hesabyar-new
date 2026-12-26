@@ -40,6 +40,14 @@
           if (saved === 'light') saved = 'glass'
           if (!allowed[saved]) saved = 'dark-obsidian'
           document.documentElement.dataset.theme = saved
+          document.documentElement.style.backgroundColor =
+            saved === 'glass' || saved === 'minimal-paper' || saved === 'neobrutal'
+              ? '#f4f7fb'
+              : saved === 'classic-navy'
+                ? '#0a1224'
+                : saved === 'emerald-gold'
+                  ? '#071713'
+                  : '#090e18'
         } catch (e) {}
       })()
     </script>

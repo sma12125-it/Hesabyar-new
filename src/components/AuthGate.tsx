@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PatternLock } from './PatternLock'
+import { HesabyarLogoMark } from './SplashScreen'
 import {
   checkPasswordVerifier,
   logoutCompletely,
@@ -52,6 +53,38 @@ interface Payload {
 
 type Mode = 'in' | 'up' | 'forgot' | 'code' | 'renew' | 'unlock' | 'code-show'
 
+function EyeIcon({ visible }: { visible: boolean }) {
+  return visible ? (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+      <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+      <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+      <line x1="2" x2="22" y1="2" y2="22" />
+    </svg>
+  ) : (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  )
+}
+
+function FingerprintSvg() {
+  return (
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+      <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+      <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
+      <path d="M2 12a10 10 0 0 1 18-6" />
+      <path d="M2 16h.01" />
+      <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+      <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
+      <path d="M8.65 22c.21-.66.45-1.32.57-2" />
+      <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
+    </svg>
+  )
+}
+
 export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   const store = useStore()
   const extras = useExtras()
@@ -63,11 +96,15 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   useEffect(() => {
     if (recovery) clearRecoveryFromUrl()
   }, [recovery])
+
   const [email, setEmail] = useState(existing?.email ?? '')
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [code, setCode] = useState('')
+  const [copiedCode, setCopiedCode] = useState(false)
   const [pattern, setPattern] = useState<number[]>([])
+  const [patternStatus, setPatternStatus] = useState<'idle' | 'error' | 'success'>('idle')
   const [pinInput, setPinInput] = useState('')
   const [error, setError] = useState<string | null>(recovery?.error ? 'لینک بازیابی منقضی شده است. کد بازیابی را وارد کنید.' : null)
   const [info, setInfo] = useState<string | null>(null)
@@ -86,7 +123,6 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     if (remote?.data) {
       const data = remote.data
       await withoutSync(async () => {
-        // اگر سرور داده دارد، تراکنش‌های محلی که هنوز در سرور نیستند را با سرور ادغام می‌کنیم
         const localTxs = store.transactions || []
         const remoteTxs = (data.transactions || []) as any[]
         const remoteTxIds = new Set(remoteTxs.map((t: any) => t.id))
@@ -112,45 +148,45 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
       localStorage.setItem('hy-cloud-seen', String(remote.updatedAt))
       return
     }
-    // اگر ابری خالی بود، هرگز داده‌های دستگاه کاربر را پاک نکن، بلکه آن را برای ارسال به ابر آماده کن
     localStorage.setItem('hy-cloud-dirty', '1')
   }
 
-  async function enterApp(accountPassword?: string) {
-    try {
-      await extras.syncVaultWithAccountPassword(accountPassword)
-    } catch {
-      /* fallback unlock remains available inside the app if a legacy vault needs manual password */
-    }
-    try {
-      await Promise.race([syncProfile(), new Promise((resolve) => window.setTimeout(resolve, 8000))])
-    } catch {
-      // A failed pull stays on the profile page as a visible error and retries online.
-    }
+  /**
+   * Unlocks the UI IMMEDIATELY without blocking on card-vault decryption
+   * or the 8-second network profile sync. Heavy work runs smoothly in the background.
+   */
+  function enterApp(accountPassword?: string) {
     onUnlock()
+    window.setTimeout(() => {
+      void extras.syncVaultWithAccountPassword(accountPassword).catch(() => {
+        /* fallback unlock remains available inside the app */
+      })
+      void syncProfile().catch(() => {
+        /* profile sync retries when online */
+      })
+    }, 0)
   }
 
   async function finish(session: CloudSession, kind: 'in' | 'up', phrase: string) {
     saveSession(session)
     await savePasswordVerifier(session.email, phrase)
     await adopt(session, kind)
-    await enterApp(phrase)
+    enterApp(phrase)
   }
 
   async function submitAccount() {
-    if (!store.ready) return
     setError(null)
     const trimmed = email.trim()
     if (!trimmed.includes('@')) {
-      setError('ایمیل را کامل وارد کنید')
+      setError('ایمیل را به‌صورت کامل وارد کنید')
       return
     }
     if (password.length < 6) {
-      setError('رمز حساب حداقل ۶ حرف است')
+      setError('رمز عبور حداقل ۶ کاراکتر است')
       return
     }
     if (mode === 'up' && password !== again) {
-      setError('تکرار رمز یکسان نیست')
+      setError('تکرار رمز عبور یکسان نیست')
       return
     }
     setBusy(true)
@@ -175,8 +211,11 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   }
 
   async function unlockWithPassword() {
-    if (!store.ready) return
     setError(null)
+    if (!password.trim()) {
+      setError('رمز حساب را وارد کنید')
+      return
+    }
     const session = loadSession()
     if (!session) {
       setMode('in')
@@ -186,22 +225,21 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     try {
       if (await checkPasswordVerifier(password)) {
         rememberAccountPassword(password)
-        await enterApp(password)
+        enterApp(password)
         return
       }
       const next = await signIn(session.email, password)
       saveSession(next)
       await savePasswordVerifier(next.email, password)
-      await enterApp(password)
+      enterApp(password)
     } catch {
-      setError('رمز نادرست است')
+      setError('رمز حساب نادرست است')
     } finally {
       setBusy(false)
     }
   }
 
   async function unlockWithPin() {
-    if (!store.ready) return
     setError(null)
     if (!pinInput.trim()) {
       setError('پین ورود را وارد کنید')
@@ -210,7 +248,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     setBusy(true)
     try {
       if (await checkPin(pinInput.trim())) {
-        await enterApp()
+        enterApp()
         return
       }
       setError('پین واردشده نادرست است')
@@ -221,55 +259,61 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   }
 
   async function finishPattern(next: number[]) {
-    if (!store.ready) return
-    if (next.length < 4) return
-    if (await checkPattern(next.join('-'))) {
-      await enterApp()
+    if (next.length < 4) {
+      setPattern([])
       return
     }
-    setError('الگو نادرست است')
-    setPattern([])
+    if (await checkPattern(next.join('-'))) {
+      setPatternStatus('success')
+      setError(null)
+      window.setTimeout(() => enterApp(), 120)
+      return
+    }
+    setPatternStatus('error')
+    setError('الگوی واردشده نادرست است')
+    window.setTimeout(() => {
+      setPattern([])
+      setPatternStatus('idle')
+    }, 360)
   }
 
   async function triggerBiometricPrompt(isAuto = false) {
-    if (!store.ready) return
+    if (biometricStatus === 'prompting' || biometricStatus === 'success') return
     setBiometricStatus('prompting')
-    setBiometricMsg('در حال فراخوانی حسگر اثر انگشت یا تشخیص چهره...')
+    setBiometricMsg('در انتظار تأیید اثر انگشت یا چهره…')
     setError(null)
     try {
       const result = await authenticateWithBiometrics({ allowRegistration: false })
       if (result.ok) {
         setBiometricStatus('success')
-        setBiometricMsg('هویت بیومتریک توسط دستگاه تأیید شد')
-        notifyUser('ورود با موفقیت انجام شد')
-        await enterApp()
+        setBiometricMsg('تأیید شد، خوش آمدید')
+        window.setTimeout(() => enterApp(), 140)
         return
       }
       if (isAuto) {
         setBiometricStatus('idle')
-        setBiometricMsg('برای اسکن اثر انگشت یا چهره دکمه زیر را لمس کنید')
+        setBiometricMsg('برای باز کردن قفل حسگر را لمس کنید')
       } else {
         setBiometricStatus('error')
-        setBiometricMsg(result.error || 'احراز هویت بیومتریک انجام نشد')
+        setBiometricMsg(result.error || 'احراز هویت انجام نشد')
       }
     } catch {
       if (isAuto) {
         setBiometricStatus('idle')
-        setBiometricMsg('برای اسکن اثر انگشت یا چهره دکمه زیر را لمس کنید')
+        setBiometricMsg('برای باز کردن قفل حسگر را لمس کنید')
       } else {
         setBiometricStatus('error')
-        setBiometricMsg('حسگر بیومتریک با خطا روبرو شد')
+        setBiometricMsg('دسترسی به حسگر بیومتریک ناموفق بود')
       }
     }
   }
-
 
   async function sendReset() {
     setError(null)
     setBusy(true)
     try {
       await requestPasswordReset(email.trim())
-      setInfo('اگر ایمیل برسد، لینکش را باز کنید. اگر صفحه خالی شد، همان کد بازیابی را در فرم زیر وارد کنید.')
+      setInfo('اگر ایمیل برسد، لینک آن را باز کنید یا کد بازیابی را در بخش بعد وارد نمایید.')
       setMode('code')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ایمیل فرستاده نشد')
@@ -281,7 +325,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   async function resetWithCode() {
     setError(null)
     if (password.length < 6 || password !== again) {
-      setError('رمز تازه حداقل ۶ حرف است و باید تکرارش یکسان باشد')
+      setError('رمز تازه حداقل ۶ حرف است و تکرار آن باید یکسان باشد')
       return
     }
     setBusy(true)
@@ -289,7 +333,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
       await recoverWithCode(email.trim(), code.trim(), password)
       const session = await signIn(email.trim(), password)
       await finish(session, 'in', password)
-      notifyUser('رمز حساب عوض شد')
+      notifyUser('رمز حساب با موفقیت تغییر یافت')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'بازیابی ناموفق بود')
     } finally {
@@ -300,7 +344,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   async function resetFromLink() {
     setError(null)
     if (password.length < 6 || password !== again) {
-      setError('رمز تازه حداقل ۶ حرف است و باید تکرارش یکسان باشد')
+      setError('رمز تازه حداقل ۶ حرف است و تکرار آن باید یکسان باشد')
       return
     }
     setBusy(true)
@@ -309,7 +353,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
       const user = await userFromToken(recoveryToken)
       const session = await signIn(user.email, password)
       await finish(session, 'in', password)
-      notifyUser('رمز حساب عوض شد')
+      notifyUser('رمز حساب با موفقیت تغییر یافت')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تغییر رمز ناموفق بود')
     } finally {
@@ -317,277 +361,593 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     }
   }
 
-  const booting = !store.ready && mode !== 'renew' && mode !== 'code'
+  async function handleCopyRecovery() {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopiedCode(true)
+      notifyUser('کد بازیابی کپی شد')
+      window.setTimeout(() => setCopiedCode(false), 1800)
+    } catch {
+      notifyUser('کپی خودکار انجام نشد؛ کد را یادداشت کنید')
+    }
+  }
+
+  const emailInitial = (existing?.email || email || 'ح').trim().charAt(0).toUpperCase()
+  const unlockHeading =
+    mode === 'unlock'
+      ? 'خوش آمدید'
+      : mode === 'up'
+        ? 'ساخت حساب جدید'
+        : mode === 'forgot' || mode === 'code' || mode === 'renew'
+          ? 'بازیابی رمز عبور'
+          : mode === 'code-show'
+            ? 'کد بازیابی حساب'
+            : 'ورود به حساب‌یار'
+
+  const unlockSubtitle =
+    mode === 'unlock'
+      ? 'برای ادامه یکی از روش‌های ورود را انتخاب کنید'
+      : mode === 'up'
+        ? 'اطلاعات مالی شما به‌صورت امن و ابری ذخیره می‌شود'
+        : mode === 'in'
+          ? 'مدیریت یکپارچه حساب‌ها، اقساط، چک و بدهی‌ها'
+          : mode === 'code-show'
+            ? 'این کد را در جای امنی نگه دارید'
+            : 'برای تنظیم رمز جدید اطلاعات زیر را وارد کنید'
 
   return (
-    <div className="lock-screen">
-      <h1>🔐 ورود به حساب‌یار</h1>
-      {store.error ? <div className="banner error"><span>{store.error}</span></div> : null}
-      {error ? <div className="banner error"><span>{error}</span></div> : null}
-      {booting ? <p className="sheet-sub">در حال آماده‌سازی…</p> : null}
-      {info ? <p className="sheet-sub">{info}</p> : null}
+    <div className="auth-screen">
+      <div className="auth-ambient is-a" aria-hidden="true" />
+      <div className="auth-ambient is-b" aria-hidden="true" />
 
-      {mode === 'unlock' ? (
-        <div className="field-stack" style={{ width: '100%' }}>
-          <p className="sheet-sub" style={{ textAlign: 'center', margin: 0 }}>
-            {existing ? `حساب: ${existing.email}` : 'برای ورود به حساب‌یار قفل را باز کنید.'}
-          </p>
-
-          <div className="unlock-method-tabs" role="tablist">
-            {biometricAvailable ? (
-              <button
-                type="button"
-                className={`unlock-tab-btn ${activeTab === 'biometric' ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveTab('biometric')
-                  setError(null)
-                  if (biometricStatus === 'error' || biometricStatus === 'idle') {
-                    void triggerBiometricPrompt(false)
-                  }
-                }}
-              >
-                <span>👆 بیومتریک</span>
-              </button>
-            ) : null}
-
-            {lock.pinHash ? (
-              <button
-                type="button"
-                className={`unlock-tab-btn ${activeTab === 'pin' ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveTab('pin')
-                  setError(null)
-                }}
-              >
-                <span>🔢 پین</span>
-              </button>
-            ) : null}
-
-            <button
-              type="button"
-              className={`unlock-tab-btn ${activeTab === 'password' ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab('password')
-                setError(null)
-              }}
-            >
-              <span>🔑 رمز حساب</span>
-            </button>
-
-            {lock.patternHash ? (
-              <button
-                type="button"
-                className={`unlock-tab-btn ${activeTab === 'pattern' ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveTab('pattern')
-                  setError(null)
-                }}
-              >
-                <span>🕸️ الگو</span>
-              </button>
-            ) : null}
+      <div className="auth-container">
+        {/* Brand Header */}
+        <header className="auth-brand">
+          <div className="auth-logo-wrap">
+            <HesabyarLogoMark size={62} />
           </div>
+          <h1 className="auth-title">{unlockHeading}</h1>
+          <p className="auth-subtitle">{unlockSubtitle}</p>
 
-          {activeTab === 'biometric' && biometricAvailable ? (
-            <div className="biometric-prompt-card">
-              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--hy-text)', marginBottom: 2 }}>
-                ورود با اثر انگشت یا تشخیص چهره
-              </div>
-              <p className="sheet-sub" style={{ fontSize: 11.5, margin: '2px 0 12px', lineHeight: 1.55 }}>
-                احراز هویت از طریق حسگر بیومتریک دستگاه
-              </p>
+          {mode === 'unlock' && existing?.email ? (
+            <div className="auth-account-chip">
+              <span className="auth-account-avatar" aria-hidden="true">{emailInitial}</span>
+              <span className="auth-account-email" dir="ltr">{existing.email}</span>
+            </div>
+          ) : null}
+        </header>
 
-              <div className={`biometric-scanner-wrap ${biometricStatus}`}>
-                <div className="biometric-pulse-ring" />
+        {/* Main Glass / Solid Surface Card */}
+        <main className="auth-card">
+          {store.error ? (
+            <div className="auth-alert is-error" role="alert">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" x2="12" y1="8" y2="12" />
+                <line x1="12" x2="12.01" y1="16" y2="16" />
+              </svg>
+              <span>{store.error}</span>
+            </div>
+          ) : null}
+
+          {error ? (
+            <div className="auth-alert is-error" role="alert">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" x2="12" y1="8" y2="12" />
+                <line x1="12" x2="12.01" y1="16" y2="16" />
+              </svg>
+              <span>{error}</span>
+            </div>
+          ) : null}
+
+          {info ? (
+            <div className="auth-alert is-info">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 16v-4" />
+                <path d="M12 8h.01" />
+              </svg>
+              <span>{info}</span>
+            </div>
+          ) : null}
+
+          {/* ── 1. RETURNING UNLOCK SCREEN ── */}
+          {mode === 'unlock' ? (
+            <div className="auth-body">
+              <div className="auth-tabs" role="tablist" aria-label="روش ورود">
+                {biometricAvailable ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'biometric'}
+                    className={`auth-tab${activeTab === 'biometric' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setActiveTab('biometric')
+                      setError(null)
+                      if (biometricStatus === 'error' || biometricStatus === 'idle') {
+                        void triggerBiometricPrompt(false)
+                      }
+                    }}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+                      <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+                      <path d="M2 12a10 10 0 0 1 18-6" />
+                      <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
+                    </svg>
+                    <span>بیومتریک</span>
+                  </button>
+                ) : null}
+
+                {lock.pinHash ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'pin'}
+                    className={`auth-tab${activeTab === 'pin' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setActiveTab('pin')
+                      setError(null)
+                    }}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="3" y="3" width="6" height="6" rx="1.5" />
+                      <rect x="15" y="3" width="6" height="6" rx="1.5" />
+                      <rect x="3" y="15" width="6" height="6" rx="1.5" />
+                      <rect x="15" y="15" width="6" height="6" rx="1.5" />
+                    </svg>
+                    <span>پین</span>
+                  </button>
+                ) : null}
+
                 <button
                   type="button"
-                  className="biometric-scanner-btn"
-                  disabled={busy || booting || biometricStatus === 'prompting' || biometricStatus === 'success'}
-                  onClick={() => void triggerBiometricPrompt(false)}
-                  aria-label="احراز هویت بیومتریک"
-                  title="لمس برای اسکن اثر انگشت یا چهره"
+                  role="tab"
+                  aria-selected={activeTab === 'password'}
+                  className={`auth-tab${activeTab === 'password' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setActiveTab('password')
+                    setError(null)
+                  }}
                 >
-                  <span style={{ fontSize: 32 }}>
-                    {biometricStatus === 'success' ? '✅' : biometricStatus === 'error' ? '⚠️' : '👆'}
-                  </span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3" y="11" width="18" height="11" rx="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                  <span>رمز</span>
+                </button>
+
+                {lock.patternHash ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'pattern'}
+                    className={`auth-tab${activeTab === 'pattern' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setActiveTab('pattern')
+                      setError(null)
+                      setPattern([])
+                      setPatternStatus('idle')
+                    }}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="6" cy="6" r="2" />
+                      <circle cx="18" cy="6" r="2" />
+                      <circle cx="6" cy="18" r="2" />
+                      <circle cx="18" cy="18" r="2" />
+                      <path d="m7.5 7.5 9 9M16.5 7.5l-4.5 4.5" />
+                    </svg>
+                    <span>الگو</span>
+                  </button>
+                ) : null}
+              </div>
+
+              {/* Biometric Panel */}
+              {activeTab === 'biometric' && biometricAvailable ? (
+                <div className="auth-bio-panel">
+                  <div className={`auth-bio-stage is-${biometricStatus}`}>
+                    <span className="auth-bio-ring is-outer" aria-hidden="true" />
+                    <span className="auth-bio-ring is-inner" aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="auth-bio-btn"
+                      disabled={busy || biometricStatus === 'prompting' || biometricStatus === 'success'}
+                      onClick={() => void triggerBiometricPrompt(false)}
+                      aria-label="اسکن اثر انگشت یا تشخیص چهره"
+                    >
+                      {biometricStatus === 'success' ? (
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="auth-bio-check" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5" />
+                        </svg>
+                      ) : biometricStatus === 'error' ? (
+                        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                          <path d="M21 3v5h-5" />
+                        </svg>
+                      ) : (
+                        <FingerprintSvg />
+                      )}
+                    </button>
+                  </div>
+
+                  <p className={`auth-bio-status is-${biometricStatus}`}>
+                    {biometricStatus === 'prompting'
+                      ? (biometricMsg || 'در انتظار تأیید اثر انگشت یا چهره…')
+                      : biometricStatus === 'success'
+                        ? (biometricMsg || 'تأیید شد، خوش آمدید')
+                        : biometricStatus === 'error'
+                          ? (biometricMsg || 'احراز هویت انجام نشد')
+                          : (biometricMsg || 'برای اسکن اثر انگشت یا چهره لمس کنید')}
+                  </p>
+
+                  <button
+                    type="button"
+                    className="auth-primary-btn"
+                    disabled={busy || biometricStatus === 'prompting' || biometricStatus === 'success'}
+                    onClick={() => void triggerBiometricPrompt(false)}
+                  >
+                    {biometricStatus === 'prompting' ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                    <span>
+                      {biometricStatus === 'prompting'
+                        ? 'در حال بررسی…'
+                        : biometricStatus === 'success'
+                          ? 'در حال ورود…'
+                          : biometricStatus === 'error'
+                            ? 'تلاش مجدد با اثر انگشت یا چهره'
+                            : 'اسکن اثر انگشت یا تشخیص چهره'}
+                    </span>
+                  </button>
+                </div>
+              ) : null}
+
+              {/* PIN Panel */}
+              {activeTab === 'pin' && lock.pinHash ? (
+                <div className="auth-form">
+                  <div className="auth-pin-dots" aria-hidden="true">
+                    {Array.from({ length: 6 }, (_, i) => (
+                      <span key={i} className={`auth-pin-dot${i < pinInput.length ? ' is-filled' : ''}`} />
+                    ))}
+                  </div>
+                  <div className="auth-input-wrap">
+                    <span className="auth-input-ico" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                      </svg>
+                    </span>
+                    <input
+                      className="auth-input is-pin tabular-nums"
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="پین ورود (۴ تا ۶ رقم)"
+                      dir="ltr"
+                      autoFocus
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void unlockWithPin()
+                      }}
+                    />
+                  </div>
+                  <button
+                    className="auth-primary-btn"
+                    type="button"
+                    disabled={busy || pinInput.length < 4}
+                    onClick={() => void unlockWithPin()}
+                  >
+                    {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                    <span>{busy ? 'در حال بررسی…' : 'ورود با پین'}</span>
+                  </button>
+                </div>
+              ) : null}
+
+              {/* Password Panel */}
+              {activeTab === 'password' || (!biometricAvailable && activeTab !== 'pattern' && activeTab !== 'pin') ? (
+                <div className="auth-form">
+                  <div className="auth-input-wrap">
+                    <span className="auth-input-ico" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                      </svg>
+                    </span>
+                    <input
+                      className="auth-input"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="رمز عبور حساب"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void unlockWithPassword()
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="auth-input-action"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'مخفی‌سازی رمز' : 'نمایش رمز'}
+                    >
+                      <EyeIcon visible={showPassword} />
+                    </button>
+                  </div>
+                  <button
+                    className="auth-primary-btn"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void unlockWithPassword()}
+                  >
+                    {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                    <span>{busy ? 'در حال ورود…' : 'ورود با رمز'}</span>
+                  </button>
+                </div>
+              ) : null}
+
+              {/* Pattern Panel */}
+              {activeTab === 'pattern' && lock.patternHash ? (
+                <div className="auth-pattern-panel">
+                  <p className="auth-pattern-hint">برای باز کردن قفل، الگوی خود را رسم کنید</p>
+                  <PatternLock
+                    value={pattern}
+                    onChange={setPattern}
+                    onRelease={(next) => void finishPattern(next)}
+                    status={patternStatus}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* ── 2. FIRST-TIME LOGIN / SIGN UP ── */}
+          {mode === 'in' || mode === 'up' ? (
+            <div className="auth-body">
+              <div className="auth-tabs" role="tablist" aria-label="ورود یا ثبت‌نام">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'in'}
+                  className={`auth-tab${mode === 'in' ? ' is-active' : ''}`}
+                  onClick={() => { setError(null); setMode('in') }}
+                >
+                  ورود
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'up'}
+                  className={`auth-tab${mode === 'up' ? ' is-active' : ''}`}
+                  onClick={() => { setError(null); setMode('up') }}
+                >
+                  ساخت حساب
                 </button>
               </div>
 
-              <div className={`biometric-status-pill ${biometricStatus}`}>
-                {biometricStatus === 'prompting' ? (
-                  <>
-                    <span className="live-dot" style={{ background: '#38bdf8' }} />
-                    <span>{biometricMsg || 'در انتظار تأیید اثر انگشت یا چهره...'}</span>
-                  </>
-                ) : biometricStatus === 'success' ? (
-                  <span>✅ {biometricMsg || 'تأیید شد، در حال بازگشایی...'}</span>
-                ) : biometricStatus === 'error' ? (
-                  <span>⚠️ {biometricMsg || 'احراز هویت انجام نشد'}</span>
-                ) : (
-                  <span>🔐 {biometricMsg || 'برای اسکن اثر انگشت یا چهره لمس کنید'}</span>
-                )}
+              <div className="auth-form">
+                <div className="auth-input-wrap">
+                  <span className="auth-input-ico" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="2" y="4" width="20" height="16" rx="2" />
+                      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                    </svg>
+                  </span>
+                  <input
+                    className="auth-input"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    dir="ltr"
+                    placeholder="ایمیل"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+
+                <div className="auth-input-wrap">
+                  <span className="auth-input-ico" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2" />
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                  </span>
+                  <input
+                    className="auth-input"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={mode === 'up' ? 'new-password' : 'current-password'}
+                    placeholder="رمز عبور (حداقل ۶ حرف)"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && mode === 'in') void submitAccount()
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="auth-input-action"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'مخفی‌سازی رمز' : 'نمایش رمز'}
+                  >
+                    <EyeIcon visible={showPassword} />
+                  </button>
+                </div>
+
+                {mode === 'up' ? (
+                  <div className="auth-input-wrap">
+                    <span className="auth-input-ico" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                        <path d="m9 12 2 2 4-4" />
+                      </svg>
+                    </span>
+                    <input
+                      className="auth-input"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="تکرار رمز عبور"
+                      value={again}
+                      onChange={(e) => setAgain(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void submitAccount()
+                      }}
+                    />
+                  </div>
+                ) : null}
+
+                <button
+                  className="auth-primary-btn"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void submitAccount()}
+                >
+                  {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                  <span>
+                    {busy
+                      ? (mode === 'up' ? 'در حال ساخت حساب…' : 'در حال ورود…')
+                      : mode === 'up'
+                        ? 'ساخت حساب و ورود'
+                        : 'ورود به حساب'}
+                  </span>
+                </button>
+
+                {mode === 'in' ? (
+                  <button
+                    className="auth-text-btn"
+                    type="button"
+                    onClick={() => { setError(null); setMode('code') }}
+                  >
+                    رمز عبور را فراموش کرده‌ام
+                  </button>
+                ) : null}
               </div>
+            </div>
+          ) : null}
 
-              <button
-                className="cta-confirm"
-                type="button"
-                style={{ width: '100%', height: 44 }}
-                disabled={busy || booting || biometricStatus === 'prompting' || biometricStatus === 'success'}
-                onClick={() => void triggerBiometricPrompt(false)}
-              >
-                {biometricStatus === 'error'
-                  ? '🔄 تلاش مجدد اسکن اثر انگشت / چهره'
-                  : '👆 اسکن اثر انگشت یا تشخیص چهره'}
+          {/* ── 3. FORGOT PASSWORD ── */}
+          {mode === 'forgot' ? (
+            <div className="auth-form">
+              <div className="auth-input-wrap">
+                <span className="auth-input-ico" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2" y="4" width="20" height="16" rx="2" />
+                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                  </svg>
+                </span>
+                <input
+                  className="auth-input"
+                  type="email"
+                  dir="ltr"
+                  placeholder="ایمیل حساب"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+              <button className="auth-primary-btn" type="button" disabled={busy} onClick={() => void sendReset()}>
+                {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                <span>ارسال لینک بازیابی</span>
+              </button>
+              <div className="auth-sub-links">
+                <button className="auth-text-btn" type="button" onClick={() => { setError(null); setMode('code') }}>
+                  کد بازیابی دارم
+                </button>
+                <button className="auth-text-btn" type="button" onClick={() => { setError(null); setMode(existing ? 'unlock' : 'in') }}>
+                  بازگشت
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {/* ── 4. RECOVER WITH CODE ── */}
+          {mode === 'code' ? (
+            <div className="auth-form">
+              <div className="auth-input-wrap">
+                <input className="auth-input is-plain" type="email" dir="ltr" placeholder="ایمیل" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </div>
+              <div className="auth-input-wrap">
+                <input className="auth-input is-plain tabular-nums" dir="ltr" placeholder="کد بازیابی" value={code} onChange={(e) => setCode(e.target.value)} />
+              </div>
+              <div className="auth-input-wrap">
+                <input className="auth-input is-plain" type={showPassword ? 'text' : 'password'} placeholder="رمز تازه (حداقل ۶ حرف)" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </div>
+              <div className="auth-input-wrap">
+                <input className="auth-input is-plain" type={showPassword ? 'text' : 'password'} placeholder="تکرار رمز تازه" value={again} onChange={(e) => setAgain(e.target.value)} />
+              </div>
+              <button className="auth-primary-btn" type="button" disabled={busy} onClick={() => void resetWithCode()}>
+                {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                <span>ثبت رمز تازه</span>
+              </button>
+              <div className="auth-sub-links">
+                <button className="auth-text-btn" type="button" onClick={() => { setError(null); setMode('forgot') }}>
+                  ارسال لینک به ایمیل
+                </button>
+                <button className="auth-text-btn" type="button" onClick={() => { setError(null); setMode(existing ? 'unlock' : 'in') }}>
+                  بازگشت
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {/* ── 5. RENEW FROM LINK ── */}
+          {mode === 'renew' ? (
+            <div className="auth-form">
+              <div className="auth-input-wrap">
+                <input className="auth-input is-plain" type="password" placeholder="رمز تازه" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </div>
+              <div className="auth-input-wrap">
+                <input className="auth-input is-plain" type="password" placeholder="تکرار رمز تازه" value={again} onChange={(e) => setAgain(e.target.value)} />
+              </div>
+              <button className="auth-primary-btn" type="button" disabled={busy} onClick={() => void resetFromLink()}>
+                {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                <span>ثبت رمز تازه</span>
               </button>
             </div>
           ) : null}
 
-          {/* 2. Quick PIN View */}
-          {activeTab === 'pin' && lock.pinHash ? (
-            <div className="field-stack" style={{ width: '100%' }}>
-              <input
-                className="field-input"
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="پین ورود (۴ تا ۶ رقم)"
-                dir="ltr"
-                style={{ textAlign: 'center', letterSpacing: 6, fontSize: 18 }}
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void unlockWithPin()
-                }}
-              />
+          {/* ── 6. SHOW RECOVERY CODE AFTER SIGN UP ── */}
+          {mode === 'code-show' ? (
+            <div className="auth-form">
+              <p className="auth-note-center">
+                اگر روزی رمز خود را فراموش کنید، با این کد می‌توانید رمز جدید بسازید. این کد فقط یک‌بار نمایش داده می‌شود.
+              </p>
               <button
-                className="cta-confirm"
                 type="button"
-                disabled={busy || booting || pinInput.length < 4}
-                onClick={() => void unlockWithPin()}
+                className="auth-recovery-box"
+                onClick={() => void handleCopyRecovery()}
+                aria-label="کپی کد بازیابی"
               >
-                ورود با پین
+                <span className="tabular-nums" dir="ltr">{code}</span>
+                <small>{copiedCode ? '✓ کپی شد' : 'لمس برای کپی'}</small>
+              </button>
+              <button className="auth-primary-btn" type="button" onClick={() => enterApp(password)}>
+                <span>ذخیره کردم، ورود به برنامه</span>
               </button>
             </div>
           ) : null}
+        </main>
 
-          {/* 3. Password View */}
-          {activeTab === 'password' || (!biometricAvailable && activeTab !== 'pattern' && activeTab !== 'pin') ? (
-            <div className="field-stack" style={{ width: '100%' }}>
-              <input
-                className="field-input"
-                type="password"
-                placeholder="رمز حساب"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void unlockWithPassword()
-                }}
-              />
-              <button
-                className="cta-confirm"
-                type="button"
-                disabled={busy || booting}
-                onClick={() => void unlockWithPassword()}
-              >
-                ورود با رمز
-              </button>
-            </div>
-          ) : null}
-
-          {/* 4. Pattern View */}
-          {activeTab === 'pattern' && lock.patternHash ? (
-            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <PatternLock value={pattern} onChange={setPattern} onRelease={(next) => void finishPattern(next)} />
-            </div>
-          ) : null}
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+        {/* Footer Actions for Returning Unlock Screen */}
+        {mode === 'unlock' ? (
+          <footer className="auth-footer">
             <button
-              className="link"
+              className="auth-text-btn"
               type="button"
-              style={{ fontSize: 12 }}
               onClick={() => {
                 setError(null)
                 setMode('code')
               }}
             >
-              رمز را فراموش کرده‌ام
+              فراموشی رمز عبور
             </button>
             <button
-              className="cat-mini danger"
+              className="auth-logout-btn"
               type="button"
-              style={{ padding: '6px 12px', fontSize: 12, borderRadius: 10 }}
               onClick={() => void logoutCompletely()}
             >
               خروج کامل
             </button>
-          </div>
-        </div>
-      ) : null}
-
-      {mode === 'in' || mode === 'up' ? (
-        <div className="field-stack">
-          <p className="sheet-sub">
-            {mode === 'up'
-              ? 'اولین ورود یک حساب می‌سازد و فقط اطلاعات همین حساب در ابر ذخیره می‌شود.'
-              : 'با ایمیل و رمز همان حساب وارد شوید. فقط اطلاعات این حساب نشان داده می‌شود.'}
-          </p>
-          <input className="field-input" type="email" placeholder="ایمیل" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <input className="field-input" type="password" placeholder="رمز حداقل ۶ حرف" value={password} onChange={(e) => setPassword(e.target.value)} />
-          {mode === 'up' ? <input className="field-input" type="password" placeholder="تکرار رمز" value={again} onChange={(e) => setAgain(e.target.value)} /> : null}
-          <button className="cta-confirm" type="button" disabled={busy || booting} onClick={() => void submitAccount()}>
-            {mode === 'up' ? 'ساخت حساب' : 'ورود'}
-          </button>
-          {mode === 'in' ? (
-            <>
-              <button className="link" type="button" onClick={() => { setError(null); setMode('up') }}>حساب ندارم</button>
-              <button className="link" type="button" onClick={() => { setError(null); setMode('code') }}>رمز را فراموش کرده‌ام</button>
-            </>
-          ) : (
-            <button className="link" type="button" onClick={() => { setError(null); setMode('in') }}>حساب دارم</button>
-          )}
-        </div>
-      ) : null}
-
-      {mode === 'forgot' ? (
-        <div className="field-stack">
-          <p className="sheet-sub">ایمیل حساب را بنویسید. لینک بازیابی فرستاده می‌شود. اگر کد بازیابی را دارید، با همان رمز تازه بسازید.</p>
-          <input className="field-input" type="email" placeholder="ایمیل" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <button className="cta-confirm" type="button" disabled={busy || booting} onClick={() => void sendReset()}>ارسال لینک بازیابی</button>
-          <button className="link" type="button" onClick={() => { setError(null); setMode('code') }}>کد بازیابی دارم</button>
-          <button className="link" type="button" onClick={() => { setError(null); setMode(existing ? 'unlock' : 'in') }}>بازگشت</button>
-        </div>
-      ) : null}
-
-      {mode === 'code' ? (
-        <div className="field-stack">
-          <p className="sheet-sub">کد بازیابی حساب و رمز تازه را بنویسید. لینک ایمیل اگر صفحهٔ خالی باز کرد، از همین فرم استفاده کنید.</p>
-          <input className="field-input" type="email" placeholder="ایمیل" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <input className="field-input" placeholder="کد بازیابی" value={code} onChange={(e) => setCode(e.target.value)} />
-          <input className="field-input" type="password" placeholder="رمز تازه" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <input className="field-input" type="password" placeholder="تکرار رمز تازه" value={again} onChange={(e) => setAgain(e.target.value)} />
-          <button className="cta-confirm" type="button" disabled={busy || booting} onClick={() => void resetWithCode()}>ثبت رمز تازه</button>
-          <button className="link" type="button" onClick={() => { setError(null); setMode('forgot') }}>ارسال لینک به ایمیل</button>
-          <button className="link" type="button" onClick={() => { setError(null); setMode(existing ? 'unlock' : 'in') }}>بازگشت</button>
-        </div>
-      ) : null}
-
-      {mode === 'renew' ? (
-        <div className="field-stack">
-          <p className="sheet-sub">رمز تازهٔ حساب را بنویسید.</p>
-          <input className="field-input" type="password" placeholder="رمز تازه" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <input className="field-input" type="password" placeholder="تکرار رمز تازه" value={again} onChange={(e) => setAgain(e.target.value)} />
-          <button className="cta-confirm" type="button" disabled={busy || booting} onClick={() => void resetFromLink()}>ثبت رمز تازه</button>
-        </div>
-      ) : null}
-
-      {mode === 'code-show' ? (
-        <div className="field-stack">
-          <p className="sheet-sub">این کد بازیابی رمز حساب است. اگر رمز را فراموش کنید، با همین کد رمز تازه می‌سازید. یک‌بار نشان داده می‌شود.</p>
-          <p className="recovery-code">{code}</p>
-          <button className="cta-confirm" type="button" onClick={() => void enterApp(password)}>ذخیره کردم، ادامه</button>
-        </div>
-      ) : null}
+          </footer>
+        ) : null}
+      </div>
     </div>
   )
 }
