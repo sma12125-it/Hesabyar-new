@@ -6,6 +6,7 @@ import {
   formatRialInput,
   parseRialInput,
 } from '../lib/money'
+import { useExtras } from '../store/Extras'
 
 export function AmountField({
   value,
@@ -32,6 +33,7 @@ export function AmountField({
   className?: string
   style?: CSSProperties
 }) {
+  const { currencyUnit } = useExtras()
   const inputRef = useRef<HTMLInputElement>(null)
   const pendingDigitsBefore = useRef<number | null>(null)
   const display = formatRialInput(value)
@@ -98,7 +100,7 @@ export function AmountField({
         {value > 0 ? formatRial(value) : '۰'}
         <span className="cur">ریال</span>
       </div>
-      {value > 0 ? (
+      {value > 0 && currencyUnit === 'IRT' ? (
         <div style={{ fontSize: '13px', color: 'var(--hy-text-tertiary)', marginTop: '4px', fontWeight: 600 }}>
           معادل {formatRial(tomanEquivalent)} تومان
         </div>

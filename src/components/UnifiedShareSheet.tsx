@@ -66,6 +66,7 @@ export function UnifiedShareSheet({
   const [submitting, setSubmitting] = useState(false)
   const [isEditingName, setIsEditingName] = useState(false)
   const [editedDisplayName, setEditedDisplayName] = useState('')
+  const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>({})
 
   const meta = SHARE_KIND_META[kind] ?? SHARE_KIND_META.account
   const title = (kind === 'card' ? item.bankName : undefined) || item.name || meta.defaultTitle
@@ -319,16 +320,19 @@ export function UnifiedShareSheet({
                   <div className="sh-preview-body">
                     <div className="sh-avatar-wrap">
                       <div className="sh-avatar is-lg">
-                        {previewUser.avatarUrl ? (
+                        {previewUser.avatarUrl && !failedAvatars[previewUser.avatarUrl] ? (
                           <img
                             src={previewUser.avatarUrl}
                             alt={previewUser.displayName}
-                            onError={(e) => {
-                              ;(e.target as HTMLElement).style.display = 'none'
+                            onError={() => {
+                              setFailedAvatars((prev) => ({
+                                ...prev,
+                                [previewUser.avatarUrl as string]: true,
+                              }))
                             }}
                           />
                         ) : (
-                          previewUser.displayName.charAt(0) || 'ک'
+                          (editedDisplayName || previewUser.displayName).trim().charAt(0) || 'ک'
                         )}
                       </div>
                       <button
@@ -459,16 +463,19 @@ export function UnifiedShareSheet({
                 {sharedUsers.map((user) => (
                   <div key={user.userId || user.handle} className="qe-row sh-user-row">
                     <div className="sh-avatar">
-                      {user.avatarUrl ? (
+                      {user.avatarUrl && !failedAvatars[user.avatarUrl] ? (
                         <img
                           src={user.avatarUrl}
                           alt={user.displayName}
-                          onError={(e) => {
-                            ;(e.target as HTMLElement).style.display = 'none'
+                          onError={() => {
+                            setFailedAvatars((prev) => ({
+                              ...prev,
+                              [user.avatarUrl as string]: true,
+                            }))
                           }}
                         />
                       ) : (
-                        user.displayName.charAt(0) || 'ک'
+                        user.displayName.trim().charAt(0) || 'ک'
                       )}
                     </div>
 

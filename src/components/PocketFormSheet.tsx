@@ -5,7 +5,7 @@ import { AmountField } from './AmountField'
 import { useStore } from '../store/Store'
 import { useExtras } from '../store/Extras'
 import { computePocketLedger } from '../lib/balance'
-import { formatRial, toFaDigits } from '../lib/money'
+import { toFaDigits } from '../lib/money'
 import { notifyUser } from '../lib/sync'
 import type { Pocket } from '../types'
 
@@ -367,7 +367,7 @@ export function PocketFormSheet({
                   ariaLabel="موجودی اولیه جیب به ریال"
                 />
                 <div className="pk-amount-hint">
-                  موجودی جیب اصلی: <strong className="tabular-nums">{formatRial(mainBalance)} ریال</strong>
+                  موجودی جیب اصلی: <strong className="tabular-nums">{formatMoney(mainBalance)}</strong>
                 </div>
               </div>
             ) : null}

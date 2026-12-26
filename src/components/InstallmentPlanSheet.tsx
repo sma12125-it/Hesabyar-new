@@ -5,10 +5,11 @@ import { DateField } from './DateField'
 import { WindowPopup } from './WindowPopup'
 import { todayIso } from '../lib/iso'
 import { tryLoanSchedule } from '../lib/loan'
-import { formatRial, parseDecimalInput, parseRialInput, toFaDigits } from '../lib/money'
+import { parseDecimalInput, parseRialInput, toFaDigits } from '../lib/money'
 import { planHasPayment, validatePlanInput, validatePlanUpdate } from '../lib/installments'
 import { useScrollFocusedIntoView } from '../lib/keyboardInset'
 import { notifyUser } from '../lib/sync'
+import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
 import { AmountField } from './AmountField'
 import { PickerSheet } from './PickerSheet'
@@ -24,6 +25,7 @@ export function InstallmentPlanSheet({
   onMinimize?: () => void
 }) {
   const { activeAccounts, items, plans, customCategories, createInstallmentPlan, updateInstallmentPlan, deleteInstallmentPlan } = useStore()
+  const { formatMoney, unitLabel } = useExtras()
   const planItems = items.filter((i) => i.planId === plan?.id)
   const locked = Boolean(plan && planHasPayment(planItems))
   const [kind, setKind] = useState<InstallmentPlanKind>(plan?.kind ?? 'fixed')
@@ -151,7 +153,7 @@ export function InstallmentPlanSheet({
             <span className="oico">🏦</span>
             <div>
               <div className="otitle">{a.name}</div>
-              <div className="osub">{formatRial(a.balance)} ریال</div>
+              <div className="osub">{formatMoney(a.balance)}</div>
             </div>
           </button>
         ))}
@@ -303,7 +305,7 @@ export function InstallmentPlanSheet({
         ) : (
           <div className="ins-locked-hero">
             <span>{kind === 'loan' ? 'قسط ماهانه' : 'مبلغ هر قسط'}</span>
-            <strong>{formatRial(plan?.installmentAmount ?? amount)} <small>ریال</small></strong>
+            <strong>{formatMoney(plan?.installmentAmount ?? amount, false)} <small>{unitLabel}</small></strong>
           </div>
         )}
 
@@ -440,15 +442,15 @@ export function InstallmentPlanSheet({
         {schedule ? (
           <div className="ins-loan-preview">
             <div className="ins-loan-stat">
-              <strong>{formatRial(schedule.monthlyPayment)}</strong>
+              <strong>{formatMoney(schedule.monthlyPayment)}</strong>
               <span>قسط ماهانه</span>
             </div>
             <div className="ins-loan-stat">
-              <strong>{formatRial(schedule.totalInterest)}</strong>
+              <strong>{formatMoney(schedule.totalInterest)}</strong>
               <span>مجموع سود</span>
             </div>
             <div className="ins-loan-stat">
-              <strong>{formatRial(schedule.totalRepayment)}</strong>
+              <strong>{formatMoney(schedule.totalRepayment)}</strong>
               <span>کل بازپرداخت</span>
             </div>
           </div>

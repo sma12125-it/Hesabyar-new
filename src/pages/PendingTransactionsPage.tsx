@@ -12,6 +12,7 @@ import { confirmDraft, ingestBankSms, ingestMultipleBankSms, rejectDraft } from 
 import { useSmsDrafts } from '../lib/sms/useSmsDrafts'
 import type { DraftConfirmInput, SmsDirection, TransactionDraft } from '../lib/sms/types'
 import { notifyUser } from '../lib/sync'
+import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
 
 export function PendingTransactionsPage({ onScroll }: { onScroll: (compact: boolean) => void }) {
@@ -216,6 +217,7 @@ function SmsPasteSheet({ onClose }: { onClose: () => void }) {
 
 function DraftReviewSheet({ draft, onClose }: { draft: TransactionDraft; onClose: () => void }) {
   const { activeAccounts, customCategories, addQuickEntry, addTransfer } = useStore()
+  const { formatMoney } = useExtras()
   const [direction, setDirection] = useState<DraftConfirmInput['direction'] | 'UNKNOWN'>(
     draft.direction === 'UNKNOWN' ? 'UNKNOWN' : draft.direction,
   )
@@ -361,7 +363,7 @@ function DraftReviewSheet({ draft, onClose }: { draft: TransactionDraft; onClose
             <li>زمان: {draft.transactionTime ? toFaDigits(draft.transactionTime) : 'در پیام نبود'}</li>
             <li>کارت: {draft.maskedCardNumber ? toFaDigits(draft.maskedCardNumber) : 'در پیام نبود'}</li>
             <li>پیگیری: {draft.bankReference ? toFaDigits(draft.bankReference) : 'در پیام نبود'}</li>
-            <li>مانده بعد: {draft.balanceAfterRial == null ? 'در پیام نبود' : `${formatRial(draft.balanceAfterRial)} ریال`}</li>
+            <li>مانده بعد: {draft.balanceAfterRial == null ? 'در پیام نبود' : formatMoney(draft.balanceAfterRial)}</li>
             <li>دسته پیشنهادی: {getCategory(draft.categoryId ?? '', customCategories)?.name ?? 'ندارد'}</li>
           </ul>
           {draft.originalMessage ? (

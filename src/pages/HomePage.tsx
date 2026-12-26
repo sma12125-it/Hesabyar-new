@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { AppPageHeader } from '../components/AppPageHeader'
 import { CloudLamp } from '../components/CloudLamp'
 import { HomeDashboard } from '../components/HomeDashboard'
-import { useExtras } from '../store/Extras'
 import { useSmsDrafts } from '../lib/sms/useSmsDrafts'
 import { isoToJalali, JALALI_MONTHS } from '../lib/jalaali'
 import { todayIso } from '../lib/iso'
@@ -24,9 +23,7 @@ const PERSIAN_WEEKDAYS = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چ
 
 export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onAll }: HomePageProps) {
   const { pending } = useSmsDrafts()
-  const { currencyUnit, setCurrencyUnit } = useExtras()
   const [unreadNotifs, setUnreadNotifs] = useState(() => unreadHistoryCount(loadNotificationCenter()))
-  const [controlsOpen, setControlsOpen] = useState(false)
   const [hideAmounts, setHideAmounts] = useState(true)
   const [editMode, setEditMode] = useState(false)
   const [galleryOpen, setGalleryOpen] = useState(false)
@@ -36,15 +33,6 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
     window.addEventListener(NOTIFICATION_CHANGE_EVENT, sync)
     return () => window.removeEventListener(NOTIFICATION_CHANGE_EVENT, sync)
   }, [])
-
-  useEffect(() => {
-    if (!controlsOpen) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setControlsOpen(false)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [controlsOpen])
 
   const today = todayIso()
   const jalali = isoToJalali(today)
@@ -91,89 +79,6 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
                 <span className="hy-app-icon-badge">{toFaDigits(unreadNotifs > 99 ? 99 : unreadNotifs)}</span>
               ) : null}
             </Link>
-
-            {/* Collapsible Controls Popover (Eye / Toman-Rial / Edit Widgets) */}
-            <div className="home-controls-anchor">
-              <button
-                type="button"
-                className={`hy-app-icon-btn${controlsOpen || editMode ? ' is-active' : ''}`}
-                aria-haspopup="menu"
-                aria-expanded={controlsOpen}
-                aria-label="تنظیمات نمایش خانه"
-                title="تنظیمات نمایش خانه"
-                onClick={() => setControlsOpen((v) => !v)}
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <line x1="4" x2="20" y1="6" y2="6" />
-                  <circle cx="9" cy="6" r="2" fill="currentColor" stroke="none" />
-                  <line x1="4" x2="20" y1="12" y2="12" />
-                  <circle cx="15" cy="12" r="2" fill="currentColor" stroke="none" />
-                  <line x1="4" x2="20" y1="18" y2="18" />
-                  <circle cx="10" cy="18" r="2" fill="currentColor" stroke="none" />
-                </svg>
-                {editMode ? <span className="hy-app-icon-dot" aria-hidden="true" /> : null}
-              </button>
-
-              {controlsOpen ? (
-                <>
-                  <div className="home-controls-scrim" onClick={() => setControlsOpen(false)} aria-hidden="true" />
-                  <div className="home-controls-popover" role="menu" aria-label="گزینه‌های نمایش داشبورد">
-                    <div className="home-controls-head">نمایش و شخصی‌سازی</div>
-
-                    <div className="home-controls-unit-row">
-                      <span className="home-controls-item-label">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5" />
-                          <line x1="12" x2="12" y1="16" y2="16.5" />
-                        </svg>
-                        <span>واحد پول</span>
-                      </span>
-                      <div className="home-unit-seg" role="group" aria-label="واحد پول">
-                        <button
-                          type="button"
-                          className={currencyUnit === 'IRT' ? 'active' : undefined}
-                          onClick={() => void setCurrencyUnit('IRT')}
-                        >
-                          تومان
-                        </button>
-                        <button
-                          type="button"
-                          className={currencyUnit === 'IRR' ? 'active' : undefined}
-                          onClick={() => void setCurrencyUnit('IRR')}
-                        >
-                          ریال
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="home-controls-divider" />
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={`home-controls-item${editMode ? ' is-active' : ''}`}
-                      onClick={() => {
-                        setControlsOpen(false)
-                        setEditMode((v) => {
-                          if (v) setGalleryOpen(false)
-                          return !v
-                        })
-                      }}
-                    >
-                      <span className="home-controls-item-label">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-                          <circle cx="12" cy="12" r="3" />
-                        </svg>
-                        <span>{editMode ? 'اتمام ویرایش ویجت‌ها' : 'چیدمان و ویجت‌ها'}</span>
-                      </span>
-                      <span className="home-controls-item-state">{editMode ? 'فعال' : 'تنظیم'}</span>
-                    </button>
-                  </div>
-                </>
-              ) : null}
-            </div>
           </>
         }
       />

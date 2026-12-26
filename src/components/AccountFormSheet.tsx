@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { formatRial, validateAccountName } from '../lib/money'
+import { validateAccountName } from '../lib/money'
 import { notifyUser } from '../lib/sync'
 import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
@@ -26,7 +26,7 @@ export function AccountFormSheet({
   onMinimize?: () => void
 }) {
   const { createAccount, updateAccount } = useStore()
-  const { unlocked, cards, syncVaultWithAccountPassword, linkCard } = useExtras()
+  const { unlocked, cards, syncVaultWithAccountPassword, linkCard, formatMoney } = useExtras()
   const [source, setSource] = useState<'pick' | 'fresh'>(account ? 'fresh' : 'pick')
 
   useEffect(() => {
@@ -92,7 +92,7 @@ export function AccountFormSheet({
   return (
     <WindowPopup
       title={isEdit ? 'ویرایش حساب' : 'حساب جدید'}
-      subtitle={`موجودی کل فعلی: ${formatRial(totalBalance)} ریال`}
+      subtitle={`موجودی کل فعلی: ${formatMoney(totalBalance)}`}
       icon="bank"
       iconNode={
         <span className="qe-head-badge is-income" aria-hidden="true">

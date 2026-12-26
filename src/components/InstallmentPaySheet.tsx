@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { INSTALLMENT_CATEGORY_ID, categoriesFor, getCategory } from '../lib/categories'
 import { formatPersianDateFull } from '../lib/dates'
 import { defaultPayNote } from '../lib/installments'
-import { formatRial, toFaDigits } from '../lib/money'
+import { toFaDigits } from '../lib/money'
 import { notifyUser } from '../lib/sync'
+import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
 import { PickerSheet } from './PickerSheet'
 import { WindowPopup } from './WindowPopup'
@@ -23,6 +24,7 @@ export function InstallmentPaySheet({
   onMinimize?: () => void
 }) {
   const { activeAccounts, customCategories, payInstallment } = useStore()
+  const { formatMoney, unitLabel } = useExtras()
   const [accountId, setAccountId] = useState(plan.defaultAccountId ?? '')
   const [categoryId, setCategoryId] = useState<string>(plan.categoryId ?? INSTALLMENT_CATEGORY_ID)
   const [note, setNote] = useState(defaultPayNote(plan.name, item.index, plan.totalCount))
@@ -85,7 +87,7 @@ export function InstallmentPaySheet({
             <span className="oico">🏦</span>
             <div>
               <div className="otitle">{a.name}</div>
-              <div className="osub">موجودی قابل پرداخت: {formatRial(a.balance)} ریال</div>
+              <div className="osub">موجودی قابل پرداخت: {formatMoney(a.balance)}</div>
             </div>
           </button>
         ))}
@@ -140,11 +142,11 @@ export function InstallmentPaySheet({
         <div className="amount-block" style={{ margin: '4px 0 16px' }}>
           <div className="hint">مبلغ قسط</div>
           <div className="big" style={insufficient ? { color: 'var(--hy-expense)' } : undefined}>
-            {formatRial(item.amount)}
-            <span className="cur">ریال</span>
+            {formatMoney(item.amount, false)}
+            <span className="cur">{unitLabel}</span>
           </div>
           <div style={{ fontSize: 11, color: 'var(--hy-text-tertiary)', marginTop: 4 }}>
-            مانده کل برنامه: {formatRial(remaining)} ریال
+            مانده کل برنامه: {formatMoney(remaining)}
           </div>
         </div>
 
@@ -165,7 +167,7 @@ export function InstallmentPaySheet({
                 <div className="avail-hint">
                   موجودی قابل پرداخت:{' '}
                   <strong style={insufficient ? { color: 'var(--hy-expense)' } : undefined}>
-                    {formatRial(account.balance)} ریال
+                    {formatMoney(account.balance)}
                   </strong>
                 </div>
               ) : (
@@ -222,7 +224,7 @@ export function InstallmentPaySheet({
             {saving
               ? 'در حال پرداخت…'
               : account
-                ? `پرداخت و کسر از حساب (${formatRial(item.amount)} ریال)`
+                ? `پرداخت و کسر از حساب (${formatMoney(item.amount)})`
                 : `ثبت پرداخت قسط (بدون کسر از حساب)`}
           </button>
         </div>

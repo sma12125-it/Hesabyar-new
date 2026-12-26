@@ -3,8 +3,9 @@ import { AmountField } from './AmountField'
 import { DateField } from './DateField'
 import { WindowPopup } from './WindowPopup'
 import { formatPersianDateFull } from '../lib/dates'
-import { formatRial, toFaDigits } from '../lib/money'
+import { toFaDigits } from '../lib/money'
 import { notifyUser } from '../lib/sync'
+import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
 import type { InstallmentItem } from '../types'
 
@@ -18,6 +19,7 @@ export function InstallmentItemSheet({
   onMinimize?: () => void
 }) {
   const { plans, accounts, transactions, updateInstallmentItem } = useStore()
+  const { formatMoney } = useExtras()
   const plan = plans.find((p) => p.id === item.planId)
   const tx = transactions.find((t) => t.id === item.transactionId || t.installmentItemId === item.id)
   const account = tx ? accounts.find((a) => a.id === tx.accountId) : undefined
@@ -116,7 +118,7 @@ export function InstallmentItemSheet({
         </div>
 
         <p className="avail-hint" style={{ marginTop: 12, marginBottom: 16 }}>
-          مبلغ نمایشی: <strong>{formatRial(amount)} ریال</strong>
+          مبلغ نمایشی: <strong>{formatMoney(amount)}</strong>
         </p>
 
         <button

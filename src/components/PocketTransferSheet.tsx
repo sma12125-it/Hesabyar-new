@@ -3,9 +3,9 @@ import { WindowPopup } from './WindowPopup'
 import { AmountField } from './AmountField'
 import { DateField } from './DateField'
 import { PickerSheet } from './PickerSheet'
+import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
 import { computePocketBalances } from '../lib/balance'
-import { formatRial } from '../lib/money'
 import { todayIso } from '../lib/iso'
 import { notifyUser } from '../lib/sync'
 
@@ -23,6 +23,7 @@ export function PocketTransferSheet({
   onMinimize?: () => void
 }) {
   const { accounts, transactions, pockets, pocketTransfers, addPocketTransfer } = useStore()
+  const { formatMoney } = useExtras()
   const account = accounts.find((a) => a.id === accountId)
   const accountPockets = pockets.filter((p) => p.accountId === accountId && !p.archived)
 
@@ -123,7 +124,7 @@ export function PocketTransferSheet({
                     {!p.isOwn ? <span className="badge" style={{ background: '#ea580c', color: '#fff' }}>امانی</span> : null}
                   </div>
                   <div className="osub" style={{ color: bal < 0 ? '#ef4444' : undefined }}>
-                    موجودی: {formatRial(bal)} ریال
+                    موجودی: {formatMoney(bal)}
                   </div>
                 </div>
               </button>
@@ -179,7 +180,7 @@ export function PocketTransferSheet({
               </div>
               {fromPocket ? (
                 <div className="avail-hint" style={{ color: availableFrom < 0 ? '#ef4444' : undefined }}>
-                  موجودی جیب: <strong>{formatRial(availableFrom)} ریال</strong>
+                  موجودی جیب: <strong>{formatMoney(availableFrom)}</strong>
                 </div>
               ) : null}
             </div>
@@ -196,7 +197,7 @@ export function PocketTransferSheet({
               </div>
               {toPocket ? (
                 <div className="avail-hint">
-                  موجودی فعلی: <strong>{formatRial(balances[toPocket.id] ?? 0)} ریال</strong>
+                  موجودی فعلی: <strong>{formatMoney(balances[toPocket.id] ?? 0)}</strong>
                 </div>
               ) : null}
             </div>

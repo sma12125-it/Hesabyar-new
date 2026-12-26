@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { categoriesFor, getCategory, isProtectedCategory } from '../lib/categories'
 import { todayIso } from '../lib/iso'
-import { formatRial } from '../lib/money'
 import { useScrollFocusedIntoView } from '../lib/keyboardInset'
 import { notifyUser } from '../lib/sync'
 import { computePocketLedger } from '../lib/balance'
@@ -832,6 +831,7 @@ function CategoryPicker({
 }
 
 function AccountPickRow({ account, onPick }: { account: Account; onPick: () => void }) {
+  const { formatMoney } = useExtras()
   const visual = getAccountVisual(account)
   return (
     <button type="button" className="option-item lg-light" onClick={onPick}>
@@ -850,7 +850,7 @@ function AccountPickRow({ account, onPick }: { account: Account; onPick: () => v
       </span>
       <div>
         <div className="otitle">{account.name}</div>
-        <div className="osub">{formatRial(account.balance)} ریال</div>
+        <div className="osub">{formatMoney(account.balance)}</div>
       </div>
     </button>
   )

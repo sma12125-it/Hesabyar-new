@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { formatRial } from '../lib/money'
 import { todayIso } from '../lib/iso'
 import { useScrollFocusedIntoView } from '../lib/keyboardInset'
 import { notifyUser } from '../lib/sync'
@@ -168,7 +167,7 @@ export function TransferSheet({
           toPocketId: toPocket?.id,
         })
       } else {
-        const transferNote = hasFee && fee > 0 ? `${note ? note + ' · ' : ''}کارمزد: ${formatRial(fee)} ریال` : note
+        const transferNote = hasFee && fee > 0 ? `${note ? note + ' · ' : ''}کارمزد: ${formatMoney(fee)}` : note
         await addTransfer({
           amount,
           fromAccountId: fromId,
@@ -542,7 +541,7 @@ export function TransferSheet({
             <div className="qe-row-body">
               <span className="qe-row-value tr-fee-title">کارمزد انتقال بانکی</span>
               <span className="qe-row-label">
-                {hasFee && fee > 0 ? `ثبت کارمزد: ${formatRial(fee)} ریال` : 'در صورت کسر کارمزد فعال کنید'}
+                {hasFee && fee > 0 ? `ثبت کارمزد: ${formatMoney(fee)}` : 'در صورت کسر کارمزد فعال کنید'}
               </span>
             </div>
             <button

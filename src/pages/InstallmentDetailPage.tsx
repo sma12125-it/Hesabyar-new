@@ -9,7 +9,7 @@ import {
   remainingAmount,
 } from '../lib/installments'
 import { daysUntil, todayIso } from '../lib/iso'
-import { formatRial, toFaDigits } from '../lib/money'
+import { toFaDigits } from '../lib/money'
 import { getStableUserId, isIncomingSharedAsset, serializeInstallmentShareDetails } from '../lib/userShare'
 import { useStore } from '../store/Store'
 import { SharedAssetDetailSheet } from '../components/SharedAssetDetailSheet'
@@ -30,7 +30,7 @@ export function InstallmentDetailPage({
   const { id } = useParams()
   const navigate = useNavigate()
   const { accounts, plans, items, transactions, archiveInstallmentPlan, restoreInstallmentPlan } = useStore()
-  const { formatMoney } = useExtras()
+  const { formatMoney, unitLabel } = useExtras()
   const actions = useUiActions()
   const [menu, setMenu] = useState(false)
   const [showPaidArchive, setShowPaidArchive] = useState(false)
@@ -216,8 +216,8 @@ export function InstallmentDetailPage({
         <div className="balance-hero" style={{ margin: 0, padding: '4px 0 0' }}>
           <div className="label">مانده کل</div>
           <div className="amount">
-            {formatRial(remaining)}
-            <span className="currency">ریال</span>
+            {formatMoney(remaining, false)}
+            <span className="currency">{unitLabel}</span>
           </div>
         </div>
         <div className="plan-stats">
@@ -228,7 +228,7 @@ export function InstallmentDetailPage({
             پرداخت‌شده
           </div>
           <div>
-            <strong>{formatRial(plan.installmentAmount)}</strong>
+            <strong>{formatMoney(plan.installmentAmount)}</strong>
             {plan.kind === 'loan' ? 'قسط نوعی' : 'هر قسط'}
           </div>
           <div>
@@ -243,7 +243,7 @@ export function InstallmentDetailPage({
         {plan.kind === 'loan' && plan.principal != null ? (
           <div className="plan-stats" style={{ marginTop: 6 }}>
             <div>
-              <strong>{formatRial(plan.principal)}</strong>
+              <strong>{formatMoney(plan.principal)}</strong>
               اصل وام
             </div>
             <div>
@@ -251,7 +251,7 @@ export function InstallmentDetailPage({
               سود سالانه
             </div>
             <div>
-              <strong>{formatRial(planItems.reduce((sum, i) => sum + i.amount, 0) - plan.principal)}</strong>
+              <strong>{formatMoney(planItems.reduce((sum, i) => sum + i.amount, 0) - plan.principal)}</strong>
               مجموع سود
             </div>
           </div>
@@ -492,6 +492,7 @@ function ItemRow({
   readOnly?: boolean
   onPay?: (itemId: string) => void
 }) {
+  const { formatMoney, unitLabel } = useExtras()
   const status = itemEffectiveStatus(item, today)
   const daysLeft = daysUntil(item.dueDate, today)
   const isDueToday = status === 'pending' && daysLeft === 0
@@ -541,8 +542,8 @@ function ItemRow({
       </div>
       <div className="inst-side">
         <div className="inst-amt">
-          {formatRial(item.amount)}
-          <span className="unit">ریال</span>
+          {formatMoney(item.amount, false)}
+          <span className="unit">{unitLabel}</span>
         </div>
         <span
           className={`badge ${status === 'paid' ? 'paid' : status === 'overdue' ? 'overdue' : isDueToday ? 'due-today' : isDueSoonWindow ? 'due-soon' : 'pending'}`}

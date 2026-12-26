@@ -45,12 +45,28 @@ export function TabBar({
 
   const actionMenuItems: ActionMenuItem[] = [
     {
+      id: 'tx',
+      title: 'تراکنش جدید (درآمد / هزینه)',
+      featured: true,
+      color: '#10b981',
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+        </svg>
+      ),
+      onClick: onQuickEntry,
+    },
+    {
       id: 'quick-cards',
-      title: 'کیف کارت و حساب سریع',
-      desc: 'مشاهده سریع کارت‌ها، کپی انتخابی و اشتراک اطلاعات کارت',
-      icon: '💳',
-      color: '#14b8a6',
+      title: 'کیف کارت سریع',
+      color: '#0d9488',
       badge: 'Alt+C',
+      icon: (
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="2" y="5" width="20" height="14" rx="3" />
+          <path d="M2 10h20M6 15h4" />
+        </svg>
+      ),
       onClick: () => {
         if (onQuickCards) {
           onQuickCards()
@@ -61,11 +77,14 @@ export function TabBar({
     },
     {
       id: 'voice',
-      title: 'ثبت صوتی تراکنش',
-      desc: 'ثبت درآمد یا هزینه با صدای شما و تشخیص هوشمند',
-      icon: '🎙️',
+      title: 'ثبت صوتی',
       color: '#8b5cf6',
-      badge: 'هوشمند',
+      icon: (
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="9" y="2" width="6" height="12" rx="3" />
+          <path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" />
+        </svg>
+      ),
       onClick: () => {
         if (onVoiceEntry) {
           onVoiceEntry()
@@ -75,19 +94,15 @@ export function TabBar({
       },
     },
     {
-      id: 'tx',
-      title: 'تراکنش جدید (درآمد / هزینه)',
-      desc: 'ثبت مخارج روزمره، خرید، واریز و دریافتی‌ها',
-      icon: '💸',
-      color: '#10b981',
-      onClick: onQuickEntry,
-    },
-    {
       id: 'installment',
       title: 'قسط و وام جدید',
-      desc: 'تعریف وام بانکی یا اقساط دوره‌ای با سررسید ماهانه',
-      icon: '🗓️',
       color: '#f59e0b',
+      icon: (
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="4" width="18" height="17" rx="3" />
+          <path d="M8 2v4M16 2v4M3 10h18M9 15l2 2 4-4" />
+        </svg>
+      ),
       onClick: () => {
         if (onInstallmentEntry) {
           onInstallmentEntry()
@@ -99,9 +114,15 @@ export function TabBar({
     {
       id: 'debt',
       title: 'بدهی و طلب جدید',
-      desc: 'ثبت حساب‌کتاب شخصی، قرض و طلب از افراد',
-      icon: '🤝',
       color: '#ec4899',
+      icon: (
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m17 3 4 4-4 4" />
+          <path d="M21 7H7" />
+          <path d="m7 21-4-4 4-4" />
+          <path d="M3 17h14" />
+        </svg>
+      ),
       onClick: () => {
         if (onDebtEntry) {
           onDebtEntry()
@@ -112,10 +133,14 @@ export function TabBar({
     },
     {
       id: 'cheque',
-      title: 'چک جدید (صیادی / عادی)',
-      desc: 'ثبت چک دریافتی یا پرداختی همراه با تاریخ سررسید',
-      icon: '🧾',
+      title: 'چک جدید',
       color: '#0ea5e9',
+      icon: (
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+          <path d="M6 10h8M6 14h5M16 14h2" />
+        </svg>
+      ),
       onClick: () => {
         if (onChequeEntry) {
           onChequeEntry()
@@ -127,9 +152,15 @@ export function TabBar({
     {
       id: 'dong',
       title: 'دونگ و سفر جدید',
-      desc: 'ساخت رویداد گروهی، تعیین مادرخرج و محاسبه سهم اعضا',
-      icon: '👥',
       color: '#6366f1',
+      icon: (
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="9" cy="8" r="3.5" />
+          <path d="M2.5 19.5c0-3 2.9-5 6.5-5s6.5 2 6.5 5" />
+          <circle cx="17.2" cy="9" r="2.6" />
+          <path d="M16 14.8c2.4.2 4.5 1.8 4.8 4.7" />
+        </svg>
+      ),
       onClick: () => {
         if (onDongEntry) {
           onDongEntry()

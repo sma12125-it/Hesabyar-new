@@ -373,42 +373,70 @@ export async function lookupUserByIdOrHandle(rawInput: string): Promise<SharedUs
 
 /**
  * Gets the list of shared users for a specific asset.
- * Merges server and local storage so members are never lost when reopened.
+ * Merges server, Supabase cloud shares, and local storage so members are never lost when reopened.
  */
 export async function getSharedUsers(kind: ShareAssetKind, id: string): Promise<SharedUserProfile[]> {
   const cleanId = String(id).trim()
   const stored = (await safeGetKv<SharedUserProfile[]>(shareKey(kind, cleanId))) || []
+  const merged: SharedUserProfile[] = []
+
+  const pushUnique = (u: SharedUserProfile) => {
+    const uId = (u.userId || '').trim().toLowerCase()
+    const uHandle = (u.handle || '').trim().toLowerCase().replace(/^@+/, '')
+    const exists = merged.some((m) => {
+      const mId = (m.userId || '').trim().toLowerCase()
+      const mHandle = (m.handle || '').trim().toLowerCase().replace(/^@+/, '')
+      return (uId && mId && uId === mId) || (uHandle && mHandle && uHandle === mHandle)
+    })
+    if (!exists) merged.push(u)
+  }
 
   try {
     const res = await fetch(`/api/v1/shares/asset?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(cleanId)}`)
-    if (res.ok) {
-      const json = await res.json()
-      if (json.success && Array.isArray(json.users)) {
-        const merged = [...json.users]
-        for (const loc of stored) {
-          const already = merged.some(
-            (m) =>
-              (m.userId && loc.userId && m.userId.toLowerCase() === loc.userId.toLowerCase()) ||
-              (m.handle && loc.handle && m.handle.toLowerCase().replace(/^@+/, '') === loc.handle.toLowerCase().replace(/^@+/, '')),
-          )
-          if (!already) {
-            merged.push(loc)
-          }
-        }
-        const finalUsers = merged.slice(0, 10)
-        await safeSetKv(shareKey(kind, cleanId), finalUsers)
-        return finalUsers
+    const ct = res.headers?.get?.('content-type') ?? ''
+    if (res.ok && (!ct || ct.includes('application/json'))) {
+      const json = await res.json().catch(() => null)
+      if (json?.success && Array.isArray(json.users)) {
+        for (const u of json.users) pushUnique(u)
       }
     }
   } catch {}
 
-  return stored.slice(0, 10)
+  // Also merge outgoing shares from Supabase sharedAssetViews()
+  try {
+    const { sharedAssetViews } = await import('./shareInbox')
+    const cloudOutgoing = sharedAssetViews().filter(
+      (item) => item.mine && item.kind === kind && String(item.localId).trim() === cleanId,
+    )
+    for (const item of cloudOutgoing) {
+      pushUnique({
+        userId: item.handle,
+        handle: item.handle,
+        displayName: item.displayName || item.handle,
+        avatarUrl: HUMAN_AVATARS[0],
+        sharedAt: item.updatedAt || new Date().toISOString(),
+      })
+    }
+  } catch {}
+
+  for (const loc of stored) pushUnique(loc)
+
+  const finalUsers = merged.slice(0, 10)
+  await safeSetKv(shareKey(kind, cleanId), finalUsers)
+  return finalUsers
+}
+
+function isJsonResponse(res: Response): boolean {
+  const ct = res.headers?.get?.('content-type') ?? ''
+  // Unit tests may omit headers on mocked Response objects
+  if (!ct) return true
+  return ct.toLowerCase().includes('application/json')
 }
 
 /**
  * Adds a user to the shared list for a specific asset.
  * Enforces a strict maximum of 10 users!
- * Saves to server so it appears for the other user as well.
+ * Persists to the REST API backend and/or Supabase cloud (when signed in) so sharing works in both server and static-hosted environments.
  */
 export async function addSharedUser(
   kind: ShareAssetKind,
@@ -432,33 +460,40 @@ export async function addSharedUser(
     throw new Error('امکان اشتراک‌گذاری حداکثر با ۱۰ کاربر وجود دارد. سقف ۱۰ کاربر تکمیل شده است.')
   }
 
-  // 1. Save on server
+  const localProfile = await safeGetKv<UserProfile>('userProfile')
+  const session = loadSession()
+  const stableId = getStableUserId()
+  const ownerDisplayName =
+    localProfile?.displayName?.trim() ||
+    `${localProfile?.firstName?.trim() || ''} ${localProfile?.lastName?.trim() || ''}`.trim() ||
+    (localProfile?.handle ? `@${localProfile.handle.replace(/^@+/, '')}` : '') ||
+    session?.email?.trim() ||
+    `کاربر ${stableId}`
+
+  const defaultNames: Record<ShareAssetKind, string> = {
+    card: 'کارت بانکی',
+    account: 'حساب مالی',
+    installment: 'برنامه اقساط',
+    debt: 'بدهی / طلب',
+    cheque: 'چک صیادی',
+  }
+
+  const resolvedAssetName = assetInfo?.name || assetInfo?.bankName || defaultNames[kind] || 'دارایی مالی'
+  const cleanHandle = (user.handle || '').trim().replace(/^@+/, '').toLowerCase()
+
+  let apiOk = false
+  let apiError: string | null = null
+  let apiHardRejection = false
+
+  // 1. Try saving on the Express REST API backend
   try {
-    const localProfile = await safeGetKv<UserProfile>('userProfile')
-    const session = loadSession()
-    const stableId = getStableUserId()
-    const ownerDisplayName =
-      localProfile?.displayName?.trim() ||
-      `${localProfile?.firstName?.trim() || ''} ${localProfile?.lastName?.trim() || ''}`.trim() ||
-      (localProfile?.handle ? `@${localProfile.handle.replace(/^@+/, '')}` : '') ||
-      session?.email?.trim() ||
-      `کاربر ${stableId}`
-
-    const defaultNames: Record<ShareAssetKind, string> = {
-      card: 'کارت بانکی',
-      account: 'حساب مالی',
-      installment: 'برنامه اقساط',
-      debt: 'بدهی / طلب',
-      cheque: 'چک صیادی',
-    }
-
     const res = await fetch('/api/v1/shares/share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         assetKind: kind,
         assetId: cleanId,
-        assetName: assetInfo?.name || assetInfo?.bankName || defaultNames[kind] || 'دارایی مالی',
+        assetName: resolvedAssetName,
         assetDetails: assetInfo,
         ownerUserId: stableId,
         ownerDisplayName,
@@ -466,21 +501,79 @@ export async function addSharedUser(
       }),
     })
 
-    if (!res.ok) {
+    if (res.ok && isJsonResponse(res)) {
+      const json = await res.json().catch(() => null)
+      if (json && json.success === false) {
+        apiError = json.error || 'ثبت اشتراک‌گذاری در سرور ناموفق بود'
+        apiHardRejection = true
+      } else {
+        apiOk = true
+      }
+    } else if (isJsonResponse(res)) {
       const errJson = await res.json().catch(() => null)
-      throw new Error(errJson?.error || 'ثبت اشتراک‌گذاری در سرور ناموفق بود')
+      if (errJson?.error) {
+        apiError = String(errJson.error)
+        if (res.status === 400 && (apiError.includes('حداکثر با ۱۰ کاربر') || apiError.includes('نامعتبر'))) {
+          apiHardRejection = true
+        }
+      }
     }
-  } catch (err) {
-    if (err instanceof Error && (err.message.includes('حداکثر با ۱۰ کاربر') || err.message.includes('سرور') || err.message.includes('نامعتبر'))) {
-      throw err
+    // Non-JSON responses (e.g. static hosting 404/405 HTML page) leave apiOk=false so Supabase handles it.
+  } catch {
+    // Network error / no local API server: fall through to Supabase cloud
+  }
+
+  if (apiHardRejection && apiError) {
+    throw new Error(apiError)
+  }
+
+  // 2. Also persist via Supabase cloud RPC when user is signed into a cloud account
+  let cloudOk = false
+  let cloudError: string | null = null
+  if (session?.accessToken && cleanHandle && HANDLE_PATTERN.test(cleanHandle)) {
+    try {
+      const { stripSecrets } = await import('./profile')
+      const { shareAssetWithHandle } = await import('./profileApi')
+      const { replaceSharedAssets, sharedAssetViews } = await import('./shareInbox')
+      const safePayload = stripSecrets({
+        ...(assetInfo ?? {}),
+        name: resolvedAssetName,
+      })
+      await shareAssetWithHandle(kind, cleanId, cleanHandle, safePayload)
+      cloudOk = true
+
+      const existingViews = sharedAssetViews()
+      const nextView = {
+        id: `${kind}:${cleanId}:${cleanHandle}`,
+        kind,
+        localId: cleanId,
+        handle: cleanHandle,
+        displayName: user.displayName || cleanHandle,
+        payload: safePayload,
+        updatedAt: new Date().toISOString(),
+        mine: true,
+      }
+      replaceSharedAssets([
+        nextView,
+        ...existingViews.filter(
+          (item) => !(item.mine && item.kind === kind && item.localId === cleanId && item.handle.toLowerCase() === cleanHandle),
+        ),
+      ])
+    } catch (err) {
+      cloudError = err instanceof Error ? err.message : 'ثبت اشتراک‌گذاری در ابر ناموفق بود'
     }
   }
 
-  // 2. Update local state
+  // If neither API backend nor Supabase cloud accepted the share, surface a clear error
+  if (!apiOk && !cloudOk) {
+    throw new Error(cloudError || apiError || 'ثبت اشتراک‌گذاری در سرور ناموفق بود')
+  }
+
+  // 3. Update local state
   const filtered = current.filter(
     (u) =>
       u.userId.toLowerCase() !== user.userId.toLowerCase() &&
-      u.handle.toLowerCase().replace(/^@+/, '') !== user.handle.toLowerCase().replace(/^@+/, ''),
+      u.handle.toLowerCase().replace(/^@+/, '') !== cleanHandle,
   )
   const updated: SharedUserProfile[] = [
     {
@@ -512,7 +605,7 @@ export async function addSharedUser(
 }
 
 /**
- * Syncs updated details/status for an existing shared asset to all shared recipients on the server.
+ * Syncs updated details/status for an existing shared asset to all shared recipients on the server and Supabase cloud.
  */
 export async function syncSharedAssetState(
   kind: ShareAssetKind,
@@ -520,9 +613,10 @@ export async function syncSharedAssetState(
   assetName: string,
   assetDetails: Record<string, unknown>,
 ): Promise<void> {
+  const cleanId = String(id).trim()
+  if (!cleanId) return
+
   try {
-    const cleanId = String(id).trim()
-    if (!cleanId) return
     await fetch('/api/v1/shares/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -535,12 +629,33 @@ export async function syncSharedAssetState(
       }),
     })
   } catch {
-    // Offline or non-shared asset: silently ignore
+    // Offline or static host: ignore
+  }
+
+  // Also sync to Supabase cloud recipients when signed in
+  try {
+    const session = loadSession()
+    if (!session?.accessToken) return
+    const { stripSecrets } = await import('./profile')
+    const { shareAssetWithHandle } = await import('./profileApi')
+    const { sharedAssetViews } = await import('./shareInbox')
+    const outgoing = sharedAssetViews().filter(
+      (item) => item.mine && item.kind === kind && String(item.localId).trim() === cleanId,
+    )
+    if (!outgoing.length) return
+    const safePayload = stripSecrets({ ...assetDetails, name: assetName })
+    for (const item of outgoing) {
+      if (HANDLE_PATTERN.test(item.handle.toLowerCase())) {
+        await shareAssetWithHandle(kind, cleanId, item.handle, safePayload).catch(() => {})
+      }
+    }
+  } catch {
+    // Non-fatal
   }
 }
 
 /**
- * Revokes access of a shared user from an asset.
+ * Revokes access of a shared user from an asset on both REST API and Supabase cloud.
  */
 export async function removeSharedUser(
   kind: ShareAssetKind,
@@ -551,7 +666,7 @@ export async function removeSharedUser(
   const cleanId = String(id).trim()
   const cleanTarget = String(targetUserIdOrHandle).trim().toLowerCase().replace(/^@+/, '')
 
-  // 1. Revoke on server
+  // 1. Revoke on Express REST API server
   try {
     await fetch('/api/v1/shares/revoke', {
       method: 'POST',
@@ -565,7 +680,35 @@ export async function removeSharedUser(
     })
   } catch {}
 
-  // 2. Revoke locally
+  // 2. Revoke on Supabase cloud when signed in
+  try {
+    const session = loadSession()
+    if (session?.accessToken && cleanTarget) {
+      const { revokeAssetShare } = await import('./profileApi')
+      const { replaceSharedAssets, sharedAssetViews } = await import('./shareInbox')
+      const existingViews = sharedAssetViews()
+      const match = existingViews.find(
+        (item) =>
+          item.mine &&
+          item.kind === kind &&
+          String(item.localId).trim() === cleanId &&
+          item.handle.toLowerCase() === cleanTarget,
+      )
+      const handleToRevoke = match?.handle || cleanTarget
+      if (HANDLE_PATTERN.test(handleToRevoke.toLowerCase())) {
+        await revokeAssetShare(kind, cleanId, handleToRevoke).catch(() => {})
+      }
+      if (match) {
+        replaceSharedAssets(
+          existingViews.filter(
+            (item) => !(item.mine && item.kind === kind && String(item.localId).trim() === cleanId && item.handle.toLowerCase() === handleToRevoke.toLowerCase()),
+          ),
+        )
+      }
+    }
+  } catch {}
+
+  // 3. Revoke locally
   const current = (await safeGetKv<SharedUserProfile[]>(shareKey(kind, cleanId))) || []
   const updated = current.filter((u) => {
     const uId = (u.userId || '').trim().toLowerCase()
@@ -593,6 +736,20 @@ export async function respondIncomingShare(
   shareId: string,
   action: 'accept' | 'reject',
 ): Promise<boolean> {
+  // Handle cloud-only Supabase share IDs gracefully with local acceptance record
+  if (shareId.startsWith('cloud:')) {
+    try {
+      const map = (await safeGetKv<Record<string, 'accepted' | 'rejected'>>('hy_cloud_share_decisions')) ?? {}
+      map[shareId] = action === 'reject' ? 'rejected' : 'accepted'
+      await safeSetKv('hy_cloud_share_decisions', map)
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('hy-share-assets-updated'))
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
   try {
     const res = await fetch('/api/v1/shares/respond', {
       method: 'POST',
@@ -610,9 +767,14 @@ export async function respondIncomingShare(
 }
 
 /**
- * Fetches assets shared WITH the current user from the server.
+ * Fetches assets shared WITH the current user from the server and Supabase cloud.
  */
 export async function fetchIncomingShares(): Promise<IncomingSharedAsset[]> {
+  const results: IncomingSharedAsset[] = []
+  const seenKey = (kind: string, assetId: string, owner: string) =>
+    `${kind}:${String(assetId).trim().toLowerCase()}:${String(owner).trim().toLowerCase()}`
+  const seen = new Set<string>()
+
   try {
     const localProfile = await safeGetKv<UserProfile>('userProfile')
     const userId = getStableUserId()
@@ -621,23 +783,56 @@ export async function fetchIncomingShares(): Promise<IncomingSharedAsset[]> {
     const res = await fetch(
       `/api/v1/shares/incoming?userId=${encodeURIComponent(userId)}&handle=${encodeURIComponent(handle)}`,
     )
-    if (res.ok) {
-      const json = await res.json()
-      if (json.success && Array.isArray(json.shares)) {
-        return json.shares.map((s: any) => ({
-          id: s.id,
-          assetKind: s.assetKind,
-          assetId: s.assetId,
-          assetName: s.assetName,
-          assetDetails: s.assetDetails,
-          ownerUserId: s.ownerUserId,
-          ownerDisplayName: s.ownerDisplayName,
-          status: s.status || 'pending',
-          sharedAt: s.sharedAt,
-          updatedAt: s.updatedAt,
-        }))
+    if (res.ok && isJsonResponse(res)) {
+      const json = await res.json().catch(() => null)
+      if (json?.success && Array.isArray(json.shares)) {
+        for (const s of json.shares) {
+          const item: IncomingSharedAsset = {
+            id: s.id,
+            assetKind: s.assetKind,
+            assetId: s.assetId,
+            assetName: s.assetName,
+            assetDetails: s.assetDetails,
+            ownerUserId: s.ownerUserId,
+            ownerDisplayName: s.ownerDisplayName,
+            status: s.status || 'pending',
+            sharedAt: s.sharedAt,
+            updatedAt: s.updatedAt,
+          }
+          results.push(item)
+          seen.add(seenKey(item.assetKind, item.assetId, item.ownerUserId))
+        }
       }
     }
   } catch {}
-  return []
+
+  // Also merge incoming shares from Supabase cloud
+  try {
+    const { sharedAssetViews } = await import('./shareInbox')
+    const decisions = (await safeGetKv<Record<string, 'accepted' | 'rejected'>>('hy_cloud_share_decisions')) ?? {}
+    const cloudIncoming = sharedAssetViews().filter((item) => !item.mine)
+    for (const row of cloudIncoming) {
+      const cloudShareId = `cloud:${row.id}`
+      const ownerId = row.handle || 'cloud_owner'
+      const k = seenKey(row.kind, row.localId, ownerId)
+      if (seen.has(k)) continue
+      seen.add(k)
+      const p = (row.payload ?? {}) as Record<string, unknown>
+      const name = String(p.name || p.bankName || p.party || 'دارایی مشترک')
+      results.push({
+        id: cloudShareId,
+        assetKind: row.kind,
+        assetId: row.localId,
+        assetName: name,
+        assetDetails: p,
+        ownerUserId: ownerId,
+        ownerDisplayName: row.displayName || `@${row.handle}`,
+        status: decisions[cloudShareId] || 'pending',
+        sharedAt: row.updatedAt || new Date().toISOString(),
+        updatedAt: row.updatedAt,
+      })
+    }
+  } catch {}
+
+  return results
 }
