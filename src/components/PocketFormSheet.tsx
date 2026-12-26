@@ -46,7 +46,6 @@ export function PocketFormSheet({
   const [activePocket, setActivePocket] = useState<Pocket | undefined>(pocket)
 
   const [name, setName] = useState(pocket?.name ?? '')
-  const [isOwn, setIsOwn] = useState(pocket?.isOwn ?? true)
   const [openingBalance, setOpeningBalance] = useState(pocket?.openingBalance ?? 0)
   const [priorityOrder, setPriorityOrder] = useState<number>(
     typeof pocket?.priorityOrder === 'number'
@@ -66,7 +65,6 @@ export function PocketFormSheet({
   function openCreateForm() {
     setActivePocket(undefined)
     setName('')
-    setIsOwn(true)
     setOpeningBalance(0)
     setPriorityOrder(accountPockets.length)
     setError(null)
@@ -76,7 +74,6 @@ export function PocketFormSheet({
   function openEditForm(target: Pocket) {
     setActivePocket(target)
     setName(target.name)
-    setIsOwn(target.isOwn)
     setOpeningBalance(target.openingBalance ?? 0)
     setPriorityOrder(
       typeof target.priorityOrder === 'number'
@@ -105,7 +102,7 @@ export function PocketFormSheet({
       if (isEdit && activePocket) {
         await updatePocket(activePocket.id, {
           name: trimmedName,
-          isOwn: isMain ? true : isOwn,
+          isOwn: isMain ? true : activePocket.isOwn,
           openingBalance: isMain ? activePocket.openingBalance : openingBalance,
           priorityOrder: Math.max(0, Math.round(priorityOrder)),
         })
@@ -114,7 +111,7 @@ export function PocketFormSheet({
         await createPocket({
           accountId,
           name: trimmedName,
-          isOwn,
+          isOwn: true,
           openingBalance,
           priorityOrder: Math.max(0, Math.round(priorityOrder)),
         })
@@ -125,7 +122,6 @@ export function PocketFormSheet({
       } else {
         setActivePocket(undefined)
         setName('')
-        setIsOwn(true)
         setOpeningBalance(0)
         setMode('list')
       }
@@ -419,38 +415,6 @@ export function PocketFormSheet({
                 </div>
               </div>
             </div>
-
-            {!isMain ? (
-              <div className="qe-group-card pk-ownership-card">
-                <span className="qe-row-label pk-ownership-label">مالکیت وجوه این جیب</span>
-                <div className="qe-seg pk-own-seg" role="tablist" aria-label="مالکیت وجوه جیب">
-                  <div className={`qe-seg-thumb ${isOwn ? 'is-violet' : 'is-trust is-left'}`} aria-hidden="true" />
-                  <button
-                    className={`qe-seg-btn${isOwn ? ' active' : ''}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={isOwn}
-                    onClick={() => setIsOwn(true)}
-                  >
-                    شخصی خودم
-                  </button>
-                  <button
-                    className={`qe-seg-btn${!isOwn ? ' active' : ''}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={!isOwn}
-                    onClick={() => setIsOwn(false)}
-                  >
-                    امانی / دیگران
-                  </button>
-                </div>
-                <p className="pk-ownership-note">
-                  {isOwn
-                    ? 'متعلق به خودتان است (برای بودجه‌بندی هزینه‌ها یا پس‌انداز هدفمند).'
-                    : 'متعلق به دیگران است (مثل سهم مادر یا دوست). هنگام خرج از آن پیشنهاد ثبت قرض داده می‌شود.'}
-                </p>
-              </div>
-            ) : null}
           </>
         )}
       </div>

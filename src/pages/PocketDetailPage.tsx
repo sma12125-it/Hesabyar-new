@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { AppPageHeader } from '../components/AppPageHeader'
 import { useStore } from '../store/Store'
 import { useExtras } from '../store/Extras'
-import { BalanceHero } from '../components/BalanceHero'
 import { TxRow } from '../components/TxRow'
 import { PocketFormSheet } from '../components/PocketFormSheet'
 import { PocketTransferSheet } from '../components/PocketTransferSheet'
@@ -202,40 +201,125 @@ export function PocketDetailPage({
         onBack={() => navigate(`/accounts/${account.id}`)}
         actions={
           <button
-            className="action-chip lg-light"
+            className="hy-app-icon-btn"
             type="button"
             onClick={() => setFormOpen(true)}
+            aria-label="ویرایش جیب"
+            title="ویرایش جیب"
           >
-            ویرایش
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+            </svg>
           </button>
         }
       />
 
-      {/* Hero Balance (shows spendable >= 0) */}
-      <BalanceHero
-        label={`موجودی قابل خرج ${pocket.name}`}
-        amount={pocketBalance}
-        sub={
-          <>
-            <span>{pocket.isMain ? 'جیب اصلی' : 'جیب فرعی'}</span>
-            <span aria-hidden="true"> · </span>
-            <span>{pocket.isOwn ? 'شخصی' : 'امانی / دیگران'}</span>
-            {pocket.openingBalance > 0 ? (
-              <>
-                <span aria-hidden="true"> · </span>
-                <span>اولیه: {formatMoney(pocket.openingBalance, true)}</span>
-              </>
-            ) : null}
-          </>
-        }
-      />
+      {/* Modern Tonal Hero Balance Card */}
+      <section className={`pkd-hero-card${pocket.isMain ? ' is-main' : ' is-sub'}`} aria-label="موجودی جیب">
+        <div className="pkd-hero-top">
+          <span className="pkd-hero-ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
+              <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
+            </svg>
+          </span>
+          <div className="pkd-hero-meta-top">
+            <span className="pkd-hero-label">موجودی قابل خرج</span>
+            <span className="pkd-hero-sub">
+              {pocket.isMain ? 'جیب اصلی' : 'جیب فرعی'}
+              {pocket.openingBalance > 0 ? ` · اولیه: ${formatMoney(pocket.openingBalance, true)}` : ''}
+            </span>
+          </div>
+          <span
+            className={`pkd-hero-state${
+              entry.owesTo.length === 0 && entry.owedBy.length === 0 && entry.uncoveredShortfall === 0
+                ? ' is-clear'
+                : entry.netDebtPosition < 0
+                  ? ' is-debt'
+                  : ' is-credit'
+            }`}
+          >
+            {entry.owesTo.length === 0 && entry.owedBy.length === 0 && entry.uncoveredShortfall === 0
+              ? 'تسویه'
+              : entry.netDebtPosition < 0
+                ? 'بدهکار'
+                : 'طلبکار'}
+          </span>
+        </div>
+
+        <div className="pkd-hero-amount">
+          <strong className="tabular-nums">{formatMoney(pocketBalance, false)}</strong>
+          <span>{unitLabel}</span>
+        </div>
+      </section>
+
+      {/* Activity Breakdown */}
+      <div className="pkd-metrics-grid">
+        <div className="pkd-metric-card is-expense">
+          <div className="pkd-metric-head">
+            <span className="pkd-metric-ico" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 5v14" />
+                <path d="m19 12-7 7-7-7" />
+              </svg>
+            </span>
+            <span>جمع هزینه‌ها</span>
+          </div>
+          <strong className="tabular-nums">{formatMoney(entry.totalExpense, true)}</strong>
+        </div>
+        <div className="pkd-metric-card is-income">
+          <div className="pkd-metric-head">
+            <span className="pkd-metric-ico" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 19V5" />
+                <path d="m5 12 7-7 7 7" />
+              </svg>
+            </span>
+            <span>جمع واریزها</span>
+          </div>
+          <strong className="tabular-nums">{formatMoney(entry.totalIncome, true)}</strong>
+        </div>
+      </div>
+
+      {/* Unified Quick Actions Row */}
+      <div className="pkd-actions-grid">
+        <button className="pkd-action-btn is-primary" type="button" onClick={() => setTransferOpen(true)}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m17 3 4 4-4 4" />
+            <path d="M21 7H3" />
+            <path d="m7 21-4-4 4-4" />
+            <path d="M3 17h18" />
+          </svg>
+          <span>انتقال بین جیب‌ها</span>
+        </button>
+        <button className="pkd-action-btn" type="button" onClick={() => setFormOpen(true)}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+          </svg>
+          <span>ویرایش</span>
+        </button>
+        {!pocket.isMain ? (
+          <button
+            className="pkd-action-btn is-danger"
+            type="button"
+            onClick={() => setConfirmDelete(true)}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 6h18" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            </svg>
+            <span>حذف</span>
+          </button>
+        ) : null}
+      </div>
 
       {/* Shared Pocket Debt / Credit Status Card */}
       <section className="pkd-status-card" aria-label="وضعیت بدهکاری و طلبکاری">
         <div className="pkd-status-head">
           <h2>وضعیت بدهکاری و طلبکاری</h2>
           {entry.owesTo.length === 0 && entry.owedBy.length === 0 && entry.uncoveredShortfall === 0 ? (
-            <span className="pkd-status-tag is-clear">تسویه</span>
+            <span className="pkd-status-tag is-clear">بدون مانده</span>
           ) : entry.netDebtPosition < 0 ? (
             <span className="pkd-status-tag is-debt">بدهکار</span>
           ) : (
@@ -361,37 +445,6 @@ export function PocketDetailPage({
           <span className="tabular-nums">{formatMoney(totalOpenLoan, true)}</span>
         </div>
       ) : null}
-
-      {/* Activity Breakdown */}
-      <div className="pkd-metrics-grid">
-        <div className="pkd-metric-card">
-          <span>جمع هزینه‌های این جیب</span>
-          <strong className="tabular-nums is-expense">{formatMoney(entry.totalExpense, true)}</strong>
-        </div>
-        <div className="pkd-metric-card">
-          <span>جمع واریزهای این جیب</span>
-          <strong className="tabular-nums is-income">{formatMoney(entry.totalIncome, true)}</strong>
-        </div>
-      </div>
-
-      {/* Action Row */}
-      <div className="action-row pkd-actions">
-        <button className="action-chip lg-light" type="button" onClick={() => setTransferOpen(true)}>
-          انتقال بین جیب‌ها
-        </button>
-        <button className="action-chip lg-light" type="button" onClick={() => setFormOpen(true)}>
-          ویرایش جیب
-        </button>
-        {!pocket.isMain ? (
-          <button
-            className="action-chip lg-light is-danger-text"
-            type="button"
-            onClick={() => setConfirmDelete(true)}
-          >
-            حذف جیب
-          </button>
-        ) : null}
-      </div>
 
       {/* Internal Transfers */}
       {relatedTransfers.length > 0 ? (

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { formatPersianDateFull } from '../lib/dates'
 import {
   buildDebtInstallments,
@@ -17,7 +18,8 @@ import { useStore } from '../store/Store'
 import { WindowPopup } from './WindowPopup'
 import { AmountField } from './AmountField'
 import { DateField } from './DateField'
-import type { DebtInstallmentItem, DebtLoan, DebtLoanDirection, DebtRepaymentMode } from '../types'
+import { JalaliCalendarSheet } from './JalaliCalendarSheet'
+import type { DebtInstallmentItem, DebtLoan, DebtLoanDirection } from '../types'
 
 interface DebtSheetProps {
   debt?: DebtLoan
@@ -48,8 +50,8 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
   const [direction, setDirection] = useState<DebtLoanDirection>(debt?.direction ?? 'borrowed')
   const [party, setParty] = useState(debt?.party ?? '')
   const [amount, setAmount] = useState(debt?.amount ?? 0)
-  const [repaymentMode, setRepaymentMode] = useState<DebtRepaymentMode>(() =>
-    debt && isDebtInstallmentMode(debt) ? 'installment' : 'lump-sum',
+  const [isInstallment, setIsInstallment] = useState<boolean>(() =>
+    Boolean(debt && isDebtInstallmentMode(debt)),
   )
   const [installmentCount, setInstallmentCount] = useState<number>(() =>
     debt?.installments?.length || debt?.installmentCount || 3,
@@ -57,6 +59,16 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
   const [installmentStartDate, setInstallmentStartDate] = useState<string>(
     () => debt?.installmentStartDate || debt?.installments?.[0]?.dueDate || debt?.dueDate || defaultStartDate(),
   )
+  const [customInstallmentDates, setCustomInstallmentDates] = useState<Record<number, string>>(() => {
+    const map: Record<number, string> = {}
+    if (debt?.installments?.length) {
+      for (const item of debt.installments) {
+        map[item.index] = item.dueDate
+      }
+    }
+    return map
+  })
+  const [editingDateIndex, setEditingDateIndex] = useState<number | null>(null)
   const [dueDate, setDueDate] = useState(debt?.dueDate ?? '')
   const [hasDueDate, setHasDueDate] = useState(Boolean(debt?.dueDate))
   const [accountId, setAccountId] = useState(debt?.accountId ?? activeAccounts[0]?.id ?? '')
@@ -68,19 +80,30 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
   const isSettled = debt?.status === 'settled'
   const isLocked = isSettled || isIncomingShared
 
-  const previewInstallments: DebtInstallmentItem[] = useMemo(() => {
-    if (repaymentMode !== 'installment' || amount <= 0) return []
-    return buildDebtInstallments(
-      amount,
+  const effectiveSchedule: DebtInstallmentItem[] = useMemo(() => {
+    if (!isInstallment) return []
+    const base = buildDebtInstallments(
+      Math.max(0, amount),
       clampInstallmentCount(installmentCount),
       installmentStartDate || defaultStartDate(),
       debt?.installments ?? [],
       debt?.id ? `${debt.id}_di` : 'di',
     )
-  }, [repaymentMode, amount, installmentCount, installmentStartDate, debt?.installments, debt?.id])
+    return base.map((item) => ({
+      ...item,
+      dueDate: customInstallmentDates[item.index] || item.dueDate,
+    }))
+  }, [isInstallment, amount, installmentCount, installmentStartDate, customInstallmentDates, debt?.installments, debt?.id])
 
-  const activeInstallments = debt?.installments?.length ? debt.installments : []
-  const showInteractiveChecklist = isEdit && isDebtInstallmentMode(debt!) && activeInstallments.length > 0
+  const liveInstallmentByIndex = useMemo(() => {
+    const map = new Map<number, DebtInstallmentItem>()
+    for (const item of debt?.installments ?? []) {
+      map.set(item.index, item)
+    }
+    return map
+  }, [debt?.installments])
+
+  const showInteractiveChecklist = isEdit && isInstallment && Boolean(debt?.installments?.length)
 
   async function handleSave() {
     setError(null)
@@ -95,18 +118,25 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
 
     setSaving(true)
     try {
-      if (repaymentMode === 'installment') {
+      if (isInstallment) {
         const safeCount = clampInstallmentCount(installmentCount)
         const startIso = installmentStartDate || defaultStartDate()
-        const schedule = buildDebtInstallments(
+        const rawSchedule = buildDebtInstallments(
           amount,
           safeCount,
           startIso,
           debt?.installments ?? [],
           debt?.id ? `${debt.id}_di` : `di_${Date.now()}`,
         )
+        const schedule = rawSchedule.map((item) => ({
+          ...item,
+          dueDate: customInstallmentDates[item.index] || item.dueDate,
+        }))
         const allPaid = schedule.length > 0 && schedule.every((it) => it.status === 'paid')
-        const nextPending = schedule.find((it) => it.status !== 'paid')
+        const nextPending = schedule
+          .filter((it) => it.status !== 'paid')
+          .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]
+        const firstDue = schedule[0]?.dueDate || startIso
         const draft: Omit<DebtLoan, 'id' | 'createdAt'> & { id?: string } = {
           id: debt?.id,
           direction,
@@ -120,7 +150,7 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
           transactionId: debt?.transactionId,
           repaymentMode: 'installment',
           installmentCount: safeCount,
-          installmentStartDate: startIso,
+          installmentStartDate: firstDue,
           installments: schedule,
           repaidAmount: schedule.reduce((sum, it) => sum + (it.status === 'paid' ? it.amount : 0), 0),
         }
@@ -222,11 +252,14 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
   const remainingTotal = debt ? debtRemainingAmount(debt) : 0
   const progressPct =
     debt && debt.amount > 0 ? Math.min(100, Math.round((repaidTotal / debt.amount) * 100)) : 0
+  const activeEditingItem = editingDateIndex !== null
+    ? effectiveSchedule.find((it) => it.index === editingDateIndex) ?? null
+    : null
 
   return (
     <WindowPopup
       title={isEdit ? (direction === 'borrowed' ? 'ویرایش بدهی' : 'ویرایش طلب') : 'ثبت بدهی یا طلب'}
-      subtitle="مدیریت پرداخت یکجا یا اقساطی"
+      subtitle="مدیریت بازپرداخت یکجا یا اقساطی"
       icon="🤝"
       isOpen={true}
       onClose={onClose}
@@ -288,16 +321,21 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
             ) : null}
             {!isLocked ? (
               <button
-                className={`cta-confirm ins-footer-primary${direction === 'borrowed' ? ' is-rose' : ''}`}
+                className={`dbt-submit-btn ins-footer-primary${direction === 'borrowed' ? ' is-rose' : ' is-emerald'}`}
                 type="button"
                 onClick={() => void handleSave()}
                 disabled={saving}
               >
-                {saving ? 'در حال ذخیره…' : isEdit ? 'ذخیره تغییرات' : 'ثبت بدهی / طلب'}
+                <span>{saving ? 'در حال ذخیره…' : isEdit ? 'ذخیره تغییرات' : direction === 'borrowed' ? 'ثبت بدهی' : 'ثبت طلب'}</span>
+                {!saving ? (
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                ) : null}
               </button>
             ) : isSettled ? (
               <button
-                className="cta-confirm ins-footer-primary is-blue"
+                className="dbt-submit-btn ins-footer-primary is-blue"
                 type="button"
                 onClick={() => void handleUnsettle()}
                 disabled={saving}
@@ -368,33 +406,6 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
             ariaLabel="مبلغ به ریال"
           />
         </div>
-
-        {/* Repayment Mode Toggle */}
-        {!isLocked ? (
-          <div className="qe-seg" role="tablist" aria-label="نحوه بازپرداخت">
-            <div
-              className={`qe-seg-thumb is-violet${repaymentMode === 'installment' ? ' is-left' : ''}`}
-              aria-hidden="true"
-            />
-            <button
-              className={`qe-seg-btn${repaymentMode === 'lump-sum' ? ' active is-violet' : ''}`}
-              type="button"
-              onClick={() => setRepaymentMode('lump-sum')}
-            >
-              پرداخت یکجا
-            </button>
-            <button
-              className={`qe-seg-btn${repaymentMode === 'installment' ? ' active is-violet' : ''}`}
-              type="button"
-              onClick={() => {
-                setRepaymentMode('installment')
-                if (!installmentStartDate) setInstallmentStartDate(defaultStartDate())
-              }}
-            >
-              پرداخت اقساطی
-            </button>
-          </div>
-        ) : null}
 
         {/* Party & Account & Note Ledger Card */}
         <div className="qe-group-card">
@@ -469,135 +480,217 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
           </div>
         </div>
 
-        {/* Schedule Section */}
-        {repaymentMode === 'lump-sum' ? (
-          <div className="qe-group-card">
-            <div className="qe-row is-input">
-              <span className="qe-row-ico tone-teal" aria-hidden="true">
+        {/* Unified Schedule Card with Single Installment Toggle Switch */}
+        <div className="qe-group-card dbt-schedule-card">
+          <div className="dbt-toggle-row">
+            <div className="dbt-toggle-meta">
+              <span className="qe-row-ico tone-violet" aria-hidden="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="3" y="4" width="18" height="18" rx="3" />
                   <path d="M16 2v4M8 2v4M3 10h18" />
                 </svg>
               </span>
-              <div className="qe-row-body">
-                <span className="qe-row-label">تاریخ موعد بازپرداخت</span>
-                <strong className={hasDueDate ? 'qe-row-val' : 'qe-row-val is-muted'}>
-                  {hasDueDate && dueDate ? formatPersianDateFull(dueDate) : 'بدون موعد مشخص'}
-                </strong>
+              <div>
+                <div className="dbt-toggle-title">پرداخت اقساطی</div>
+                <div className="dbt-toggle-sub">
+                  {isInstallment
+                    ? 'تعداد اقساط و تاریخ سررسید هر قسط را تنظیم کنید'
+                    : 'غیرفعال: پرداخت یکجا با موعد اختیاری'}
+                </div>
               </div>
-              <button
-                type="button"
-                className={`ins-pill${hasDueDate ? ' active' : ''}`}
-                disabled={isLocked}
-                onClick={() => {
-                  const next = !hasDueDate
-                  setHasDueDate(next)
-                  if (next && !dueDate) setDueDate(defaultStartDate())
-                }}
-              >
-                {hasDueDate ? 'دارد' : 'افزودن موعد'}
-              </button>
             </div>
-            {hasDueDate ? (
-              <div className="qe-row is-date">
-                <div className="qe-row-body">
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isInstallment}
+              aria-label="پرداخت اقساطی"
+              disabled={isLocked}
+              className={`hy-switch${isInstallment ? ' is-on' : ''}`}
+              onClick={() => {
+                setIsInstallment((prev) => {
+                  const next = !prev
+                  if (next && !installmentStartDate) {
+                    setInstallmentStartDate(defaultStartDate())
+                  }
+                  return next
+                })
+              }}
+            >
+              <span className="hy-switch-thumb" />
+            </button>
+          </div>
+
+          {!isInstallment ? (
+            <div className="dbt-lump-wrap">
+              <div className="dbt-subtoggle-row">
+                <span className="dbt-subtoggle-label">تعیین تاریخ موعد بازپرداخت</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={hasDueDate}
+                  aria-label="تعیین تاریخ موعد بازپرداخت"
+                  disabled={isLocked}
+                  className={`hy-switch is-compact${hasDueDate ? ' is-on is-teal' : ''}`}
+                  onClick={() => {
+                    const next = !hasDueDate
+                    setHasDueDate(next)
+                    if (next && !dueDate) setDueDate(defaultStartDate())
+                  }}
+                >
+                  <span className="hy-switch-thumb" />
+                </button>
+              </div>
+              {hasDueDate ? (
+                <div className="dbt-date-full-wrap">
                   <DateField
                     label="تاریخ سررسید بازپرداخت"
                     value={dueDate || defaultStartDate()}
                     onChange={setDueDate}
+                    readOnly={isLocked}
                     variant="ledger"
                   />
                 </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="dbt-inst-body">
+              {/* Full-width Stepper Row for Count */}
+              <div className="dbt-stepper-row">
+                <div className="dbt-stepper-label">
+                  <span>تعداد اقساط</span>
+                  <small>بین ۲ تا ۱۲۰ قسط</small>
+                </div>
+                <div className="dbt-stepper">
+                  <button
+                    type="button"
+                    className="dbt-stepper-btn"
+                    disabled={isLocked || installmentCount <= 2}
+                    aria-label="کاهش تعداد اقساط"
+                    onClick={() => setInstallmentCount((v) => clampInstallmentCount(v - 1))}
+                  >
+                    −
+                  </button>
+                  <input
+                    id="dbt-count-input"
+                    className="dbt-stepper-input tabular-nums"
+                    type="number"
+                    min={2}
+                    max={120}
+                    dir="ltr"
+                    value={installmentCount}
+                    onChange={(e) => setInstallmentCount(Number(e.target.value))}
+                    onBlur={() => setInstallmentCount((v) => clampInstallmentCount(v))}
+                    disabled={isLocked}
+                  />
+                  <button
+                    type="button"
+                    className="dbt-stepper-btn"
+                    disabled={isLocked || installmentCount >= 120}
+                    aria-label="افزایش تعداد اقساط"
+                    onClick={() => setInstallmentCount((v) => clampInstallmentCount(v + 1))}
+                  >
+                    ＋
+                  </button>
+                </div>
               </div>
-            ) : null}
-          </div>
-        ) : (
-          <div className="qe-group-card ins-inst-box">
-            <div className="ins-split-row">
-              <div className="ins-split-cell">
-                <label className="qe-row-label" htmlFor="dbt-count-input">تعداد اقساط</label>
-                <input
-                  id="dbt-count-input"
-                  className="qe-note-input"
-                  type="number"
-                  min={2}
-                  max={120}
-                  dir="ltr"
-                  value={installmentCount}
-                  onChange={(e) => setInstallmentCount(Number(e.target.value))}
-                  onBlur={() => setInstallmentCount((v) => clampInstallmentCount(v))}
-                  disabled={isLocked}
-                />
-              </div>
-              <div className="ins-split-cell">
-                <span className="qe-row-label">سررسید اولین قسط</span>
+
+              {/* Full-width First Due Date Picker (no truncation) */}
+              <div className="dbt-date-full-wrap">
                 <DateField
-                  label="اولین قسط"
+                  label="تاریخ شروع (اولین قسط)"
                   value={installmentStartDate}
-                  onChange={setInstallmentStartDate}
+                  onChange={(iso) => {
+                    setInstallmentStartDate(iso)
+                    setCustomInstallmentDates({})
+                  }}
+                  readOnly={isLocked}
                   variant="ledger"
                 />
               </div>
-            </div>
 
-            {previewInstallments.length > 0 ? (
-              <div className="ins-inst-summary">
-                <span>هر قسط: <strong>{formatMoney(previewInstallments[0]!.amount)}</strong></span>
-                <span>{toFaDigits(previewInstallments.length)} قسط ماهانه</span>
-              </div>
-            ) : (
-              <div className="ins-hint-line" style={{ padding: '0 14px 12px' }}>
-                با وارد کردن مبلغ کل، زمان‌بندی اقساط به‌صورت خودکار محاسبه می‌شود.
-              </div>
-            )}
+              {/* Summary Strip */}
+              {amount > 0 && effectiveSchedule.length > 0 ? (
+                <div className="dbt-inst-summary">
+                  <span>
+                    مبلغ هر قسط:{' '}
+                    <strong className="tabular-nums">{formatMoney(effectiveSchedule[0]!.amount)}</strong>
+                  </span>
+                  <span className="tabular-nums">{toFaDigits(effectiveSchedule.length)} قسط</span>
+                </div>
+              ) : (
+                <div className="dbt-inst-hint">
+                  با وارد کردن مبلغ کل، سهم هر قسط محاسبه می‌شود. تاریخ هر قسط را می‌توانید جداگانه تغییر دهید.
+                </div>
+              )}
 
-            {showInteractiveChecklist && debt ? (
-              <div className="ins-checklist-wrap">
-                <div className="ins-checklist-head">
-                  <span>{toFaDigits(paidItemsCount)} از {toFaDigits(activeInstallments.length)} پرداخت‌شده</span>
-                  <span>مانده: {formatMoney(remainingTotal)}</span>
+              {/* Interactive Progress Header (on edit) */}
+              {showInteractiveChecklist && debt ? (
+                <div className="dbt-progress-box">
+                  <div className="ins-checklist-head">
+                    <span>{toFaDigits(paidItemsCount)} از {toFaDigits(debt.installments?.length ?? 0)} پرداخت‌شده</span>
+                    <span className="tabular-nums">مانده: {formatMoney(remainingTotal)}</span>
+                  </div>
+                  <div className="ins-progress">
+                    <span className="is-emerald" style={{ width: `${progressPct}%` }} />
+                  </div>
                 </div>
-                <div className="ins-progress">
-                  <span className="is-emerald" style={{ width: `${progressPct}%` }} />
-                </div>
-                <div className="ins-subinst-list is-scroll">
-                  {activeInstallments.map((item) => {
-                    const isPaid = item.status === 'paid'
-                    const isOverdue = !isPaid && item.dueDate < today
-                    return (
-                      <div
-                        key={item.id}
-                        className={`ins-subinst-row${isPaid ? ' is-paid' : isOverdue ? ' is-overdue' : ''}`}
-                      >
-                        <div className="ins-subinst-info">
+              ) : null}
+
+              {/* Per-Installment Editable Dates List */}
+              <div className="dbt-inst-list">
+                {effectiveSchedule.map((item) => {
+                  const liveItem = liveInstallmentByIndex.get(item.index)
+                  const isPaid = liveItem?.status === 'paid'
+                  const isOverdue = !isPaid && item.dueDate < today
+                  return (
+                    <div
+                      key={item.index}
+                      className={`dbt-inst-item${isPaid ? ' is-paid' : isOverdue ? ' is-overdue' : ''}`}
+                    >
+                      <div className="dbt-inst-item-main">
+                        <span className="dbt-inst-num tabular-nums">{toFaDigits(item.index)}</span>
+                        <div className="dbt-inst-info">
                           <strong>قسط {toFaDigits(item.index)}</strong>
-                          <span>
-                            {formatPersianDateFull(item.dueDate)} · {formatMoney(item.amount)}
-                          </span>
+                          {amount > 0 ? (
+                            <span className="tabular-nums">{formatMoney(item.amount)}</span>
+                          ) : null}
                         </div>
+                      </div>
 
-                        {!isIncomingShared ? (
+                      <div className="dbt-inst-item-actions">
+                        <button
+                          type="button"
+                          className="dbt-date-chip"
+                          disabled={isLocked}
+                          onClick={() => setEditingDateIndex(item.index)}
+                          aria-label={`تغییر تاریخ قسط ${toFaDigits(item.index)}`}
+                        >
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="18" rx="3" />
+                            <path d="M16 2v4M8 2v4M3 10h18" />
+                          </svg>
+                          <span>{formatPersianDateFull(item.dueDate)}</span>
+                        </button>
+
+                        {showInteractiveChecklist && liveItem && !isIncomingShared ? (
                           <button
                             type="button"
-                            className={`ins-subinst-btn${isPaid ? ' is-paid' : ''}`}
-                            disabled={togglingId === item.id}
-                            onClick={() => void handleToggleInstallment(item)}
+                            className={`dbt-paid-btn${isPaid ? ' is-paid' : ''}`}
+                            disabled={togglingId === liveItem.id}
+                            onClick={() => void handleToggleInstallment(liveItem)}
                           >
-                            {togglingId === item.id ? '…' : isPaid ? '✓ پرداخت شد' : 'پرداخت'}
+                            {togglingId === liveItem.id ? '…' : isPaid ? '✓' : 'پرداخت'}
                           </button>
-                        ) : (
-                          <span className={`ins-subinst-state${isPaid ? ' is-paid' : ''}`}>
-                            {isPaid ? '✓ پرداخت شده' : 'در انتظار'}
-                          </span>
-                        )}
+                        ) : null}
                       </div>
-                    )
-                  })}
-                </div>
+                    </div>
+                  )
+                })}
               </div>
-            ) : null}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
 
         {/* Quick Settle Button when editing an active debt */}
         {isEdit && !isLocked ? (
@@ -614,6 +707,23 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
           </button>
         ) : null}
       </div>
+
+      {activeEditingItem && typeof document !== 'undefined'
+        ? createPortal(
+            <JalaliCalendarSheet
+              value={activeEditingItem.dueDate}
+              onSelect={(iso) => {
+                setCustomInstallmentDates((prev) => ({ ...prev, [activeEditingItem.index]: iso }))
+                if (activeEditingItem.index === 1) {
+                  setInstallmentStartDate(iso)
+                }
+                setEditingDateIndex(null)
+              }}
+              onClose={() => setEditingDateIndex(null)}
+            />,
+            document.body,
+          )
+        : null}
     </WindowPopup>
   )
 }
