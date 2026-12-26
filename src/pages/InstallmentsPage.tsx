@@ -188,9 +188,29 @@ export function InstallmentsPage({
   const [bookLeafFilter, setBookLeafFilter] = useState<'all' | ChequeStatus>('all')
   const [bookHeaderMenuOpen, setBookHeaderMenuOpen] = useState(false)
   const [chequeFilterMenuOpen, setChequeFilterMenuOpen] = useState(false)
-  const [chequeFilters, setChequeFilters] = useState<
-    Array<'payable' | 'receivable' | 'due' | 'pending' | 'guarantee' | 'bounced' | 'cancelled' | 'cleared'>
-  >([])
+  const [debtFilterMenuOpen, setDebtFilterMenuOpen] = useState(false)
+  const [planFilterMenuOpen, setPlanFilterMenuOpen] = useState(false)
+  type ChequeFilterKey = 'payable' | 'receivable' | 'due' | 'pending' | 'guarantee' | 'bounced' | 'cancelled' | 'cleared'
+  type DebtFilterKey = 'borrowed' | 'lent' | 'active' | 'overdue' | 'settled'
+  type PlanFilterKey = 'fixed' | 'loan' | 'overdue' | 'due-soon' | 'ok'
+
+  const [chequeFilters, setChequeFilters] = useState<ChequeFilterKey[]>(() => {
+    try {
+      const raw = localStorage.getItem('hy_filter_cheques')
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hy_filter_cheques', JSON.stringify(chequeFilters))
+    } catch {
+      /* ignore */
+    }
+  }, [chequeFilters])
 
   // Long-press pointer tracking for cheques & chequebooks
   const longPressTimerRef = useRef<number | null>(null)
@@ -208,18 +228,20 @@ export function InstallmentsPage({
   useEffect(() => () => clearLongPress(), [])
 
   useEffect(() => {
-    if (!contextCheque && !contextBook && !bookHeaderMenuOpen && !chequeFilterMenuOpen) return
+    if (!contextCheque && !contextBook && !bookHeaderMenuOpen && !chequeFilterMenuOpen && !debtFilterMenuOpen && !planFilterMenuOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setContextCheque(null)
         setContextBook(null)
         setBookHeaderMenuOpen(false)
         setChequeFilterMenuOpen(false)
+        setDebtFilterMenuOpen(false)
+        setPlanFilterMenuOpen(false)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [contextCheque, contextBook, bookHeaderMenuOpen, chequeFilterMenuOpen])
+  }, [contextCheque, contextBook, bookHeaderMenuOpen, chequeFilterMenuOpen, debtFilterMenuOpen, planFilterMenuOpen])
 
   const makeLongPressHandlers = (onLongPress: () => void) => ({
     onPointerDown: (e: React.PointerEvent) => {
@@ -267,9 +289,49 @@ export function InstallmentsPage({
 
   const [debtSheetOpen, setDebtSheetOpen] = useState(false)
   const [editingDebt, setEditingDebt] = useState<DebtLoan | undefined>(undefined)
-  const [debtFilter, setDebtFilter] = useState<'all' | 'borrowed' | 'lent' | 'settled'>('all')
+  const [debtFilters, setDebtFilters] = useState<DebtFilterKey[]>(() => {
+    try {
+      const raw = localStorage.getItem('hy_filter_debts')
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  })
   const [expandedDebtIds, setExpandedDebtIds] = useState<Set<string>>(() => new Set())
-  const [planFilter, setPlanFilter] = useState<'all' | 'fixed' | 'loans'>('all')
+  const [planFilters, setPlanFilters] = useState<PlanFilterKey[]>(() => {
+    try {
+      const raw = localStorage.getItem('hy_filter_plans')
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hy_filter_debts', JSON.stringify(debtFilters))
+    } catch {
+      /* ignore */
+    }
+  }, [debtFilters])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hy_filter_plans', JSON.stringify(planFilters))
+    } catch {
+      /* ignore */
+    }
+  }, [planFilters])
+
+  const toggleDebtFilter = (key: DebtFilterKey) => {
+    setDebtFilters((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))
+  }
+
+  const togglePlanFilter = (key: PlanFilterKey) => {
+    setPlanFilters((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))
+  }
 
   // Sorting for Installments
   const [planSort, setPlanSort] = useState<'due-date' | 'overdue' | 'amount' | 'manual'>('due-date')
@@ -370,10 +432,36 @@ export function InstallmentsPage({
     p.kind === 'loan' || p.name.includes('وام') || p.name.includes('بانک') || p.name.includes('تسهیلات')
 
   const filteredActivePlans = useMemo(() => {
-    if (planFilter === 'loans') return activePlans.filter(isLoanPlan)
-    if (planFilter === 'fixed') return activePlans.filter((p) => !isLoanPlan(p))
-    return activePlans
-  }, [activePlans, planFilter])
+    if (planFilters.length === 0) return activePlans
+    const kindFilters = planFilters.filter((k) => k === 'fixed' || k === 'loan')
+    const badgeFilters = planFilters.filter((k) => k === 'overdue' || k === 'due-soon' || k === 'ok')
+    return activePlans.filter((p) => {
+      if (kindFilters.length > 0) {
+        const isLoan = isLoanPlan(p)
+        const matchKind = (kindFilters.includes('loan') && isLoan) || (kindFilters.includes('fixed') && !isLoan)
+        if (!matchKind) return false
+      }
+      if (badgeFilters.length > 0) {
+        const pItems = items.filter((i) => i.planId === p.id)
+        const badge = planBadge(pItems, today)
+        if (!badgeFilters.includes(badge)) return false
+      }
+      return true
+    })
+  }, [activePlans, planFilters, items, today])
+
+  const overduePlansBadgeCount = useMemo(
+    () => activePlans.filter((p) => planBadge(items.filter((i) => i.planId === p.id), today) === 'overdue').length,
+    [activePlans, items, today],
+  )
+  const dueSoonPlansBadgeCount = useMemo(
+    () => activePlans.filter((p) => planBadge(items.filter((i) => i.planId === p.id), today) === 'due-soon').length,
+    [activePlans, items, today],
+  )
+  const okPlansBadgeCount = useMemo(
+    () => activePlans.filter((p) => planBadge(items.filter((i) => i.planId === p.id), today) === 'ok').length,
+    [activePlans, items, today],
+  )
 
   const fixedPlansCount = useMemo(() => activePlans.filter((p) => !isLoanPlan(p)).length, [activePlans])
   const loanPlansCount = useMemo(() => activePlans.filter(isLoanPlan).length, [activePlans])
@@ -494,15 +582,32 @@ export function InstallmentsPage({
     .reduce((sum, c) => sum + c.amount, 0)
 
   // Debt calculations
+  const isDebtOverdue = (d: DebtLoan) => {
+    if (d.status !== 'active') return false
+    const nextDue = debtNextDueDate(d)
+    return Boolean(nextDue && nextDue < today)
+  }
+
   const filteredDebts = useMemo(() => {
-    if (debtFilter === 'settled') return debts.filter((d) => d.status === 'settled')
-    if (debtFilter === 'borrowed') return debts.filter((d) => d.status === 'active' && d.direction === 'borrowed')
-    if (debtFilter === 'lent') return debts.filter((d) => d.status === 'active' && d.direction === 'lent')
-    return debts.filter((d) => d.status === 'active')
-  }, [debts, debtFilter])
+    if (debtFilters.length === 0) return debts.filter((d) => d.status === 'active')
+    const dirFilters = debtFilters.filter((k) => k === 'borrowed' || k === 'lent')
+    const stateFilters = debtFilters.filter((k) => k !== 'borrowed' && k !== 'lent')
+
+    return debts.filter((d) => {
+      if (dirFilters.length > 0 && !dirFilters.includes(d.direction)) return false
+      if (stateFilters.length === 0) return d.status === 'active'
+      return stateFilters.some((st) => {
+        if (st === 'active') return d.status === 'active'
+        if (st === 'settled') return d.status === 'settled'
+        if (st === 'overdue') return isDebtOverdue(d)
+        return false
+      })
+    })
+  }, [debts, debtFilters, today])
 
   const activeBorrowedCount = debts.filter((d) => d.direction === 'borrowed' && d.status === 'active').length
   const activeLentCount = debts.filter((d) => d.direction === 'lent' && d.status === 'active').length
+  const overdueDebtsCount = debts.filter(isDebtOverdue).length
   const settledDebtsCount = debts.filter((d) => d.status === 'settled').length
 
   const totalBorrowedActive = debts
@@ -1053,7 +1158,7 @@ export function InstallmentsPage({
 
   const primaryCtaLabel =
     activeTab === 'plans'
-      ? '＋ برنامه جدید'
+      ? '＋ قسط جدید'
       : activeTab === 'debts'
         ? '＋ بدهی / طلب'
         : chequeSubView === 'books' && !selectedBookId
@@ -1113,6 +1218,8 @@ export function InstallmentsPage({
             : () => {
                 setBookHeaderMenuOpen(false)
                 setChequeFilterMenuOpen(false)
+                setDebtFilterMenuOpen(false)
+                setPlanFilterMenuOpen(false)
                 if (activeTab === 'cheques' && selectedBookId) {
                   setSelectedBookId(null)
                   setBookLeafFilter('all')
@@ -1186,11 +1293,7 @@ export function InstallmentsPage({
                 </>
               ) : null}
             </div>
-          ) : (
-            <button type="button" className="acc-primary-btn ins-primary-btn" onClick={handlePrimaryCreate}>
-              {primaryCtaLabel}
-            </button>
-          )
+          ) : undefined
         }
       />
 
@@ -1531,37 +1634,142 @@ export function InstallmentsPage({
           </div>
         </section>
       ) : activeTab === 'plans' ? (
-        <section aria-label="برنامه‌های اقساط و وام">
+        <section aria-label="اقساط و وام‌ها">
+          {/* Overview Dashboard Card (same style as Debts & Cheques) */}
+          <div className="ins-overview-shell">
+            <div className="ins-kpi-pair">
+              <div className="ins-kpi-card is-teal">
+                <div className="ins-kpi-head">
+                  <span className="ins-kpi-ico" aria-hidden="true">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="4" width="18" height="18" rx="3" />
+                      <path d="M16 2v4M8 2v4M3 10h18" />
+                    </svg>
+                  </span>
+                  <span>مجموع قسط ماهانه</span>
+                </div>
+                <div className="ins-kpi-value">
+                  <strong>{monthlyPlansParts.value}</strong>
+                  {monthlyPlansParts.unit ? <small>{monthlyPlansParts.unit}</small> : null}
+                </div>
+                <span className="ins-kpi-sub">{toFaDigits(activePlans.length)} مورد فعال</span>
+              </div>
+
+              <div className={`ins-kpi-card${totalOverduePlansCount > 0 ? ' is-rose' : ' is-emerald'}`}>
+                <div className="ins-kpi-head">
+                  <span className="ins-kpi-ico" aria-hidden="true">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                      <path d="m9 11 3 3L22 4" />
+                    </svg>
+                  </span>
+                  <span>پیشرفت تسویه</span>
+                </div>
+                <div className="ins-kpi-value">
+                  <strong>{toFaDigits(overallPlansPct)}٪</strong>
+                </div>
+                <span className="ins-kpi-sub">
+                  {toFaDigits(totalPlansPaidCount)} از {toFaDigits(totalPlansInstallmentsCount)} قسط
+                </span>
+              </div>
+            </div>
+
+            <div className="ins-overview-progress">
+              <div className="ins-progress ins-hub-progress">
+                <span style={{ width: `${overallPlansPct}%` }} />
+              </div>
+            </div>
+
+            <div className="hy-card-fab-row">
+              <div className="ins-overview-chips">
+                <span className="ins-hub-chip is-teal">ثابت: {toFaDigits(fixedPlansCount)}</span>
+                <span className="ins-hub-chip is-blue">وام: {toFaDigits(loanPlansCount)}</span>
+                <span className={`ins-hub-chip${totalOverduePlansCount > 0 ? ' is-rose' : ' is-muted'}`}>
+                  {totalOverduePlansCount > 0 ? `${toFaDigits(totalOverduePlansCount)} معوق` : 'بدون معوق'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="hy-card-fab-btn tone-plans"
+                onClick={handlePrimaryCreate}
+              >
+                {primaryCtaLabel}
+              </button>
+            </div>
+          </div>
+
           {!empty && activePlans.length > 0 ? (
-            <div className="acc-toolbar ins-toolbar">
-              <div className="acc-subtabs" role="tablist" aria-label="فیلتر برنامه‌ها">
+            <div className="chq-toolbar-row">
+              <div className="home-controls-anchor">
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={planFilter === 'all'}
-                  className={`acc-subtab${planFilter === 'all' ? ' active' : ''}`}
-                  onClick={() => setPlanFilter('all')}
+                  className={`chq-filter-btn${planFilters.length > 0 ? ' is-active' : ''}`}
+                  aria-haspopup="menu"
+                  aria-expanded={planFilterMenuOpen}
+                  onClick={() => setPlanFilterMenuOpen((v) => !v)}
                 >
-                  همه ({toFaDigits(activePlans.length)})
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                  </svg>
+                  <span>فیلتر اقساط</span>
+                  {planFilters.length > 0 ? (
+                    <span className="chq-filter-badge tabular-nums">{toFaDigits(planFilters.length)}</span>
+                  ) : null}
                 </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={planFilter === 'fixed'}
-                  className={`acc-subtab${planFilter === 'fixed' ? ' active' : ''}`}
-                  onClick={() => setPlanFilter('fixed')}
-                >
-                  ثابت ({toFaDigits(fixedPlansCount)})
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={planFilter === 'loans'}
-                  className={`acc-subtab${planFilter === 'loans' ? ' active' : ''}`}
-                  onClick={() => setPlanFilter('loans')}
-                >
-                  وام ({toFaDigits(loanPlansCount)})
-                </button>
+
+                {planFilterMenuOpen ? (
+                  <>
+                    <div className="home-controls-scrim" onClick={() => setPlanFilterMenuOpen(false)} aria-hidden="true" />
+                    <div className="home-controls-popover chq-filter-popover" role="menu" aria-label="فیلتر سفارشی اقساط">
+                      <div className="chq-filter-head">
+                        <span>فیلتر سفارشی</span>
+                        {planFilters.length > 0 ? (
+                          <button type="button" className="chq-filter-reset" onClick={() => setPlanFilters([])}>
+                            پاک کردن
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <div className="chq-filter-group-label">نوع قسط</div>
+                      {(
+                        [
+                          { key: 'fixed', label: 'قسط ثابت', count: fixedPlansCount, tone: '#0d9488' },
+                          { key: 'loan', label: 'وام بانکی', count: loanPlansCount, tone: '#2563eb' },
+                        ] as const
+                      ).map((opt) => {
+                        const checked = planFilters.includes(opt.key)
+                        return (
+                          <label key={opt.key} className={`chq-check-item${checked ? ' is-checked' : ''}`}>
+                            <input type="checkbox" checked={checked} onChange={() => togglePlanFilter(opt.key)} />
+                            <span className="chq-check-dot" style={{ background: opt.tone }} aria-hidden="true" />
+                            <span className="chq-check-label">{opt.label}</span>
+                            <span className="chq-check-count tabular-nums">{toFaDigits(opt.count)}</span>
+                          </label>
+                        )
+                      })}
+
+                      <div className="home-controls-divider" />
+                      <div className="chq-filter-group-label">وضعیت سررسید</div>
+                      {(
+                        [
+                          { key: 'overdue', label: 'معوق', count: overduePlansBadgeCount, tone: '#dc2626' },
+                          { key: 'due-soon', label: 'به‌زودی', count: dueSoonPlansBadgeCount, tone: '#d97706' },
+                          { key: 'ok', label: 'به‌روز', count: okPlansBadgeCount, tone: '#059669' },
+                        ] as const
+                      ).map((opt) => {
+                        const checked = planFilters.includes(opt.key)
+                        return (
+                          <label key={opt.key} className={`chq-check-item${checked ? ' is-checked' : ''}`}>
+                            <input type="checkbox" checked={checked} onChange={() => togglePlanFilter(opt.key)} />
+                            <span className="chq-check-dot" style={{ background: opt.tone }} aria-hidden="true" />
+                            <span className="chq-check-label">{opt.label}</span>
+                            <span className="chq-check-count tabular-nums">{toFaDigits(opt.count)}</span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </>
+                ) : null}
               </div>
 
               <label className="acc-sort-control">
@@ -1588,24 +1796,29 @@ export function InstallmentsPage({
           {empty ? (
             <div className="empty-state acc-empty">
               <div className="acc-empty-icon" aria-hidden="true">📅</div>
-              <h3>برنامه قسطی ثبت نشده است</h3>
+              <h3>قسطی ثبت نشده است</h3>
               <p>وام، خرید اقساطی یا اجاره را ثبت کنید تا سررسیدها در مرکز اعلان یادآوری شوند.</p>
               <button className="cta-confirm acc-empty-cta" type="button" onClick={onCreate}>
-                ＋ ساخت برنامه اقساط
+                ＋ ثبت قسط جدید
               </button>
             </div>
           ) : activePlans.length === 0 ? (
             <div className="empty-state acc-empty">
               <div className="acc-empty-icon" aria-hidden="true">📦</div>
-              <h3>برنامه فعالی نیست</h3>
+              <h3>قسط فعالی نیست</h3>
               <p>اقساط پایان‌یافته به بایگانی منتقل شده‌اند.</p>
               <button className="cta-confirm acc-empty-cta" type="button" onClick={onCreate}>
-                ＋ ساخت برنامه جدید
+                ＋ قسط جدید
               </button>
             </div>
           ) : filteredActivePlans.length === 0 ? (
             <div className="empty-state acc-empty">
-              <p className="sheet-sub">برنامه‌ای در این دسته یافت نشد.</p>
+              <p className="sheet-sub">قسطی مطابق فیلتر انتخابی یافت نشد.</p>
+              {planFilters.length > 0 ? (
+                <button type="button" className="ins-secondary-btn" onClick={() => setPlanFilters([])}>
+                  پاک کردن فیلتر
+                </button>
+              ) : null}
             </div>
           ) : (
             <div className="ins-list">
@@ -1680,99 +1893,156 @@ export function InstallmentsPage({
       ) : activeTab === 'debts' ? (
         /* TAB 2: DEBTS AND LENT VIEW */
         <section aria-label="بدهی و طلب">
-          {/* Crisp 2-Column KPI Pair */}
-          <div className="ins-kpi-pair">
-            <div className="ins-kpi-card is-rose">
-              <div className="ins-kpi-head">
-                <span className="ins-kpi-ico" aria-hidden="true">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 5v14" />
-                    <path d="m19 12-7 7-7-7" />
-                  </svg>
-                </span>
-                <span>بدهی فعال</span>
+          {/* Overview Dashboard Card with bottom-left Create Button */}
+          <div className="ins-overview-shell">
+            <div className="ins-kpi-pair">
+              <div className="ins-kpi-card is-rose">
+                <div className="ins-kpi-head">
+                  <span className="ins-kpi-ico" aria-hidden="true">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 5v14" />
+                      <path d="m19 12-7 7-7-7" />
+                    </svg>
+                  </span>
+                  <span>بدهی فعال</span>
+                </div>
+                <div className="ins-kpi-value">
+                  <strong>{borrowedMoneyParts.value}</strong>
+                  {borrowedMoneyParts.unit ? <small>{borrowedMoneyParts.unit}</small> : null}
+                </div>
+                <span className="ins-kpi-sub">{toFaDigits(activeBorrowedCount)} مورد</span>
               </div>
-              <div className="ins-kpi-value">
-                <strong>{borrowedMoneyParts.value}</strong>
-                {borrowedMoneyParts.unit ? <small>{borrowedMoneyParts.unit}</small> : null}
+
+              <div className="ins-kpi-card is-emerald">
+                <div className="ins-kpi-head">
+                  <span className="ins-kpi-ico" aria-hidden="true">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 19V5" />
+                      <path d="m5 12 7-7 7 7" />
+                    </svg>
+                  </span>
+                  <span>طلب فعال</span>
+                </div>
+                <div className="ins-kpi-value">
+                  <strong>{lentMoneyParts.value}</strong>
+                  {lentMoneyParts.unit ? <small>{lentMoneyParts.unit}</small> : null}
+                </div>
+                <span className="ins-kpi-sub">{toFaDigits(activeLentCount)} مورد</span>
               </div>
-              <span className="ins-kpi-sub">{toFaDigits(activeBorrowedCount)} مورد</span>
             </div>
 
-            <div className="ins-kpi-card is-emerald">
-              <div className="ins-kpi-head">
-                <span className="ins-kpi-ico" aria-hidden="true">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 19V5" />
-                    <path d="m5 12 7-7 7 7" />
-                  </svg>
-                </span>
-                <span>طلب فعال</span>
+            <div className="hy-card-fab-row">
+              <div className="ins-overview-chips">
+                {overdueDebtsCount > 0 ? (
+                  <span className="ins-hub-chip is-rose">{toFaDigits(overdueDebtsCount)} معوق</span>
+                ) : null}
+                <span className="ins-hub-chip is-muted">{toFaDigits(settledDebtsCount)} تسویه‌شده</span>
               </div>
-              <div className="ins-kpi-value">
-                <strong>{lentMoneyParts.value}</strong>
-                {lentMoneyParts.unit ? <small>{lentMoneyParts.unit}</small> : null}
-              </div>
-              <span className="ins-kpi-sub">{toFaDigits(activeLentCount)} مورد</span>
+              <button
+                type="button"
+                className="hy-card-fab-btn tone-debts"
+                onClick={handlePrimaryCreate}
+              >
+                {primaryCtaLabel}
+              </button>
             </div>
           </div>
 
-          {/* Toolbar: Filter Pills + Sort Dropdown */}
-          <div className="ins-toolbar-stack">
-            <div className="ins-pill-strip" role="tablist" aria-label="فیلتر بدهی و طلب">
-              <button
-                className={`ins-pill${debtFilter === 'all' ? ' active' : ''}`}
-                type="button"
-                onClick={() => setDebtFilter('all')}
-              >
-                فعال‌ها ({toFaDigits(activeBorrowedCount + activeLentCount)})
-              </button>
-              <button
-                className={`ins-pill is-rose${debtFilter === 'borrowed' ? ' active' : ''}`}
-                type="button"
-                onClick={() => setDebtFilter('borrowed')}
-              >
-                بدهی من ({toFaDigits(activeBorrowedCount)})
-              </button>
-              <button
-                className={`ins-pill is-emerald${debtFilter === 'lent' ? ' active' : ''}`}
-                type="button"
-                onClick={() => setDebtFilter('lent')}
-              >
-                طلب من ({toFaDigits(activeLentCount)})
-              </button>
-              <button
-                className={`ins-pill${debtFilter === 'settled' ? ' active' : ''}`}
-                type="button"
-                onClick={() => setDebtFilter('settled')}
-              >
-                تسویه‌شده ({toFaDigits(settledDebtsCount)})
-              </button>
-            </div>
-
-            {debts.length > 0 ? (
-              <div className="ins-sort-row">
-                <label className="acc-sort-control">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M3 6h18" />
-                    <path d="M7 12h10" />
-                    <path d="M10 18h4" />
+          {/* Custom Multi-Select Filter Popover + Sort Row */}
+          {debts.length > 0 ? (
+            <div className="chq-toolbar-row">
+              <div className="home-controls-anchor">
+                <button
+                  type="button"
+                  className={`chq-filter-btn${debtFilters.length > 0 ? ' is-active' : ''}`}
+                  aria-haspopup="menu"
+                  aria-expanded={debtFilterMenuOpen}
+                  onClick={() => setDebtFilterMenuOpen((v) => !v)}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
                   </svg>
-                  <select
-                    className="acc-sort-select"
-                    value={debtSort}
-                    onChange={(e) => setDebtSort(e.target.value as 'due-date' | 'overdue' | 'amount' | 'manual')}
-                    aria-label="مرتب‌سازی بدهی و طلب"
-                  >
-                    <option value="due-date">نزدیک‌ترین سررسید</option>
-                    <option value="overdue">بیشترین معوق</option>
-                    <option value="amount">مبلغ کل</option>
-                    <option value="manual">جابه‌جایی دستی</option>
-                  </select>
-                </label>
+                  <span>فیلتر وضعیت</span>
+                  {debtFilters.length > 0 ? (
+                    <span className="chq-filter-badge tabular-nums">{toFaDigits(debtFilters.length)}</span>
+                  ) : null}
+                </button>
+
+                {debtFilterMenuOpen ? (
+                  <>
+                    <div className="home-controls-scrim" onClick={() => setDebtFilterMenuOpen(false)} aria-hidden="true" />
+                    <div className="home-controls-popover chq-filter-popover" role="menu" aria-label="فیلتر سفارشی بدهی و طلب">
+                      <div className="chq-filter-head">
+                        <span>فیلتر سفارشی</span>
+                        {debtFilters.length > 0 ? (
+                          <button type="button" className="chq-filter-reset" onClick={() => setDebtFilters([])}>
+                            پاک کردن
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <div className="chq-filter-group-label">نوع مورد</div>
+                      {(
+                        [
+                          { key: 'borrowed', label: 'بدهی من', count: debts.filter((d) => d.direction === 'borrowed').length, tone: '#e11d48' },
+                          { key: 'lent', label: 'طلب من', count: debts.filter((d) => d.direction === 'lent').length, tone: '#059669' },
+                        ] as const
+                      ).map((opt) => {
+                        const checked = debtFilters.includes(opt.key)
+                        return (
+                          <label key={opt.key} className={`chq-check-item${checked ? ' is-checked' : ''}`}>
+                            <input type="checkbox" checked={checked} onChange={() => toggleDebtFilter(opt.key)} />
+                            <span className="chq-check-dot" style={{ background: opt.tone }} aria-hidden="true" />
+                            <span className="chq-check-label">{opt.label}</span>
+                            <span className="chq-check-count tabular-nums">{toFaDigits(opt.count)}</span>
+                          </label>
+                        )
+                      })}
+
+                      <div className="home-controls-divider" />
+                      <div className="chq-filter-group-label">وضعیت</div>
+                      {(
+                        [
+                          { key: 'active', label: 'جاری', count: activeBorrowedCount + activeLentCount, tone: '#7c3aed' },
+                          { key: 'overdue', label: 'دارای معوق', count: overdueDebtsCount, tone: '#dc2626' },
+                          { key: 'settled', label: 'تسویه‌شده', count: settledDebtsCount, tone: '#64748b' },
+                        ] as const
+                      ).map((opt) => {
+                        const checked = debtFilters.includes(opt.key)
+                        return (
+                          <label key={opt.key} className={`chq-check-item${checked ? ' is-checked' : ''}`}>
+                            <input type="checkbox" checked={checked} onChange={() => toggleDebtFilter(opt.key)} />
+                            <span className="chq-check-dot" style={{ background: opt.tone }} aria-hidden="true" />
+                            <span className="chq-check-label">{opt.label}</span>
+                            <span className="chq-check-count tabular-nums">{toFaDigits(opt.count)}</span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </>
+                ) : null}
               </div>
-            ) : null}
-          </div>
+
+              <label className="acc-sort-control">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 6h18" />
+                  <path d="M7 12h10" />
+                  <path d="M10 18h4" />
+                </svg>
+                <select
+                  className="acc-sort-select"
+                  value={debtSort}
+                  onChange={(e) => setDebtSort(e.target.value as 'due-date' | 'overdue' | 'amount' | 'manual')}
+                  aria-label="مرتب‌سازی بدهی و طلب"
+                >
+                  <option value="due-date">نزدیک‌ترین سررسید</option>
+                  <option value="overdue">بیشترین معوق</option>
+                  <option value="amount">مبلغ کل</option>
+                  <option value="manual">جابه‌جایی دستی</option>
+                </select>
+              </label>
+            </div>
+          ) : null}
 
           {debts.length === 0 ? (
             <div className="empty-state acc-empty">
@@ -1792,7 +2062,12 @@ export function InstallmentsPage({
             </div>
           ) : sortedDebts.length === 0 ? (
             <div className="empty-state acc-empty">
-              <p className="sheet-sub">موردی در این دسته یافت نشد.</p>
+              <p className="sheet-sub">موردی مطابق فیلتر انتخابی یافت نشد.</p>
+              {debtFilters.length > 0 ? (
+                <button type="button" className="ins-secondary-btn" onClick={() => setDebtFilters([])}>
+                  پاک کردن فیلتر
+                </button>
+              ) : null}
             </div>
           ) : (
             <div className="ins-list">
@@ -2303,6 +2578,26 @@ export function InstallmentsPage({
               </div>
             ) : (
               <>
+                <div className="ins-overview-shell">
+                  <div className="ins-books-summary-row">
+                    <div className="ins-books-summary-info">
+                      <strong>{toFaDigits(chequeBooks.length)} دسته‌چک فعال</strong>
+                      <span>
+                        {toFaDigits(cheques.filter((c) => Boolean(c.chequeBookId) && c.status === 'unissued').length)} برگ صادر نشده آماده مصرف
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="hy-card-fab-btn tone-cheques"
+                      onClick={() => {
+                        setEditingBook(undefined)
+                        setChequeBookSheetOpen(true)
+                      }}
+                    >
+                      ＋ دسته‌چک
+                    </button>
+                  </div>
+                </div>
                 <div className="ins-hint-line">
                   برای ویرایش یا حذف دسته‌چک، روی آن کلیک کنید و نگه دارید.
                 </div>
@@ -2400,44 +2695,63 @@ export function InstallmentsPage({
           ) : (
             /* ── SINGLE CHEQUES LIST VIEW ── */
             <div>
-              {/* Crisp 2-Column KPI Pair */}
-              <div className="ins-kpi-pair">
-                <div className="ins-kpi-card is-rose">
-                  <div className="ins-kpi-head">
-                    <span className="ins-kpi-ico" aria-hidden="true">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 5v14" />
-                        <path d="m19 12-7 7-7-7" />
-                      </svg>
+              {/* Overview Dashboard Card with bottom-left Create Button */}
+              <div className="ins-overview-shell">
+                <div className="ins-kpi-pair">
+                  <div className="ins-kpi-card is-rose">
+                    <div className="ins-kpi-head">
+                      <span className="ins-kpi-ico" aria-hidden="true">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 5v14" />
+                          <path d="m19 12-7 7-7-7" />
+                        </svg>
+                      </span>
+                      <span>پرداختی در جریان</span>
+                    </div>
+                    <div className="ins-kpi-value">
+                      <strong>{payableMoneyParts.value}</strong>
+                      {payableMoneyParts.unit ? <small>{payableMoneyParts.unit}</small> : null}
+                    </div>
+                    <span className="ins-kpi-sub">
+                      {toFaDigits(activeCheques.filter((c) => c.direction === 'payable' && c.status === 'pending').length)} فقره
                     </span>
-                    <span>پرداختی در جریان</span>
                   </div>
-                  <div className="ins-kpi-value">
-                    <strong>{payableMoneyParts.value}</strong>
-                    {payableMoneyParts.unit ? <small>{payableMoneyParts.unit}</small> : null}
+
+                  <div className="ins-kpi-card is-emerald">
+                    <div className="ins-kpi-head">
+                      <span className="ins-kpi-ico" aria-hidden="true">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 19V5" />
+                          <path d="m5 12 7-7 7 7" />
+                        </svg>
+                      </span>
+                      <span>دریافتی در جریان</span>
+                    </div>
+                    <div className="ins-kpi-value">
+                      <strong>{receivableMoneyParts.value}</strong>
+                      {receivableMoneyParts.unit ? <small>{receivableMoneyParts.unit}</small> : null}
+                    </div>
+                    <span className="ins-kpi-sub">
+                      {toFaDigits(activeCheques.filter((c) => c.direction === 'receivable' && c.status === 'pending').length)} فقره
+                    </span>
                   </div>
-                  <span className="ins-kpi-sub">
-                    {toFaDigits(activeCheques.filter((c) => c.direction === 'payable' && c.status === 'pending').length)} فقره
-                  </span>
                 </div>
 
-                <div className="ins-kpi-card is-emerald">
-                  <div className="ins-kpi-head">
-                    <span className="ins-kpi-ico" aria-hidden="true">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 19V5" />
-                        <path d="m5 12 7-7 7 7" />
-                      </svg>
-                    </span>
-                    <span>دریافتی در جریان</span>
+                <div className="hy-card-fab-row">
+                  <div className="ins-overview-chips">
+                    <span className="ins-hub-chip is-muted">{toFaDigits(pendingChequesCount)} در جریان</span>
+                    <span className="ins-hub-chip is-muted">{toFaDigits(clearedCheques.length)} پاس‌شده</span>
                   </div>
-                  <div className="ins-kpi-value">
-                    <strong>{receivableMoneyParts.value}</strong>
-                    {receivableMoneyParts.unit ? <small>{receivableMoneyParts.unit}</small> : null}
-                  </div>
-                  <span className="ins-kpi-sub">
-                    {toFaDigits(activeCheques.filter((c) => c.direction === 'receivable' && c.status === 'pending').length)} فقره
-                  </span>
+                  <button
+                    type="button"
+                    className="hy-card-fab-btn tone-cheques"
+                    onClick={() => {
+                      setEditingCheque(undefined)
+                      setChequeSheetOpen(true)
+                    }}
+                  >
+                    ＋ ثبت چک
+                  </button>
                 </div>
               </div>
 

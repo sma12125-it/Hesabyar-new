@@ -23,6 +23,27 @@ import type { Account, AccountClassification, BankCard } from '../types'
 
 type AccountSortMode = 'balance-desc' | 'balance-asc' | 'usage' | 'name' | 'manual'
 type CardSortMode = 'default' | 'expiry' | 'name' | 'manual'
+type AccountFilterAttr = 'non-zero' | 'used' | 'shared'
+type CardFilterAttr = 'shared' | 'has-expiry'
+
+interface SavedListFilter<T extends string> {
+  attrs: T[]
+  ids: string[]
+}
+
+function loadSavedFilter<T extends string>(key: string): SavedListFilter<T> {
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return { attrs: [], ids: [] }
+    const parsed = JSON.parse(raw)
+    return {
+      attrs: Array.isArray(parsed?.attrs) ? parsed.attrs : [],
+      ids: Array.isArray(parsed?.ids) ? parsed.ids : [],
+    }
+  } catch {
+    return { attrs: [], ids: [] }
+  }
+}
 
 export function AccountsPage({
   onScroll,
@@ -90,10 +111,78 @@ export function AccountsPage({
     }
   })
 
+  // Custom persistent filters for Accounts & Cards
+  const [accountFilterMenuOpen, setAccountFilterMenuOpen] = useState(false)
+  const [cardFilterMenuOpen, setCardFilterMenuOpen] = useState(false)
+  const [accountFilter, setAccountFilter] = useState<SavedListFilter<AccountFilterAttr>>(() =>
+    loadSavedFilter<AccountFilterAttr>('hy_filter_accounts_v1'),
+  )
+  const [cardFilter, setCardFilter] = useState<SavedListFilter<CardFilterAttr>>(() =>
+    loadSavedFilter<CardFilterAttr>('hy_filter_cards_v1'),
+  )
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hy_filter_accounts_v1', JSON.stringify(accountFilter))
+    } catch {
+      /* ignore */
+    }
+  }, [accountFilter])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hy_filter_cards_v1', JSON.stringify(cardFilter))
+    } catch {
+      /* ignore */
+    }
+  }, [cardFilter])
+
+  useEffect(() => {
+    if (!accountFilterMenuOpen && !cardFilterMenuOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAccountFilterMenuOpen(false)
+        setCardFilterMenuOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [accountFilterMenuOpen, cardFilterMenuOpen])
+
+  const toggleAccountAttr = (attr: AccountFilterAttr) => {
+    setAccountFilter((prev) => ({
+      ...prev,
+      attrs: prev.attrs.includes(attr) ? prev.attrs.filter((a) => a !== attr) : [...prev.attrs, attr],
+    }))
+  }
+
+  const toggleAccountId = (id: string) => {
+    setAccountFilter((prev) => ({
+      ...prev,
+      ids: prev.ids.includes(id) ? prev.ids.filter((x) => x !== id) : [...prev.ids, id],
+    }))
+  }
+
+  const toggleCardAttr = (attr: CardFilterAttr) => {
+    setCardFilter((prev) => ({
+      ...prev,
+      attrs: prev.attrs.includes(attr) ? prev.attrs.filter((a) => a !== attr) : [...prev.attrs, attr],
+    }))
+  }
+
+  const toggleCardId = (id: string) => {
+    setCardFilter((prev) => ({
+      ...prev,
+      ids: prev.ids.includes(id) ? prev.ids.filter((x) => x !== id) : [...prev.ids, id],
+    }))
+  }
+
   useEffect(() => {
     if (cardEditingOrder || subTab !== 'cards') {
       setActiveCardMenuId(null)
     }
+    setAccountFilterMenuOpen(false)
+    setCardFilterMenuOpen(false)
   }, [cardEditingOrder, subTab])
 
   useEffect(() => {
@@ -173,9 +262,27 @@ export function AccountsPage({
     [cards],
   )
 
-  // Cards segregated by classification
+  // All cards in current classification (for individual checkboxes)
+  const tabCardsAll = useMemo(
+    () => cards.filter((c) => (c.classification ?? 'cash') === activeTab),
+    [cards, activeTab],
+  )
+
+  const activeCardFilterIdsInTab = useMemo(
+    () => cardFilter.ids.filter((id) => tabCardsAll.some((c) => c.id === id)),
+    [cardFilter.ids, tabCardsAll],
+  )
+
+  const activeCardFilterCount = cardFilter.attrs.length + activeCardFilterIdsInTab.length
+
+  // Cards segregated, filtered, and sorted by classification
   const currentTabCards = useMemo(() => {
-    const list = cards.filter((c) => (c.classification ?? 'cash') === activeTab)
+    const list = tabCardsAll.filter((c) => {
+      if (cardFilter.attrs.includes('shared') && !isIncomingSharedAsset(c, myUserId) && !c.isShared) return false
+      if (cardFilter.attrs.includes('has-expiry') && !c.expiry?.trim()) return false
+      if (activeCardFilterIdsInTab.length > 0 && !activeCardFilterIdsInTab.includes(c.id)) return false
+      return true
+    })
     if (cardSort === 'expiry') {
       return list.slice().sort((a, b) => a.expiry.localeCompare(b.expiry))
     }
@@ -193,7 +300,7 @@ export function AccountsPage({
       })
     }
     return list
-  }, [cards, activeTab, cardSort, cardManualOrder])
+  }, [tabCardsAll, cardFilter.attrs, activeCardFilterIdsInTab, cardSort, cardManualOrder, myUserId])
 
   // Count usage per account (number of recorded transactions)
   const accountUsageCount = useMemo(() => {
@@ -204,11 +311,31 @@ export function AccountsPage({
     return counts
   }, [transactions])
 
+  // All active accounts in current classification (for individual checkboxes)
+  const tabAccountsAll = useMemo(
+    () =>
+      accounts.filter((a) => {
+        const cls = a.classification ?? 'cash'
+        return cls === activeTab && !a.archived
+      }),
+    [accounts, activeTab],
+  )
+
+  const activeAccountFilterIdsInTab = useMemo(
+    () => accountFilter.ids.filter((id) => tabAccountsAll.some((a) => a.id === id)),
+    [accountFilter.ids, tabAccountsAll],
+  )
+
+  const activeAccountFilterCount = accountFilter.attrs.length + activeAccountFilterIdsInTab.length
+
   // Accounts filtered and sorted for current tab
   const currentTabAccounts = useMemo(() => {
-    const raw = accounts.filter((a) => {
-      const cls = a.classification ?? 'cash'
-      return cls === activeTab && !a.archived
+    const raw = tabAccountsAll.filter((a) => {
+      if (accountFilter.attrs.includes('non-zero') && a.balance === 0) return false
+      if (accountFilter.attrs.includes('used') && (accountUsageCount[a.id] || 0) === 0) return false
+      if (accountFilter.attrs.includes('shared') && !isIncomingSharedAsset(a, myUserId) && !a.shareId) return false
+      if (activeAccountFilterIdsInTab.length > 0 && !activeAccountFilterIdsInTab.includes(a.id)) return false
+      return true
     })
 
     if (accountSort === 'balance-desc') {
@@ -234,7 +361,7 @@ export function AccountsPage({
       })
     }
     return raw
-  }, [accounts, activeTab, accountSort, accountUsageCount, accountManualOrder])
+  }, [tabAccountsAll, accountFilter.attrs, activeAccountFilterIdsInTab, accountSort, accountUsageCount, accountManualOrder, myUserId])
 
   const currentTabArchived = useMemo(() => {
     return accounts.filter((a) => {
@@ -392,18 +519,7 @@ export function AccountsPage({
       onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}
     >
       {/* Unified Hesabyar Page Header */}
-      <AppPageHeader
-        title="حساب‌ها"
-        actions={
-          <button
-            type="button"
-            className="acc-primary-btn"
-            onClick={handleCreatePrimary}
-          >
-            {subTab === 'accounts' ? '＋ حساب جدید' : '＋ کارت جدید'}
-          </button>
-        }
-      />
+      <AppPageHeader title="حساب‌ها" />
 
       {/* Pending Share Invitations */}
       {pendingShares.length > 0 ? (
@@ -547,6 +663,17 @@ export function AccountsPage({
             {investPct > 0 ? <span className="seg-investment" style={{ width: `${investPct}%` }} /> : null}
           </div>
         ) : null}
+
+        <div className="hy-card-fab-row">
+          <span className="acc-class-card-hint">{activeClassMeta.fullLabel}</span>
+          <button
+            type="button"
+            className="hy-card-fab-btn"
+            onClick={handleCreatePrimary}
+          >
+            {subTab === 'accounts' ? '＋ حساب جدید' : '＋ کارت جدید'}
+          </button>
+        </div>
       </div>
 
       {/* Single Unified Toolbar: Accounts/Cards Switch + Clean Sort Dropdown */}
@@ -600,6 +727,162 @@ export function AccountsPage({
             </button>
           ) : null}
 
+          {subTab === 'accounts' ? (
+            <div className="home-controls-anchor">
+              <button
+                type="button"
+                className={`chq-filter-btn${activeAccountFilterCount > 0 ? ' is-active' : ''}`}
+                aria-haspopup="menu"
+                aria-expanded={accountFilterMenuOpen}
+                onClick={() => setAccountFilterMenuOpen((v) => !v)}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                </svg>
+                <span>فیلتر</span>
+                {activeAccountFilterCount > 0 ? (
+                  <span className="chq-filter-badge tabular-nums">{toFaDigits(activeAccountFilterCount)}</span>
+                ) : null}
+              </button>
+
+              {accountFilterMenuOpen ? (
+                <>
+                  <div className="home-controls-scrim" onClick={() => setAccountFilterMenuOpen(false)} aria-hidden="true" />
+                  <div className="home-controls-popover chq-filter-popover is-left" role="menu" aria-label="فیلتر سفارشی حساب‌ها">
+                    <div className="chq-filter-head">
+                      <span>فیلتر حساب‌ها</span>
+                      {activeAccountFilterCount > 0 ? (
+                        <button
+                          type="button"
+                          className="chq-filter-reset"
+                          onClick={() => setAccountFilter({ attrs: [], ids: [] })}
+                        >
+                          پاک کردن
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <div className="chq-filter-group-label">وضعیت و ویژگی</div>
+                    {(
+                      [
+                        { key: 'non-zero', label: 'موجودی غیرصفر', count: tabAccountsAll.filter((a) => a.balance !== 0).length, tone: '#0d9488' },
+                        { key: 'used', label: 'دارای تراکنش', count: tabAccountsAll.filter((a) => (accountUsageCount[a.id] || 0) > 0).length, tone: '#2563eb' },
+                        { key: 'shared', label: 'حساب‌های مشترک', count: tabAccountsAll.filter((a) => isIncomingSharedAsset(a, myUserId) || Boolean(a.shareId)).length, tone: '#7c3aed' },
+                      ] as const
+                    ).map((opt) => {
+                      const checked = accountFilter.attrs.includes(opt.key)
+                      return (
+                        <label key={opt.key} className={`chq-check-item${checked ? ' is-checked' : ''}`}>
+                          <input type="checkbox" checked={checked} onChange={() => toggleAccountAttr(opt.key)} />
+                          <span className="chq-check-dot" style={{ background: opt.tone }} aria-hidden="true" />
+                          <span className="chq-check-label">{opt.label}</span>
+                          <span className="chq-check-count tabular-nums">{toFaDigits(opt.count)}</span>
+                        </label>
+                      )
+                    })}
+
+                    {tabAccountsAll.length > 0 ? (
+                      <>
+                        <div className="home-controls-divider" />
+                        <div className="chq-filter-group-label">انتخاب حساب‌های نمایشی</div>
+                        <div className="chq-filter-scroll">
+                          {tabAccountsAll.map((acc) => {
+                            const checked = accountFilter.ids.includes(acc.id)
+                            return (
+                              <label key={acc.id} className={`chq-check-item${checked ? ' is-checked' : ''}`}>
+                                <input type="checkbox" checked={checked} onChange={() => toggleAccountId(acc.id)} />
+                                <span className="chq-check-label">{acc.name}</span>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
+            </div>
+          ) : (
+            <div className="home-controls-anchor">
+              <button
+                type="button"
+                className={`chq-filter-btn${activeCardFilterCount > 0 ? ' is-active' : ''}`}
+                aria-haspopup="menu"
+                aria-expanded={cardFilterMenuOpen}
+                onClick={() => setCardFilterMenuOpen((v) => !v)}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                </svg>
+                <span>فیلتر</span>
+                {activeCardFilterCount > 0 ? (
+                  <span className="chq-filter-badge tabular-nums">{toFaDigits(activeCardFilterCount)}</span>
+                ) : null}
+              </button>
+
+              {cardFilterMenuOpen ? (
+                <>
+                  <div className="home-controls-scrim" onClick={() => setCardFilterMenuOpen(false)} aria-hidden="true" />
+                  <div className="home-controls-popover chq-filter-popover is-left" role="menu" aria-label="فیلتر سفارشی کارت‌ها">
+                    <div className="chq-filter-head">
+                      <span>فیلتر کارت‌ها</span>
+                      {activeCardFilterCount > 0 ? (
+                        <button
+                          type="button"
+                          className="chq-filter-reset"
+                          onClick={() => setCardFilter({ attrs: [], ids: [] })}
+                        >
+                          پاک کردن
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <div className="chq-filter-group-label">ویژگی کارت</div>
+                    {(
+                      [
+                        { key: 'shared', label: 'کارت‌های مشترک', count: tabCardsAll.filter((c) => isIncomingSharedAsset(c, myUserId) || Boolean(c.isShared)).length, tone: '#7c3aed' },
+                        { key: 'has-expiry', label: 'دارای تاریخ انقضا', count: tabCardsAll.filter((c) => Boolean(c.expiry?.trim())).length, tone: '#0d9488' },
+                      ] as const
+                    ).map((opt) => {
+                      const checked = cardFilter.attrs.includes(opt.key)
+                      return (
+                        <label key={opt.key} className={`chq-check-item${checked ? ' is-checked' : ''}`}>
+                          <input type="checkbox" checked={checked} onChange={() => toggleCardAttr(opt.key)} />
+                          <span className="chq-check-dot" style={{ background: opt.tone }} aria-hidden="true" />
+                          <span className="chq-check-label">{opt.label}</span>
+                          <span className="chq-check-count tabular-nums">{toFaDigits(opt.count)}</span>
+                        </label>
+                      )
+                    })}
+
+                    {tabCardsAll.length > 0 ? (
+                      <>
+                        <div className="home-controls-divider" />
+                        <div className="chq-filter-group-label">انتخاب کارت‌های نمایشی</div>
+                        <div className="chq-filter-scroll">
+                          {tabCardsAll.map((card) => {
+                            const checked = cardFilter.ids.includes(card.id)
+                            const label = card.bankName || card.holder || 'کارت بانکی'
+                            const last4 = card.pan ? card.pan.replace(/\D/g, '').slice(-4) : ''
+                            return (
+                              <label key={card.id} className={`chq-check-item${checked ? ' is-checked' : ''}`}>
+                                <input type="checkbox" checked={checked} onChange={() => toggleCardId(card.id)} />
+                                <span className="chq-check-label">
+                                  {label}
+                                  {last4 ? ` (${toFaDigits(last4)})` : ''}
+                                </span>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
+            </div>
+          )}
+
           <label className="acc-sort-control">
             <svg
               width="14"
@@ -651,16 +934,31 @@ export function AccountsPage({
         <section aria-label={`حساب‌های ${activeClassMeta.fullLabel}`}>
           {currentTabAccounts.length === 0 ? (
             <div className="empty-state acc-empty">
-              <div className="acc-empty-icon" aria-hidden="true">{activeClassMeta.emptyIcon}</div>
-              <h3>حسابی در بخش {activeClassMeta.fullLabel} ثبت نشده</h3>
-              <p>برای مدیریت دقیق‌تر، حساب جدیدی به این بخش اضافه کنید.</p>
-              <button
-                type="button"
-                className="cta-confirm acc-empty-cta"
-                onClick={() => window.dispatchEvent(new CustomEvent('hy-new-account'))}
-              >
-                ＋ ایجاد حساب جدید
-              </button>
+              {tabAccountsAll.length > 0 && activeAccountFilterCount > 0 ? (
+                <>
+                  <p className="sheet-sub">حسابی مطابق فیلتر انتخابی یافت نشد.</p>
+                  <button
+                    type="button"
+                    className="ins-secondary-btn"
+                    onClick={() => setAccountFilter({ attrs: [], ids: [] })}
+                  >
+                    پاک کردن فیلتر حساب‌ها
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="acc-empty-icon" aria-hidden="true">{activeClassMeta.emptyIcon}</div>
+                  <h3>حسابی در بخش {activeClassMeta.fullLabel} ثبت نشده</h3>
+                  <p>برای مدیریت دقیق‌تر، حساب جدیدی به این بخش اضافه کنید.</p>
+                  <button
+                    type="button"
+                    className="cta-confirm acc-empty-cta"
+                    onClick={() => window.dispatchEvent(new CustomEvent('hy-new-account'))}
+                  >
+                    ＋ ایجاد حساب جدید
+                  </button>
+                </>
+              )}
             </div>
           ) : (
             <>
@@ -799,34 +1097,49 @@ export function AccountsPage({
 
           {currentTabCards.length === 0 && !((vaultConfigured && !unlocked) || hasRecoverableBackup) ? (
             <div className="empty-state acc-empty">
-              <div className="acc-empty-icon" aria-hidden="true">💳</div>
-              <h3>کارتی در بخش {activeClassMeta.fullLabel} ذخیره نشده</h3>
-              {cards.length > 0 ? (
-                <p>شما {toFaDigits(cards.length)} کارت ثبت‌شده در دسته‌های دیگر دارید.</p>
-              ) : (
-                <p>می‌توانید کارت بانکی شتابی یا اعتباری جدید اضافه کنید.</p>
-              )}
-              <div className="acc-empty-actions">
-                {cards.length > 0 ? (
+              {tabCardsAll.length > 0 && activeCardFilterCount > 0 ? (
+                <>
+                  <p className="sheet-sub">کارتی مطابق فیلتر انتخابی یافت نشد.</p>
                   <button
                     type="button"
-                    className="acc-secondary-btn"
-                    onClick={() => {
-                      const firstOther = cards[0]?.classification ?? 'cash'
-                      setActiveTab(firstOther)
-                    }}
+                    className="ins-secondary-btn"
+                    onClick={() => setCardFilter({ attrs: [], ids: [] })}
                   >
-                    مشاهده کارت‌ها ({toFaDigits(cards.length)})
+                    پاک کردن فیلتر کارت‌ها
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="cta-confirm acc-empty-cta"
-                  onClick={() => setCardId(null)}
-                >
-                  ＋ ایجاد کارت جدید
-                </button>
-              </div>
+                </>
+              ) : (
+                <>
+                  <div className="acc-empty-icon" aria-hidden="true">💳</div>
+                  <h3>کارتی در بخش {activeClassMeta.fullLabel} ذخیره نشده</h3>
+                  {cards.length > 0 ? (
+                    <p>شما {toFaDigits(cards.length)} کارت ثبت‌شده در دسته‌های دیگر دارید.</p>
+                  ) : (
+                    <p>می‌توانید کارت بانکی شتابی یا اعتباری جدید اضافه کنید.</p>
+                  )}
+                  <div className="acc-empty-actions">
+                    {cards.length > 0 ? (
+                      <button
+                        type="button"
+                        className="acc-secondary-btn"
+                        onClick={() => {
+                          const firstOther = cards[0]?.classification ?? 'cash'
+                          setActiveTab(firstOther)
+                        }}
+                      >
+                        مشاهده کارت‌ها ({toFaDigits(cards.length)})
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="cta-confirm acc-empty-cta"
+                      onClick={() => setCardId(null)}
+                    >
+                      ＋ ایجاد کارت جدید
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           ) : currentTabCards.length > 0 ? (
             <>

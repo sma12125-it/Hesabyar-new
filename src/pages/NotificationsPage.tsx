@@ -306,20 +306,6 @@ export function NotificationsPage({ onScroll }: { onScroll: (compact: boolean) =
             : `${toFaDigits(scheduled.filter((r) => r.enabled && r.status !== 'fired').length)} یادآوری فعال`
         }
         onBack={() => navigate(-1)}
-        actions={
-          <button
-            type="button"
-            className="hy-app-icon-btn"
-            onClick={openCreateCustom}
-            title="یادآوری جدید"
-            aria-label="یادآوری جدید"
-          >
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
-              <path d="M12 5v14" />
-              <path d="M5 12h14" />
-            </svg>
-          </button>
-        }
       />
 
       {notice ? <div className="hy-notif-inline-notice">{notice}</div> : null}
@@ -353,6 +339,12 @@ export function NotificationsPage({ onScroll }: { onScroll: (compact: boolean) =
           onClick={() => setTab('settings')}
         >
           تنظیمات
+        </button>
+      </div>
+
+      <div className="hy-card-fab-row is-end-only" style={{ marginTop: 0, marginBottom: 10 }}>
+        <button type="button" className="hy-card-fab-btn" onClick={openCreateCustom}>
+          ＋ یادآوری جدید
         </button>
       </div>
 
