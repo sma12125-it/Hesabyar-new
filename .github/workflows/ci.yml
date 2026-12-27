@@ -14,13 +14,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - name: Install Dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci || npm install
+          else
+            npm install
+          fi
       - run: npm test
       - run: npm run build
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Hesabyar-Android-APK
+          if-no-files-found: ignore
           path: |
             public/Hesabyar-Release.apk
-            public/Hesabyar-v0.3.0.apk
+            public/Hesabyar-v0.4.0.apk

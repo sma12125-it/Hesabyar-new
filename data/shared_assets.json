@@ -1,5 +1,548 @@
 [
   {
+    "id": "share_debt_debt_1798368150487_okc4_usr_commit_member_1798368150487_okc4",
+    "assetKind": "debt",
+    "assetId": "debt_1798368150487_okc4",
+    "assetName": "قرض سفر (تسویه)",
+    "assetDetails": {
+      "status": "settled",
+      "settledAt": "2026-11-26"
+    },
+    "ownerUserId": "usr_commit_owner_1798368150487_okc4",
+    "ownerDisplayName": "مالک حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_commit_member_1798368150487_okc4",
+      "handle": "member_1798368150487_okc4",
+      "displayName": "مریم شریک",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240&auto=format&fit=crop&q=80",
+      "sharedAt": "2026-12-27T10:42:30.561Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:30.561Z",
+    "updatedAt": "2026-12-27T10:42:30.590Z"
+  },
+  {
+    "id": "share_installment_plan_1798368150487_okc4_usr_commit_member_1798368150487_okc4",
+    "assetKind": "installment",
+    "assetId": "plan_1798368150487_okc4",
+    "assetName": "وام مسکن",
+    "assetDetails": {
+      "installmentAmount": 5000000,
+      "totalCount": 12
+    },
+    "ownerUserId": "usr_commit_owner_1798368150487_okc4",
+    "ownerDisplayName": "امیر",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_commit_member_1798368150487_okc4",
+      "handle": "member_1798368150487_okc4",
+      "displayName": "مریم شریک",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240&auto=format&fit=crop&q=80",
+      "sharedAt": "2026-12-27T10:42:30.495Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:30.495Z",
+    "updatedAt": "2026-12-27T10:42:30.495Z"
+  },
+  {
+    "id": "share_card_card_test_incoming_789_usr_recipient_sara",
+    "assetKind": "card",
+    "assetId": "card_test_incoming_789",
+    "assetName": "کارت بانک ملت",
+    "assetDetails": {
+      "bankName": "بانک ملت",
+      "pan": "6104-3378-9999-1111"
+    },
+    "ownerUserId": "usr_owner_boss",
+    "ownerDisplayName": "امیر مدیر",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_recipient_sara",
+      "handle": "sara_recipient",
+      "displayName": "سارا تقوی",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240&auto=format&fit=crop&q=80",
+      "sharedAt": "2026-12-27T10:42:30.382Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-11-26T11:56:12.953Z",
+    "updatedAt": "2026-12-27T10:42:30.382Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368149892_jqdpldtd5qq_usr_grantee_11",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368149892_jqdpldtd5qq",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "مالک حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_11",
+      "handle": "user_grantee_11",
+      "displayName": "عضو مجاز ۱۱",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240&auto=format&fit=crop&q=80",
+      "sharedAt": "2026-12-27T10:42:30.371Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:30.371Z",
+    "updatedAt": "2026-12-27T10:42:30.371Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368149892_jqdpldtd5qq_usr_grantee_10",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368149892_jqdpldtd5qq",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_10",
+      "handle": "user_grantee_10",
+      "displayName": "عضو مجاز 10",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:42:30.279Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:30.279Z",
+    "updatedAt": "2026-12-27T10:42:30.279Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368149892_jqdpldtd5qq_usr_grantee_9",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368149892_jqdpldtd5qq",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_9",
+      "handle": "user_grantee_9",
+      "displayName": "عضو مجاز 9",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:42:30.189Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:30.189Z",
+    "updatedAt": "2026-12-27T10:42:30.189Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368149892_jqdpldtd5qq_usr_grantee_8",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368149892_jqdpldtd5qq",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_8",
+      "handle": "user_grantee_8",
+      "displayName": "عضو مجاز 8",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:42:30.174Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:30.174Z",
+    "updatedAt": "2026-12-27T10:42:30.174Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368149892_jqdpldtd5qq_usr_grantee_7",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368149892_jqdpldtd5qq",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_7",
+      "handle": "user_grantee_7",
+      "displayName": "عضو مجاز 7",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:42:30.162Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:30.162Z",
+    "updatedAt": "2026-12-27T10:42:30.162Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368149892_jqdpldtd5qq_usr_grantee_6",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368149892_jqdpldtd5qq",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_6",
+      "handle": "user_grantee_6",
+      "displayName": "عضو مجاز 6",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:42:30.092Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:30.092Z",
+    "updatedAt": "2026-12-27T10:42:30.092Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368149892_jqdpldtd5qq_usr_grantee_5",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368149892_jqdpldtd5qq",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_5",
+      "handle": "user_grantee_5",
+      "displayName": "عضو مجاز 5",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:42:30.070Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:30.070Z",
+    "updatedAt": "2026-12-27T10:42:30.070Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368149892_jqdpldtd5qq_usr_grantee_4",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368149892_jqdpldtd5qq",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_4",
+      "handle": "user_grantee_4",
+      "displayName": "عضو مجاز 4",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:42:30.065Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:30.065Z",
+    "updatedAt": "2026-12-27T10:42:30.065Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368149892_jqdpldtd5qq_usr_grantee_3",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368149892_jqdpldtd5qq",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_3",
+      "handle": "user_grantee_3",
+      "displayName": "عضو مجاز 3",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:42:29.981Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:29.981Z",
+    "updatedAt": "2026-12-27T10:42:29.981Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368149892_jqdpldtd5qq_usr_grantee_2",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368149892_jqdpldtd5qq",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_2",
+      "handle": "user_grantee_2",
+      "displayName": "عضو مجاز 2",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:42:29.974Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:29.974Z",
+    "updatedAt": "2026-12-27T10:42:29.974Z"
+  },
+  {
+    "id": "share_cheque_chk_http_my5pynl2_grantee_my5pynl2",
+    "assetKind": "cheque",
+    "assetId": "chk_http_my5pynl2",
+    "assetName": "چک دفتر",
+    "assetDetails": {
+      "party": "تامین‌کننده",
+      "amount": 8000000,
+      "status": "cleared"
+    },
+    "ownerUserId": "owner_my5pynl2",
+    "ownerDisplayName": "حامد",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "grantee_my5pynl2",
+      "handle": "grantee_my5pynl2",
+      "displayName": "نرگس",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240&auto=format&fit=crop&q=80",
+      "sharedAt": "2026-12-27T10:42:27.697Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:42:27.697Z",
+    "updatedAt": "2026-12-27T10:42:27.765Z"
+  },
+  {
+    "id": "share_debt_debt_1798368059489_gbc4_usr_commit_member_1798368059489_gbc4",
+    "assetKind": "debt",
+    "assetId": "debt_1798368059489_gbc4",
+    "assetName": "قرض سفر (تسویه)",
+    "assetDetails": {
+      "status": "settled",
+      "settledAt": "2026-11-26"
+    },
+    "ownerUserId": "usr_commit_owner_1798368059489_gbc4",
+    "ownerDisplayName": "مالک حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_commit_member_1798368059489_gbc4",
+      "handle": "member_1798368059489_gbc4",
+      "displayName": "مریم شریک",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240&auto=format&fit=crop&q=80",
+      "sharedAt": "2026-12-27T10:40:59.498Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:59.498Z",
+    "updatedAt": "2026-12-27T10:40:59.513Z"
+  },
+  {
+    "id": "share_installment_plan_1798368059489_gbc4_usr_commit_member_1798368059489_gbc4",
+    "assetKind": "installment",
+    "assetId": "plan_1798368059489_gbc4",
+    "assetName": "وام مسکن",
+    "assetDetails": {
+      "installmentAmount": 5000000,
+      "totalCount": 12
+    },
+    "ownerUserId": "usr_commit_owner_1798368059489_gbc4",
+    "ownerDisplayName": "امیر",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_commit_member_1798368059489_gbc4",
+      "handle": "member_1798368059489_gbc4",
+      "displayName": "مریم شریک",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240&auto=format&fit=crop&q=80",
+      "sharedAt": "2026-12-27T10:40:59.492Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:59.492Z",
+    "updatedAt": "2026-12-27T10:40:59.492Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368059373_uknxgtlryh_usr_grantee_11",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368059373_uknxgtlryh",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "مالک حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_11",
+      "handle": "user_grantee_11",
+      "displayName": "عضو مجاز ۱۱",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240&auto=format&fit=crop&q=80",
+      "sharedAt": "2026-12-27T10:40:59.452Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:59.452Z",
+    "updatedAt": "2026-12-27T10:40:59.452Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368059373_uknxgtlryh_usr_grantee_10",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368059373_uknxgtlryh",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_10",
+      "handle": "user_grantee_10",
+      "displayName": "عضو مجاز 10",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:40:59.430Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:59.430Z",
+    "updatedAt": "2026-12-27T10:40:59.430Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368059373_uknxgtlryh_usr_grantee_9",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368059373_uknxgtlryh",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_9",
+      "handle": "user_grantee_9",
+      "displayName": "عضو مجاز 9",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:40:59.424Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:59.424Z",
+    "updatedAt": "2026-12-27T10:40:59.424Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368059373_uknxgtlryh_usr_grantee_8",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368059373_uknxgtlryh",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_8",
+      "handle": "user_grantee_8",
+      "displayName": "عضو مجاز 8",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:40:59.417Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:59.417Z",
+    "updatedAt": "2026-12-27T10:40:59.417Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368059373_uknxgtlryh_usr_grantee_7",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368059373_uknxgtlryh",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_7",
+      "handle": "user_grantee_7",
+      "displayName": "عضو مجاز 7",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:40:59.413Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:59.413Z",
+    "updatedAt": "2026-12-27T10:40:59.413Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368059373_uknxgtlryh_usr_grantee_6",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368059373_uknxgtlryh",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_6",
+      "handle": "user_grantee_6",
+      "displayName": "عضو مجاز 6",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:40:59.408Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:59.408Z",
+    "updatedAt": "2026-12-27T10:40:59.408Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368059373_uknxgtlryh_usr_grantee_5",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368059373_uknxgtlryh",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_5",
+      "handle": "user_grantee_5",
+      "displayName": "عضو مجاز 5",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:40:59.403Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:59.403Z",
+    "updatedAt": "2026-12-27T10:40:59.403Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368059373_uknxgtlryh_usr_grantee_4",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368059373_uknxgtlryh",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_4",
+      "handle": "user_grantee_4",
+      "displayName": "عضو مجاز 4",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:40:59.399Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:59.399Z",
+    "updatedAt": "2026-12-27T10:40:59.399Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368059373_uknxgtlryh_usr_grantee_3",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368059373_uknxgtlryh",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_3",
+      "handle": "user_grantee_3",
+      "displayName": "عضو مجاز 3",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:40:59.390Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:59.390Z",
+    "updatedAt": "2026-12-27T10:40:59.390Z"
+  },
+  {
+    "id": "share_account_acc_test_unique_1798368059373_uknxgtlryh_usr_grantee_2",
+    "assetKind": "account",
+    "assetId": "acc_test_unique_1798368059373_uknxgtlryh",
+    "assetName": "حساب بانک صادرات",
+    "ownerUserId": "usr_owner_1",
+    "ownerDisplayName": "محمد صاحب‌حساب",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "usr_grantee_2",
+      "handle": "user_grantee_2",
+      "displayName": "عضو مجاز 2",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240",
+      "sharedAt": "2026-12-27T10:40:59.384Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:59.384Z",
+    "updatedAt": "2026-12-27T10:40:59.384Z"
+  },
+  {
+    "id": "share_cheque_chk_http_my5pwqpf_grantee_my5pwqpf",
+    "assetKind": "cheque",
+    "assetId": "chk_http_my5pwqpf",
+    "assetName": "چک دفتر",
+    "assetDetails": {
+      "party": "تامین‌کننده",
+      "amount": 8000000,
+      "status": "cleared"
+    },
+    "ownerUserId": "owner_my5pwqpf",
+    "ownerDisplayName": "حامد",
+    "status": "pending",
+    "granteeUser": {
+      "userId": "grantee_my5pwqpf",
+      "handle": "grantee_my5pwqpf",
+      "displayName": "نرگس",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240&auto=format&fit=crop&q=80",
+      "sharedAt": "2026-12-27T10:40:58.423Z",
+      "status": "pending"
+    },
+    "sharedAt": "2026-12-27T10:40:58.423Z",
+    "updatedAt": "2026-12-27T10:40:58.432Z"
+  },
+  {
     "id": "share_debt_debt_1797940679960_o45r_usr_commit_member_1797940679960_o45r",
     "assetKind": "debt",
     "assetId": "debt_1797940679960_o45r",
@@ -6321,29 +6864,6 @@
       "sharedAt": "2026-11-05T11:26:07.918Z"
     },
     "sharedAt": "2026-11-05T11:26:07.918Z"
-  },
-  {
-    "id": "share_card_card_test_incoming_789_usr_recipient_sara",
-    "assetKind": "card",
-    "assetId": "card_test_incoming_789",
-    "assetName": "کارت بانک ملت",
-    "assetDetails": {
-      "bankName": "بانک ملت",
-      "pan": "6104-3378-9999-1111"
-    },
-    "ownerUserId": "usr_owner_boss",
-    "ownerDisplayName": "امیر مدیر",
-    "status": "pending",
-    "granteeUser": {
-      "userId": "usr_recipient_sara",
-      "handle": "sara_recipient",
-      "displayName": "سارا تقوی",
-      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240&auto=format&fit=crop&q=80",
-      "sharedAt": "2026-12-22T11:57:59.850Z",
-      "status": "pending"
-    },
-    "sharedAt": "2026-11-26T11:56:12.953Z",
-    "updatedAt": "2026-12-22T11:57:59.850Z"
   },
   {
     "id": "share_account_acc_test_unique_456_usr_grantee_11",

@@ -64,7 +64,7 @@ describe('debt installments helpers', () => {
 })
 
 describe('dashboard monthly installments and debts overview', () => {
-  it('aggregates installments and borrowed debts by Jalali month and year', () => {
+  it('aggregates fixed installments by Jalali month and excludes debts', () => {
     const items: InstallmentItem[] = [
       { id: 'p1', planId: 'pl1', index: 1, dueDate: '2026-12-10', amount: 500_000, status: 'paid' }, // 19 Azar 1405
       { id: 'p2', planId: 'pl1', index: 2, dueDate: '2026-12-19', amount: 700_000, status: 'pending' }, // 28 Azar 1405
@@ -95,9 +95,10 @@ describe('dashboard monthly installments and debts overview', () => {
 
     const overview = buildInstallmentDebtOverview(1405, 9, items, debts)
     expect(overview.selectedMonthPoint.month).toBe(9)
-    expect(overview.selectedMonthPoint.dueTotal).toBe(1_500_000)
+    expect(overview.selectedMonthPoint.dueTotal).toBe(1_200_000)
     expect(overview.selectedMonthPoint.paidTotal).toBe(500_000)
-    expect(overview.selectedMonthPoint.remainingTotal).toBe(1_000_000)
+    expect(overview.selectedMonthPoint.remainingTotal).toBe(700_000)
+    expect(overview.allBorrowedDebtsRemaining).toBe(0)
     expect(overview.allInstallmentsPaid).toBe(500_000)
     expect(overview.allInstallmentsRemaining).toBe(1_100_000)
     expect(overview.points[9]!.dueTotal).toBe(400_000) // Dey

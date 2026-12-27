@@ -830,5 +830,109 @@
       "structureUpdatedAt": 250
     },
     "updatedAt": 1797940672471
+  },
+  "dong_http_1798368058440": {
+    "remoteId": "dong_http_1798368058440",
+    "ownerAuthId": "test-user-a",
+    "authorizedUserIds": [
+      "test-user-a"
+    ],
+    "event": {
+      "id": "local-d1",
+      "remoteId": "dong_http_1798368058440",
+      "title": "شام تیمی",
+      "date": "2026-11-26",
+      "shareRole": "owner",
+      "participants": [
+        {
+          "id": "a",
+          "name": "علی"
+        },
+        {
+          "id": "b",
+          "name": "سارا"
+        }
+      ],
+      "expenses": [
+        {
+          "id": "e1",
+          "title": "پیتزا",
+          "amount": 200000,
+          "paidById": "a",
+          "splitAmongIds": [
+            "a",
+            "b"
+          ],
+          "updatedAt": 100
+        }
+      ],
+      "settledTransfers": [
+        "b->a:100000"
+      ],
+      "settledTransferTimestamps": {
+        "b->a:100000": {
+          "settled": true,
+          "updatedAt": 250
+        }
+      },
+      "createdAt": 100,
+      "updatedAt": 250,
+      "settled": true,
+      "settledUpdatedAt": 250,
+      "structureUpdatedAt": 250
+    },
+    "updatedAt": 1798368058451
+  },
+  "dong_http_1798368147788": {
+    "remoteId": "dong_http_1798368147788",
+    "ownerAuthId": "test-user-a",
+    "authorizedUserIds": [
+      "test-user-a"
+    ],
+    "event": {
+      "id": "local-d1",
+      "remoteId": "dong_http_1798368147788",
+      "title": "شام تیمی",
+      "date": "2026-11-26",
+      "shareRole": "owner",
+      "participants": [
+        {
+          "id": "a",
+          "name": "علی"
+        },
+        {
+          "id": "b",
+          "name": "سارا"
+        }
+      ],
+      "expenses": [
+        {
+          "id": "e1",
+          "title": "پیتزا",
+          "amount": 200000,
+          "paidById": "a",
+          "splitAmongIds": [
+            "a",
+            "b"
+          ],
+          "updatedAt": 100
+        }
+      ],
+      "settledTransfers": [
+        "b->a:100000"
+      ],
+      "settledTransferTimestamps": {
+        "b->a:100000": {
+          "settled": true,
+          "updatedAt": 250
+        }
+      },
+      "createdAt": 100,
+      "updatedAt": 250,
+      "settled": true,
+      "settledUpdatedAt": 250,
+      "structureUpdatedAt": 250
+    },
+    "updatedAt": 1798368147877
   }
 }
