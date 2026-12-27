@@ -78,7 +78,7 @@ interface StoreValue {
   totalBalance: number
   refresh: () => Promise<void>
   createAccount: (input: CreateAccountInput) => Promise<Account>
-  updateAccount: (id: string, patch: { name?: string; type?: Account['type']; classification?: AccountClassification; accountNumber?: string; smsSenders?: string[] }) => Promise<void>
+  updateAccount: (id: string, patch: { name?: string; type?: Account['type']; classification?: AccountClassification; accountNumber?: string; smsSenders?: string[]; cardId?: string | null }) => Promise<void>
   archiveAccount: (id: string) => Promise<void>
   restoreAccount: (id: string) => Promise<void>
   deleteAccount: (id: string) => Promise<void>
@@ -338,7 +338,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     sourceAssetId?: string
   }) => {
     const prev = dataRef.current
-    if (prev.accounts.some((a) => a.shareId === input.shareId || a.id === input.id)) {
+    if (
+      prev.accounts.some(
+        (a) =>
+          a.shareId === input.shareId ||
+          a.id === input.id ||
+          (input.sourceAssetId && a.sourceAssetId === input.sourceAssetId),
+      )
+    ) {
       return
     }
     const now = Date.now()
@@ -451,6 +458,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       classification?: AccountClassification
       accountNumber?: string
       smsSenders?: string[]
+      cardId?: string | null
     }
   ) => {
     const prev = dataRef.current
@@ -466,6 +474,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       classification: patch.classification ?? account.classification ?? 'cash',
       accountNumber: patch.accountNumber !== undefined ? (patch.accountNumber.trim() || undefined) : account.accountNumber,
       smsSenders: patch.smsSenders !== undefined ? (patch.smsSenders.length > 0 ? patch.smsSenders : undefined) : account.smsSenders,
+      cardId: patch.cardId !== undefined ? (patch.cardId || undefined) : account.cardId,
       updatedAt: Date.now(),
     }
     await persistSnapshot(prev, {

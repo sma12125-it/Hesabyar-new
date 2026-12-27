@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { validateAccountName } from '../lib/money'
 import { notifyUser } from '../lib/sync'
 import { useExtras } from '../store/Extras'
@@ -51,7 +51,38 @@ export function AccountFormSheet({
   const isEdit = Boolean(account)
   const nameError = validateAccountName(name)
   const canSave = !nameError && !saving
-  const freeCards = cards.filter((card) => !card.accountId && !card.isShared)
+  const ownedCards = cards.filter((card) => !card.isShared)
+  const freeCards = ownedCards.filter((card) => !card.accountId)
+  const currentlyLinkedCards = account
+    ? ownedCards.filter(
+        (card) => card.accountId === account.id || (account.cardId && card.id === account.cardId),
+      )
+    : []
+  const [linkedCardId, setLinkedCardId] = useState<string>(
+    () => currentlyLinkedCards[0]?.id ?? account?.cardId ?? '',
+  )
+  const linkedCardInitializedRef = useRef(Boolean(currentlyLinkedCards[0]?.id || account?.cardId))
+
+  useEffect(() => {
+    if (!account || linkedCardInitializedRef.current || cards.length === 0) return
+    const match = cards.find(
+      (card) => !card.isShared && (card.accountId === account.id || (account.cardId && card.id === account.cardId)),
+    )
+    if (match) {
+      setLinkedCardId(match.id)
+    }
+    linkedCardInitializedRef.current = true
+  }, [account, cards])
+
+  const selectableCardsForEdit = account
+    ? ownedCards.filter(
+        (card) =>
+          !card.accountId ||
+          card.accountId === account.id ||
+          (account.cardId && card.id === account.cardId),
+      )
+    : []
+  const selectedEditCard = selectableCardsForEdit.find((c) => c.id === linkedCardId) ?? null
 
   async function save() {
     setError(null)
@@ -66,7 +97,25 @@ export function AccountFormSheet({
       .filter((s) => s.length > 0)
     try {
       if (isEdit && account) {
-        await updateAccount(account.id, { name, type, classification, accountNumber, smsSenders })
+        const nextCardId = linkedCardId || undefined
+        await updateAccount(account.id, {
+          name,
+          type,
+          classification,
+          accountNumber,
+          smsSenders,
+          cardId: nextCardId ?? null,
+        })
+        const previousIds = new Set(currentlyLinkedCards.map((c) => c.id))
+        if (account.cardId) previousIds.add(account.cardId)
+        for (const oldId of previousIds) {
+          if (oldId !== nextCardId) {
+            await linkCard(oldId, undefined)
+          }
+        }
+        if (nextCardId) {
+          await linkCard(nextCardId, account.id)
+        }
       } else {
         const created = await createAccount({
           name: picked ? `${picked.bankName} ${picked.pan.slice(-4)}` : name,
@@ -336,6 +385,80 @@ export function AccountFormSheet({
                 </div>
               </div>
             </div>
+
+            {isEdit ? (
+              <div className="qe-group-card af-options-card">
+                <div className="af-option-group">
+                  <div className="af-link-head">
+                    <span className="qe-row-label">کارت بانکی متصل</span>
+                    {selectedEditCard ? (
+                      <button
+                        type="button"
+                        className="chq-filter-reset"
+                        onClick={() => setLinkedCardId('')}
+                      >
+                        قطع اتصال
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {selectableCardsForEdit.length === 0 ? (
+                    <p className="af-link-empty">کارت آزادی برای اتصال به این حساب وجود ندارد.</p>
+                  ) : (
+                    <>
+                      <div className="qe-row is-input af-link-select-row">
+                        <span className="qe-row-ico tone-blue" aria-hidden="true">
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                            <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                            <path d="M2 10h20" />
+                          </svg>
+                        </span>
+                        <div className="qe-row-body">
+                          <select
+                            className="qe-note-input af-link-select"
+                            value={linkedCardId}
+                            onChange={(e) => {
+                              const nextId = e.target.value
+                              setLinkedCardId(nextId)
+                              const chosen = selectableCardsForEdit.find((c) => c.id === nextId)
+                              if (chosen) {
+                                if (!accountNumber.trim() && chosen.accountNumber) {
+                                  setAccountNumber(chosen.accountNumber)
+                                }
+                                if (!smsSendersInput.trim() && chosen.smsSenders?.length) {
+                                  setSmsSendersInput(chosen.smsSenders.join('، '))
+                                }
+                                if (type !== 'bank') setType('bank')
+                              }
+                            }}
+                            aria-label="انتخاب کارت بانکی متصل"
+                          >
+                            <option value="">بدون کارت متصل</option>
+                            {selectableCardsForEdit.map((card) => {
+                              const last4 = card.pan ? card.pan.replace(/\D/g, '').slice(-4) : ''
+                              const label = card.bankName || card.holder || 'کارت بانکی'
+                              return (
+                                <option key={card.id} value={card.id}>
+                                  {label}
+                                  {last4 ? ` (${last4})` : ''}
+                                  {card.holder && card.bankName ? ` · ${card.holder}` : ''}
+                                </option>
+                              )
+                            })}
+                          </select>
+                        </div>
+                      </div>
+
+                      {selectedEditCard ? (
+                        <div className="af-link-preview">
+                          <BankCardFace card={selectedEditCard} />
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : null}
           </>
         ) : null}
       </div>

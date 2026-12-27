@@ -130,6 +130,7 @@ export async function applyPayload(payload: SyncPayload): Promise<void> {
   window.dispatchEvent(new Event('hy-investments-updated'))
   window.dispatchEvent(new Event('hy-debts-updated'))
   window.dispatchEvent(new Event('hy-cheques-updated'))
+  window.dispatchEvent(new Event('hy-filters-updated'))
 }
 
 export async function backupNow(reason: string): Promise<db.SyncBackup | null> {

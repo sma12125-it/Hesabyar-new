@@ -164,7 +164,14 @@ export function IncomingShares() {
     return () => window.removeEventListener('hy-share-assets-updated', loadServer)
   }, [])
 
-  const incoming = assets.filter((item) => !item.mine)
+  const serverKeys = new Set(
+    serverShares.map((s) => `${s.assetKind}:${String(s.assetId).trim().toLowerCase()}`),
+  )
+  const incoming = assets.filter(
+    (item) =>
+      !item.mine &&
+      !serverKeys.has(`${item.kind}:${String(item.localId).trim().toLowerCase()}`),
+  )
   if (incoming.length === 0 && serverShares.length === 0) return null
 
   return (

@@ -66,6 +66,7 @@ export function ProfileSync() {
       if (closed) return
       replaceSharedAssets(rows)
       await db.setKv('sharedAssets', rows)
+      window.dispatchEvent(new CustomEvent('hy-share-assets-updated'))
     }
 
     async function pushSharedDong() {

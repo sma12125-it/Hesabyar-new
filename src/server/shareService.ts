@@ -364,13 +364,57 @@ export async function lookupUserProfileWithCloud(query: string): Promise<Registe
   return null
 }
 
+function shareRecordMatchesGrantee(
+  record: SharedAssetRecord,
+  userId?: string,
+  handle?: string,
+): boolean {
+  const g = record.granteeUser
+  if (!g) return false
+  const recId = (g.userId || '').trim().toLowerCase()
+  const recShort = UUID_RE.test(recId) ? recId.slice(0, 12) : recId
+  const recHandle = (g.handle || '').trim().toLowerCase().replace(/^@+/, '')
+  const targetId = (userId || '').trim().toLowerCase()
+  const targetShort = UUID_RE.test(targetId) ? targetId.slice(0, 12) : targetId
+  const targetHandle = (handle || '').trim().toLowerCase().replace(/^@+/, '')
+
+  if (targetId && recId && (recId === targetId || recShort === targetShort)) return true
+  if (targetHandle && recHandle && recHandle === targetHandle) return true
+  if (targetHandle && recId && recId === targetHandle) return true
+  if (targetId && recHandle && recHandle === targetId) return true
+  return false
+}
+
+function dedupeAssetShareRecords(records: SharedAssetRecord[]): SharedAssetRecord[] {
+  const result: SharedAssetRecord[] = []
+  for (const rec of records) {
+    const existingIdx = result.findIndex((item) =>
+      shareRecordMatchesGrantee(item, rec.granteeUser?.userId, rec.granteeUser?.handle),
+    )
+    if (existingIdx === -1) {
+      result.push(rec)
+      continue
+    }
+    const existing = result[existingIdx]
+    const existingAccepted = existing.status === 'accepted'
+    const recAccepted = rec.status === 'accepted'
+    const existingTime = Date.parse(existing.updatedAt || existing.sharedAt || '') || 0
+    const recTime = Date.parse(rec.updatedAt || rec.sharedAt || '') || 0
+    if ((recAccepted && !existingAccepted) || (recAccepted === existingAccepted && recTime > existingTime)) {
+      result[existingIdx] = rec
+    }
+  }
+  return result
+}
+
 /**
  * Get all shared users for a specific shareable asset.
  */
 export function getAssetShares(assetKind: ShareAssetKind, assetId: string): SharedAssetRecord[] {
   const cleanId = String(assetId).trim()
   const shares = readJsonFile<SharedAssetRecord[]>(SHARES_PATH, [])
-  return shares.filter((s) => s.assetKind === assetKind && String(s.assetId).trim() === cleanId)
+  const matches = shares.filter((s) => s.assetKind === assetKind && String(s.assetId).trim() === cleanId)
+  return dedupeAssetShareRecords(matches)
 }
 
 /**
@@ -403,14 +447,11 @@ export function shareAssetWithUser(input: {
     (s) => s.assetKind === input.assetKind && String(s.assetId).trim() === cleanAssetId,
   )
 
-  const isExisting = currentAssetShares.some(
-    (s) =>
-      s.granteeUser.userId.toLowerCase() === input.granteeUser.userId.toLowerCase() ||
-      s.granteeUser.handle.toLowerCase().replace(/^@+/, '') ===
-        input.granteeUser.handle.toLowerCase().replace(/^@+/, ''),
+  const isExisting = currentAssetShares.some((s) =>
+    shareRecordMatchesGrantee(s, input.granteeUser.userId, input.granteeUser.handle),
   )
 
-  if (!isExisting && currentAssetShares.length >= 10) {
+  if (!isExisting && dedupeAssetShareRecords(currentAssetShares).length >= 10) {
     throw new Error('امکان اشتراک‌گذاری حداکثر با ۱۰ کاربر وجود دارد. سقف ظرفیت تکمیل شده است.')
   }
 
@@ -430,12 +471,22 @@ export function shareAssetWithUser(input: {
   const recordId = `share_${input.assetKind}_${cleanAssetId}_${input.granteeUser.userId.replace(/[^a-zA-Z0-9_-]/g, '_')}`
   const now = new Date().toISOString()
 
-  const existingIdx = shares.findIndex((s) => s.id === recordId)
-  const existingShare = existingIdx >= 0 ? shares[existingIdx] : undefined
+  // Match any existing records for this (assetKind, assetId, grantee) by id, userId, or handle
+  // so re-sharing with a handle vs short/full UUID updates cleanly instead of duplicating.
+  const matchingExisting = shares.filter(
+    (s) =>
+      s.assetKind === input.assetKind &&
+      String(s.assetId).trim() === cleanAssetId &&
+      (s.id === recordId ||
+        shareRecordMatchesGrantee(s, input.granteeUser.userId, input.granteeUser.handle)),
+  )
+  const existingShare =
+    matchingExisting.find((s) => s.status === 'accepted') ?? matchingExisting[0]
   const preservedStatus = existingShare?.status === 'accepted' ? 'accepted' : 'pending'
+  const canonicalId = existingShare?.id || recordId
 
   const newRecord: SharedAssetRecord = {
-    id: recordId,
+    id: canonicalId,
     assetKind: input.assetKind,
     assetId: cleanAssetId,
     assetName: input.assetName,
@@ -445,8 +496,20 @@ export function shareAssetWithUser(input: {
     status: preservedStatus,
     acceptedAt: existingShare?.acceptedAt,
     granteeUser: {
+      ...existingShare?.granteeUser,
       ...input.granteeUser,
-      avatarUrl: sanitizeAvatarUrl(input.granteeUser.avatarUrl, REAL_AVATARS[0]),
+      userId:
+        input.granteeUser.userId ||
+        existingShare?.granteeUser?.userId ||
+        input.granteeUser.handle,
+      handle:
+        input.granteeUser.handle ||
+        existingShare?.granteeUser?.handle ||
+        input.granteeUser.userId,
+      avatarUrl: sanitizeAvatarUrl(
+        input.granteeUser.avatarUrl,
+        existingShare?.granteeUser?.avatarUrl || REAL_AVATARS[0],
+      ),
       sharedAt: now,
       status: preservedStatus,
     },
@@ -454,16 +517,23 @@ export function shareAssetWithUser(input: {
     updatedAt: now,
   }
 
-  if (existingIdx >= 0) {
-    shares[existingIdx] = newRecord
-  } else {
-    shares.unshift(newRecord)
-  }
+  const nextShares = shares.filter(
+    (s) =>
+      !(
+        s.assetKind === input.assetKind &&
+        String(s.assetId).trim() === cleanAssetId &&
+        (s.id === recordId ||
+          shareRecordMatchesGrantee(s, input.granteeUser.userId, input.granteeUser.handle))
+      ),
+  )
+  nextShares.unshift(newRecord)
 
-  writeJsonFile(SHARES_PATH, shares)
+  writeJsonFile(SHARES_PATH, nextShares)
 
-  const updatedAssetShares = shares.filter(
-    (s) => s.assetKind === input.assetKind && String(s.assetId).trim() === cleanAssetId,
+  const updatedAssetShares = dedupeAssetShareRecords(
+    nextShares.filter(
+      (s) => s.assetKind === input.assetKind && String(s.assetId).trim() === cleanAssetId,
+    ),
   )
 
   return { success: true, share: newRecord, total: updatedAssetShares.length }

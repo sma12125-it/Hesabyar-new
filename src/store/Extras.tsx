@@ -89,7 +89,7 @@ interface ExtrasValue {
   saveCard: (input: Omit<BankCard, 'id' | 'createdAt'> & { id?: string }, passphrase?: string) => Promise<BankCard>
   saveSharedCard: (card: BankCard) => Promise<void>
   deleteSharedCard: (idOrShareId: string) => Promise<void>
-  linkCard: (id: string, accountId: string) => Promise<void>
+  linkCard: (id: string, accountId: string | undefined) => Promise<void>
   deleteCard: (id: string, passphrase?: string) => Promise<void>
   saveBudget: (budget: Budget) => Promise<void>
   deleteBudget: (id: string) => Promise<void>
@@ -1941,7 +1941,12 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
           recipientUserId: card.recipientUserId ?? getStableUserId(),
         }
         const current = (await db.getKv<BankCard[]>('sharedCards')) || []
-        const filtered = current.filter((c) => c.id !== normalized.id && c.shareId !== normalized.shareId)
+        const filtered = current.filter(
+          (c) =>
+            c.id !== normalized.id &&
+            c.shareId !== normalized.shareId &&
+            !(normalized.sourceAssetId && c.sourceAssetId === normalized.sourceAssetId),
+        )
         const next = [normalized, ...filtered]
         setSharedCards(next)
         await db.setKv('sharedCards', next)
@@ -1961,7 +1966,10 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
           active = passphraseRef.current
         }
         if (!active || !blobRef.current) return
-        const next = cardsRef.current.map((card) => (card.id === id ? { ...card, accountId } : card))
+        const cleanAccountId = accountId && accountId.trim() ? accountId.trim() : undefined
+        const next = cardsRef.current.map((card) =>
+          card.id === id ? { ...card, accountId: cleanAccountId } : card,
+        )
         await persistCards(next, active)
       },
       deleteCard: async (id, phrase) => {
@@ -2223,6 +2231,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
           storedDong,
           storedProfile,
           storedPlan,
+          storedFilters,
         ] = await Promise.all([
           db.getKv<Cheque[]>('cheques'),
           db.getKv<ChequeBook[]>('chequeBooks'),
@@ -2236,7 +2245,10 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
           db.getKv<DongEvent[]>('dongEvents'),
           db.getKv<UserProfile>('userProfile'),
           db.getKv<'free' | 'bronze' | 'vip'>('activePlanId'),
+          db.getKv<Record<string, unknown>>('savedFilters'),
         ])
+        const { readAllLocalSavedFilters } = await import('../lib/savedFilters')
+        const localFilters = readAllLocalSavedFilters()
         return {
           budgets: storedBudgets ?? budgetsRef.current,
           goals: storedGoals ?? goalsRef.current,
@@ -2250,6 +2262,7 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
           cardVault: storedVault ?? blobRef.current,
           userProfile: storedProfile ?? userProfile,
           activePlanId: storedPlan ?? activePlanId,
+          savedFilters: storedFilters ?? localFilters,
         }
       },
       importLocal: async (data) => {
@@ -2307,6 +2320,11 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
         if (data.activePlanId === 'free' || data.activePlanId === 'bronze' || data.activePlanId === 'vip') {
           setActivePlanIdState(data.activePlanId)
           await db.setKv('activePlanId', data.activePlanId)
+        }
+        if (data.savedFilters && typeof data.savedFilters === 'object' && !Array.isArray(data.savedFilters)) {
+          await db.setKv('savedFilters', data.savedFilters)
+          const { applyRemoteSavedFilters } = await import('../lib/savedFilters')
+          applyRemoteSavedFilters(data.savedFilters)
         }
         if (data.cardVault && typeof data.cardVault === 'object') {
           const nextBlob = data.cardVault as VaultBlob

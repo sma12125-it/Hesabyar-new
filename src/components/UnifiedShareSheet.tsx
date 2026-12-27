@@ -35,6 +35,7 @@ export interface ShareTargetItem {
   principal?: number
   annualRatePercent?: number
   items?: InstallmentItem[]
+  shareId?: string
   details?: Record<string, unknown>
 }
 
@@ -74,7 +75,7 @@ export function UnifiedShareSheet({
 
   const refreshList = async () => {
     try {
-      const list = await getSharedUsers(kind, item.id)
+      const list = await getSharedUsers(kind, item.id, { shareId: item.shareId })
       setSharedUsers(list)
     } finally {
       setLoading(false)
@@ -85,14 +86,14 @@ export function UnifiedShareSheet({
     void refreshList()
 
     const onUpdate = (e: Event) => {
-      const detail = (e as CustomEvent<{ kind: string; id: string }>).detail
-      if (detail && detail.kind === kind && detail.id === item.id) {
+      const detail = (e as CustomEvent<{ kind?: string; id?: string } | undefined>).detail
+      if (!detail || (detail.kind === kind && detail.id === item.id)) {
         void refreshList()
       }
     }
     window.addEventListener('hy-share-assets-updated', onUpdate)
     return () => window.removeEventListener('hy-share-assets-updated', onUpdate)
-  }, [kind, item.id])
+  }, [kind, item.id, item.shareId])
 
   async function handleLookup(overrideInput?: string) {
     const textToSearch = overrideInput ?? searchInput
@@ -109,7 +110,23 @@ export function UnifiedShareSheet({
         return
       }
 
-      if (sharedUsers.some((u) => u.userId === found.userId || u.handle === found.handle)) {
+      const foundId = (found.userId || '').trim().toLowerCase()
+      const foundHandle = (found.handle || '').trim().toLowerCase().replace(/^@+/, '')
+      const foundEmail = (found.email || '').trim().toLowerCase()
+      if (
+        sharedUsers.some((u) => {
+          const uId = (u.userId || '').trim().toLowerCase()
+          const uHandle = (u.handle || '').trim().toLowerCase().replace(/^@+/, '')
+          const uEmail = (u.email || '').trim().toLowerCase()
+          return (
+            (foundId && uId && foundId === uId) ||
+            (foundHandle && uHandle && foundHandle === uHandle) ||
+            (foundEmail && uEmail && foundEmail === uEmail) ||
+            (foundHandle && uId && foundHandle === uId) ||
+            (foundId && uHandle && foundId === uHandle)
+          )
+        })
+      ) {
         setErrorMsg(`این کاربر قبلاً به لیست اعضای مجاز این ${meta.noun} اضافه شده است.`)
         return
       }
@@ -481,17 +498,25 @@ export function UnifiedShareSheet({
 
                     <div className="sh-user-info">
                       <strong>{user.displayName}</strong>
-                      <span className="sh-handle" dir="ltr">@{user.handle}</span>
-                      <span className="sh-id" dir="ltr">ID: {user.userId}</span>
+                      <span className="sh-handle" dir="ltr">
+                        {user.email && user.legacyLedger ? user.email : `@${user.handle}`}
+                      </span>
+                      <span className="sh-id" dir="ltr">
+                        {user.legacyLedger ? 'اشتراک ابری قبلی' : `ID: ${user.userId}`}
+                      </span>
                     </div>
 
-                    <button
-                      type="button"
-                      className="qe-inline-btn is-danger is-sm"
-                      onClick={() => void handleRevoke(user)}
-                    >
-                      حذف دسترسی
-                    </button>
+                    {user.legacyLedger ? (
+                      <span className="sh-verified-badge">عضو قبلی</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="qe-inline-btn is-danger is-sm"
+                        onClick={() => void handleRevoke(user)}
+                      >
+                        حذف دسترسی
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>

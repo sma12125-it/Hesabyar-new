@@ -19,6 +19,8 @@ import { SharedAssetDetailSheet } from '../components/SharedAssetDetailSheet'
 import { notifyUser } from '../lib/sync'
 import { usePointerReorder } from '../hooks/usePointerReorder'
 import { AppPageHeader } from '../components/AppPageHeader'
+import { SortMenuButton } from '../components/SortMenuButton'
+import { persistSavedFilter } from '../lib/savedFilters'
 import type { Account, AccountClassification, BankCard } from '../types'
 
 type AccountSortMode = 'balance-desc' | 'balance-asc' | 'usage' | 'name' | 'manual'
@@ -122,20 +124,21 @@ export function AccountsPage({
   )
 
   useEffect(() => {
-    try {
-      localStorage.setItem('hy_filter_accounts_v1', JSON.stringify(accountFilter))
-    } catch {
-      /* ignore */
-    }
+    persistSavedFilter('hy_filter_accounts_v1', accountFilter)
   }, [accountFilter])
 
   useEffect(() => {
-    try {
-      localStorage.setItem('hy_filter_cards_v1', JSON.stringify(cardFilter))
-    } catch {
-      /* ignore */
-    }
+    persistSavedFilter('hy_filter_cards_v1', cardFilter)
   }, [cardFilter])
+
+  useEffect(() => {
+    const onFiltersUpdated = () => {
+      setAccountFilter(loadSavedFilter<AccountFilterAttr>('hy_filter_accounts_v1'))
+      setCardFilter(loadSavedFilter<CardFilterAttr>('hy_filter_cards_v1'))
+    }
+    window.addEventListener('hy-filters-updated', onFiltersUpdated)
+    return () => window.removeEventListener('hy-filters-updated', onFiltersUpdated)
+  }, [])
 
   useEffect(() => {
     if (!accountFilterMenuOpen && !cardFilterMenuOpen) return
@@ -731,15 +734,16 @@ export function AccountsPage({
             <div className="home-controls-anchor">
               <button
                 type="button"
-                className={`chq-filter-btn${activeAccountFilterCount > 0 ? ' is-active' : ''}`}
+                className={`chq-filter-btn is-icon-only${activeAccountFilterCount > 0 || accountFilterMenuOpen ? ' is-active' : ''}`}
                 aria-haspopup="menu"
                 aria-expanded={accountFilterMenuOpen}
+                aria-label="فیلتر حساب‌ها"
+                title="فیلتر حساب‌ها"
                 onClick={() => setAccountFilterMenuOpen((v) => !v)}
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
                 </svg>
-                <span>فیلتر</span>
                 {activeAccountFilterCount > 0 ? (
                   <span className="chq-filter-badge tabular-nums">{toFaDigits(activeAccountFilterCount)}</span>
                 ) : null}
@@ -806,15 +810,16 @@ export function AccountsPage({
             <div className="home-controls-anchor">
               <button
                 type="button"
-                className={`chq-filter-btn${activeCardFilterCount > 0 ? ' is-active' : ''}`}
+                className={`chq-filter-btn is-icon-only${activeCardFilterCount > 0 || cardFilterMenuOpen ? ' is-active' : ''}`}
                 aria-haspopup="menu"
                 aria-expanded={cardFilterMenuOpen}
+                aria-label="فیلتر کارت‌ها"
+                title="فیلتر کارت‌ها"
                 onClick={() => setCardFilterMenuOpen((v) => !v)}
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
                 </svg>
-                <span>فیلتر</span>
                 {activeCardFilterCount > 0 ? (
                   <span className="chq-filter-badge tabular-nums">{toFaDigits(activeCardFilterCount)}</span>
                 ) : null}
@@ -883,49 +888,34 @@ export function AccountsPage({
             </div>
           )}
 
-          <label className="acc-sort-control">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M3 6h18" />
-              <path d="M7 12h10" />
-              <path d="M10 18h4" />
-            </svg>
-            {subTab === 'accounts' ? (
-              <select
-                className="acc-sort-select"
-                value={accountSort}
-                onChange={(e) => handleAccountSortChange(e.target.value as AccountSortMode)}
-                aria-label="مرتب‌سازی حساب‌ها"
-              >
-                <option value="balance-desc">بیشترین موجودی</option>
-                <option value="balance-asc">کمترین موجودی</option>
-                <option value="usage">پرکاربردترین</option>
-                <option value="name">حروف الفبا</option>
-                <option value="manual">جابه‌جایی دستی</option>
-              </select>
-            ) : (
-              <select
-                className="acc-sort-select"
-                value={cardSort}
-                onChange={(e) => handleCardSortChange(e.target.value as CardSortMode)}
-                aria-label="مرتب‌سازی کارت‌ها"
-              >
-                <option value="default">پیش‌فرض</option>
-                <option value="expiry">تاریخ انقضا</option>
-                <option value="name">نام بانک و دارنده</option>
-                <option value="manual">جابه‌جایی دستی</option>
-              </select>
-            )}
-          </label>
+          {subTab === 'accounts' ? (
+            <SortMenuButton<AccountSortMode>
+              value={accountSort}
+              defaultValue="balance-desc"
+              label="مرتب‌سازی حساب‌ها"
+              onChange={handleAccountSortChange}
+              options={[
+                { value: 'balance-desc', label: 'بیشترین موجودی', tone: '#0d9488' },
+                { value: 'balance-asc', label: 'کمترین موجودی', tone: '#2563eb' },
+                { value: 'usage', label: 'پرکاربردترین', tone: '#7c3aed' },
+                { value: 'name', label: 'حروف الفبا', tone: '#d97706' },
+                { value: 'manual', label: 'جابه‌جایی دستی', tone: '#64748b' },
+              ]}
+            />
+          ) : (
+            <SortMenuButton<CardSortMode>
+              value={cardSort}
+              defaultValue="default"
+              label="مرتب‌سازی کارت‌ها"
+              onChange={handleCardSortChange}
+              options={[
+                { value: 'default', label: 'پیش‌فرض', tone: '#0d9488' },
+                { value: 'expiry', label: 'تاریخ انقضا', tone: '#d97706' },
+                { value: 'name', label: 'نام بانک و دارنده', tone: '#2563eb' },
+                { value: 'manual', label: 'جابه‌جایی دستی', tone: '#64748b' },
+              ]}
+            />
+          )}
         </div>
       </div>
 

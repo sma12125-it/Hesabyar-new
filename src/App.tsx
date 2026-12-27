@@ -170,6 +170,7 @@ function Shell() {
             name: acc.name,
             balance: acc.balance,
             accountNumber: acc.accountNumber,
+            shareId: acc.shareId,
           },
         })
       }

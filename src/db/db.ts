@@ -258,7 +258,7 @@ const TRACKED_ROW_KEYS: Record<string, string> = {
   chequeBooks: 'chequeBooks',
   debts: 'debts',
 }
-const TRACKED_SCALAR_KEYS = new Set(['reminders', 'currencyUnit', 'cardVault'])
+const TRACKED_SCALAR_KEYS = new Set(['reminders', 'currencyUnit', 'cardVault', 'savedFilters'])
 
 let bookkeepingMute = 0
 

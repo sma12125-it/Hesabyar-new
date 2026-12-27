@@ -15,6 +15,7 @@ export interface SharedUserProfile {
   avatarUrl?: string
   email?: string
   sharedAt: string
+  legacyLedger?: boolean
 }
 
 export interface IncomingSharedAsset {
@@ -371,24 +372,58 @@ export async function lookupUserByIdOrHandle(rawInput: string): Promise<SharedUs
   return null
 }
 
+function sameShareUser(a: SharedUserProfile, b: SharedUserProfile): boolean {
+  const aId = (a.userId || '').trim().toLowerCase()
+  const bId = (b.userId || '').trim().toLowerCase()
+  const aHandle = (a.handle || '').trim().toLowerCase().replace(/^@+/, '')
+  const bHandle = (b.handle || '').trim().toLowerCase().replace(/^@+/, '')
+  const aEmail = (a.email || '').trim().toLowerCase()
+  const bEmail = (b.email || '').trim().toLowerCase()
+
+  if (aId && bId && aId === bId) return true
+  if (aHandle && bHandle && aHandle === bHandle) return true
+  if (aEmail && bEmail && aEmail === bEmail) return true
+  if (aId && bHandle && aId === bHandle) return true
+  if (aHandle && bId && aHandle === bId) return true
+  return false
+}
+
 /**
  * Gets the list of shared users for a specific asset.
- * Merges server, Supabase cloud shares, and local storage so members are never lost when reopened.
+ * Merges server, Supabase cloud shares, legacy shared ledger members, and local storage
+ * so previously shared members are always visible and never duplicated when reopened.
  */
-export async function getSharedUsers(kind: ShareAssetKind, id: string): Promise<SharedUserProfile[]> {
+export async function getSharedUsers(
+  kind: ShareAssetKind,
+  id: string,
+  options?: { shareId?: string },
+): Promise<SharedUserProfile[]> {
   const cleanId = String(id).trim()
   const stored = (await safeGetKv<SharedUserProfile[]>(shareKey(kind, cleanId))) || []
   const merged: SharedUserProfile[] = []
 
   const pushUnique = (u: SharedUserProfile) => {
-    const uId = (u.userId || '').trim().toLowerCase()
-    const uHandle = (u.handle || '').trim().toLowerCase().replace(/^@+/, '')
-    const exists = merged.some((m) => {
-      const mId = (m.userId || '').trim().toLowerCase()
-      const mHandle = (m.handle || '').trim().toLowerCase().replace(/^@+/, '')
-      return (uId && mId && uId === mId) || (uHandle && mHandle && uHandle === mHandle)
-    })
-    if (!exists) merged.push(u)
+    const idx = merged.findIndex((m) => sameShareUser(m, u))
+    if (idx === -1) {
+      merged.push(u)
+      return
+    }
+    const cur = merged[idx]
+    // Preserve richer non-handle userId, displayName, email, and avatar when merging sources
+    const curIdIsHandle =
+      Boolean(cur.handle) && cur.userId.toLowerCase() === cur.handle.toLowerCase().replace(/^@+/, '')
+    const uIdIsHandle =
+      Boolean(u.handle) && u.userId.toLowerCase() === u.handle.toLowerCase().replace(/^@+/, '')
+    merged[idx] = {
+      ...cur,
+      ...u,
+      userId: !uIdIsHandle && u.userId ? u.userId : curIdIsHandle ? u.userId || cur.userId : cur.userId,
+      handle: cur.handle || u.handle,
+      displayName: cur.displayName && cur.displayName !== cur.handle ? cur.displayName : u.displayName || cur.displayName,
+      avatarUrl: cur.avatarUrl || u.avatarUrl,
+      email: cur.email || u.email,
+      legacyLedger: cur.legacyLedger && u.legacyLedger,
+    }
   }
 
   try {
@@ -402,10 +437,21 @@ export async function getSharedUsers(kind: ShareAssetKind, id: string): Promise<
     }
   } catch {}
 
-  // Also merge outgoing shares from Supabase sharedAssetViews()
+  // Also merge outgoing shares from Supabase sharedAssetViews() (refreshing from cloud if signed in)
   try {
-    const { sharedAssetViews } = await import('./shareInbox')
-    const cloudOutgoing = sharedAssetViews().filter(
+    const { replaceSharedAssets, sharedAssetViews } = await import('./shareInbox')
+    let allCloud = sharedAssetViews()
+    const session = loadSession()
+    if (session?.accessToken && allCloud.length === 0) {
+      const { listSharedAssets } = await import('./profileApi')
+      const fresh = await listSharedAssets().catch(() => [])
+      if (fresh.length > 0) {
+        allCloud = fresh
+        replaceSharedAssets(fresh)
+        await safeSetKv('sharedAssets', fresh)
+      }
+    }
+    const cloudOutgoing = allCloud.filter(
       (item) => item.mine && item.kind === kind && String(item.localId).trim() === cleanId,
     )
     for (const item of cloudOutgoing) {
@@ -418,6 +464,31 @@ export async function getSharedUsers(kind: ShareAssetKind, id: string): Promise<
       })
     }
   } catch {}
+
+  // Also include members of legacy shared_ledgers accounts so previous shares remain visible
+  if (kind === 'account' && options?.shareId && !options.shareId.startsWith('share_') && !options.shareId.startsWith('cloud:')) {
+    try {
+      const session = loadSession()
+      if (session?.accessToken) {
+        const { listShareMembers } = await import('./share')
+        const members = await listShareMembers(options.shareId)
+        const myEmail = (session.email || '').trim().toLowerCase()
+        for (const m of members) {
+          const emailClean = (m.email || '').trim().toLowerCase()
+          if (!emailClean || emailClean === myEmail || m.role === 'owner') continue
+          const handleGuess = emailClean.split('@')[0] || emailClean
+          pushUnique({
+            userId: emailClean,
+            handle: handleGuess,
+            displayName: m.email,
+            email: m.email,
+            sharedAt: new Date().toISOString(),
+            legacyLedger: true,
+          })
+        }
+      }
+    } catch {}
+  }
 
   for (const loc of stored) pushUnique(loc)
 
@@ -456,7 +527,7 @@ export async function addSharedUser(
   const current = await getSharedUsers(kind, cleanId)
 
   // Enforce maximum 10 users limit
-  if (current.length >= 10 && !current.some((u) => u.userId === user.userId || u.handle === user.handle)) {
+  if (current.length >= 10 && !current.some((u) => sameShareUser(u, user))) {
     throw new Error('امکان اشتراک‌گذاری حداکثر با ۱۰ کاربر وجود دارد. سقف ۱۰ کاربر تکمیل شده است.')
   }
 
@@ -569,12 +640,8 @@ export async function addSharedUser(
     throw new Error(cloudError || apiError || 'ثبت اشتراک‌گذاری در سرور ناموفق بود')
   }
 
-  // 3. Update local state
-  const filtered = current.filter(
-    (u) =>
-      u.userId.toLowerCase() !== user.userId.toLowerCase() &&
-      u.handle.toLowerCase().replace(/^@+/, '') !== cleanHandle,
-  )
+  // 3. Update local state (deduplicated across userId, handle, and email)
+  const filtered = current.filter((u) => !sameShareUser(u, user))
   const updated: SharedUserProfile[] = [
     {
       ...user,
@@ -815,7 +882,12 @@ export async function fetchIncomingShares(): Promise<IncomingSharedAsset[]> {
       const cloudShareId = `cloud:${row.id}`
       const ownerId = row.handle || 'cloud_owner'
       const k = seenKey(row.kind, row.localId, ownerId)
-      if (seen.has(k)) continue
+      const assetDup = results.some(
+        (existing) =>
+          existing.assetKind === row.kind &&
+          String(existing.assetId).trim().toLowerCase() === String(row.localId).trim().toLowerCase(),
+      )
+      if (seen.has(k) || assetDup) continue
       seen.add(k)
       const p = (row.payload ?? {}) as Record<string, unknown>
       const name = String(p.name || p.bankName || p.party || 'دارایی مشترک')

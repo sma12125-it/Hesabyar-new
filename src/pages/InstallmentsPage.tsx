@@ -4,6 +4,8 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { dueReminderLines, notifyReminders } from '../lib/reminders'
 import { useExtras } from '../store/Extras'
 import { AppPageHeader } from '../components/AppPageHeader'
+import { SortMenuButton } from '../components/SortMenuButton'
+import { persistSavedFilter } from '../lib/savedFilters'
 import { formatPersianDateFull } from '../lib/dates'
 import {
   debtNextDueDate,
@@ -205,11 +207,7 @@ export function InstallmentsPage({
   })
 
   useEffect(() => {
-    try {
-      localStorage.setItem('hy_filter_cheques', JSON.stringify(chequeFilters))
-    } catch {
-      /* ignore */
-    }
+    persistSavedFilter('hy_filter_cheques', chequeFilters)
   }, [chequeFilters])
 
   // Long-press pointer tracking for cheques & chequebooks
@@ -310,20 +308,31 @@ export function InstallmentsPage({
   })
 
   useEffect(() => {
-    try {
-      localStorage.setItem('hy_filter_debts', JSON.stringify(debtFilters))
-    } catch {
-      /* ignore */
-    }
+    persistSavedFilter('hy_filter_debts', debtFilters)
   }, [debtFilters])
 
   useEffect(() => {
-    try {
-      localStorage.setItem('hy_filter_plans', JSON.stringify(planFilters))
-    } catch {
-      /* ignore */
-    }
+    persistSavedFilter('hy_filter_plans', planFilters)
   }, [planFilters])
+
+  useEffect(() => {
+    const readArray = <T extends string>(key: string): T[] => {
+      try {
+        const raw = localStorage.getItem(key)
+        const parsed = raw ? JSON.parse(raw) : []
+        return Array.isArray(parsed) ? (parsed as T[]) : []
+      } catch {
+        return []
+      }
+    }
+    const onFiltersUpdated = () => {
+      setChequeFilters(readArray<ChequeFilterKey>('hy_filter_cheques'))
+      setDebtFilters(readArray<DebtFilterKey>('hy_filter_debts'))
+      setPlanFilters(readArray<PlanFilterKey>('hy_filter_plans'))
+    }
+    window.addEventListener('hy-filters-updated', onFiltersUpdated)
+    return () => window.removeEventListener('hy-filters-updated', onFiltersUpdated)
+  }, [])
 
   const toggleDebtFilter = (key: DebtFilterKey) => {
     setDebtFilters((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))
@@ -1703,15 +1712,16 @@ export function InstallmentsPage({
               <div className="home-controls-anchor">
                 <button
                   type="button"
-                  className={`chq-filter-btn${planFilters.length > 0 ? ' is-active' : ''}`}
+                  className={`chq-filter-btn is-icon-only${planFilters.length > 0 || planFilterMenuOpen ? ' is-active' : ''}`}
                   aria-haspopup="menu"
                   aria-expanded={planFilterMenuOpen}
+                  aria-label="فیلتر اقساط"
+                  title="فیلتر اقساط"
                   onClick={() => setPlanFilterMenuOpen((v) => !v)}
                 >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
                   </svg>
-                  <span>فیلتر اقساط</span>
                   {planFilters.length > 0 ? (
                     <span className="chq-filter-badge tabular-nums">{toFaDigits(planFilters.length)}</span>
                   ) : null}
@@ -1772,24 +1782,18 @@ export function InstallmentsPage({
                 ) : null}
               </div>
 
-              <label className="acc-sort-control">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 6h18" />
-                  <path d="M7 12h10" />
-                  <path d="M10 18h4" />
-                </svg>
-                <select
-                  className="acc-sort-select"
-                  value={planSort}
-                  onChange={(e) => setPlanSort(e.target.value as 'due-date' | 'overdue' | 'amount' | 'manual')}
-                  aria-label="مرتب‌سازی اقساط"
-                >
-                  <option value="due-date">نزدیک‌ترین سررسید</option>
-                  <option value="overdue">بیشترین معوق</option>
-                  <option value="amount">مبلغ قسط</option>
-                  <option value="manual">جابه‌جایی دستی</option>
-                </select>
-              </label>
+              <SortMenuButton<'due-date' | 'overdue' | 'amount' | 'manual'>
+                value={planSort}
+                defaultValue="due-date"
+                label="مرتب‌سازی اقساط"
+                onChange={setPlanSort}
+                options={[
+                  { value: 'due-date', label: 'نزدیک‌ترین سررسید', tone: '#0d9488' },
+                  { value: 'overdue', label: 'بیشترین معوق', tone: '#e11d48' },
+                  { value: 'amount', label: 'مبلغ قسط', tone: '#2563eb' },
+                  { value: 'manual', label: 'جابه‌جایی دستی', tone: '#64748b' },
+                ]}
+              />
             </div>
           ) : null}
 
@@ -1954,15 +1958,16 @@ export function InstallmentsPage({
               <div className="home-controls-anchor">
                 <button
                   type="button"
-                  className={`chq-filter-btn${debtFilters.length > 0 ? ' is-active' : ''}`}
+                  className={`chq-filter-btn is-icon-only${debtFilters.length > 0 || debtFilterMenuOpen ? ' is-active' : ''}`}
                   aria-haspopup="menu"
                   aria-expanded={debtFilterMenuOpen}
+                  aria-label="فیلتر بدهی و طلب"
+                  title="فیلتر بدهی و طلب"
                   onClick={() => setDebtFilterMenuOpen((v) => !v)}
                 >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
                   </svg>
-                  <span>فیلتر وضعیت</span>
                   {debtFilters.length > 0 ? (
                     <span className="chq-filter-badge tabular-nums">{toFaDigits(debtFilters.length)}</span>
                   ) : null}
@@ -2023,24 +2028,18 @@ export function InstallmentsPage({
                 ) : null}
               </div>
 
-              <label className="acc-sort-control">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 6h18" />
-                  <path d="M7 12h10" />
-                  <path d="M10 18h4" />
-                </svg>
-                <select
-                  className="acc-sort-select"
-                  value={debtSort}
-                  onChange={(e) => setDebtSort(e.target.value as 'due-date' | 'overdue' | 'amount' | 'manual')}
-                  aria-label="مرتب‌سازی بدهی و طلب"
-                >
-                  <option value="due-date">نزدیک‌ترین سررسید</option>
-                  <option value="overdue">بیشترین معوق</option>
-                  <option value="amount">مبلغ کل</option>
-                  <option value="manual">جابه‌جایی دستی</option>
-                </select>
-              </label>
+              <SortMenuButton<'due-date' | 'overdue' | 'amount' | 'manual'>
+                value={debtSort}
+                defaultValue="due-date"
+                label="مرتب‌سازی بدهی و طلب"
+                onChange={setDebtSort}
+                options={[
+                  { value: 'due-date', label: 'نزدیک‌ترین سررسید', tone: '#0d9488' },
+                  { value: 'overdue', label: 'بیشترین معوق', tone: '#e11d48' },
+                  { value: 'amount', label: 'مبلغ کل', tone: '#2563eb' },
+                  { value: 'manual', label: 'جابه‌جایی دستی', tone: '#64748b' },
+                ]}
+              />
             </div>
           ) : null}
 
@@ -2760,15 +2759,16 @@ export function InstallmentsPage({
                 <div className="home-controls-anchor">
                   <button
                     type="button"
-                    className={`chq-filter-btn${chequeFilters.length > 0 ? ' is-active' : ''}`}
+                    className={`chq-filter-btn is-icon-only${chequeFilters.length > 0 || chequeFilterMenuOpen ? ' is-active' : ''}`}
                     aria-haspopup="menu"
                     aria-expanded={chequeFilterMenuOpen}
+                    aria-label="فیلتر چک‌ها"
+                    title="فیلتر چک‌ها"
                     onClick={() => setChequeFilterMenuOpen((v) => !v)}
                   >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
                     </svg>
-                    <span>فیلتر وضعیت</span>
                     {chequeFilters.length > 0 ? (
                       <span className="chq-filter-badge tabular-nums">{toFaDigits(chequeFilters.length)}</span>
                     ) : null}
@@ -2845,24 +2845,18 @@ export function InstallmentsPage({
                 </div>
 
                 {issuedCheques.length > 0 ? (
-                  <label className="acc-sort-control">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M3 6h18" />
-                      <path d="M7 12h10" />
-                      <path d="M10 18h4" />
-                    </svg>
-                    <select
-                      className="acc-sort-select"
-                      value={chequeSort}
-                      onChange={(e) => setChequeSort(e.target.value as 'due-date' | 'overdue' | 'amount' | 'manual')}
-                      aria-label="مرتب‌سازی چک‌ها"
-                    >
-                      <option value="due-date">سررسید</option>
-                      <option value="overdue">معوق</option>
-                      <option value="amount">مبلغ</option>
-                      <option value="manual">دستی</option>
-                    </select>
-                  </label>
+                  <SortMenuButton<'due-date' | 'overdue' | 'amount' | 'manual'>
+                    value={chequeSort}
+                    defaultValue="due-date"
+                    label="مرتب‌سازی چک‌ها"
+                    onChange={setChequeSort}
+                    options={[
+                      { value: 'due-date', label: 'نزدیک‌ترین سررسید', tone: '#0d9488' },
+                      { value: 'overdue', label: 'بیشترین معوق', tone: '#e11d48' },
+                      { value: 'amount', label: 'مبلغ چک', tone: '#2563eb' },
+                      { value: 'manual', label: 'جابه‌جایی دستی', tone: '#64748b' },
+                    ]}
+                  />
                 ) : null}
               </div>
 
