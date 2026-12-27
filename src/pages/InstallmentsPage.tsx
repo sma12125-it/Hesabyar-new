@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { dueReminderLines, notifyReminders } from '../lib/reminders'
@@ -16,6 +16,15 @@ import {
   normalizeDebtInstallments,
 } from '../lib/debts'
 import { nextPayableItem, overdueCount, paidCount, planBadge } from '../lib/installments'
+import { JALALI_MONTHS, isoToJalali } from '../lib/jalaali'
+import { stepJalaliMonth } from '../lib/dashboardChart'
+import { monthKey } from '../lib/reports'
+import {
+  computeMonthlyObligationsSummary,
+  isDefaultObligationSources,
+  useMonthlyObligationSources,
+} from '../lib/monthlyObligations'
+import { MonthlyObligationFilterButton } from '../components/MonthlyObligationFilterButton'
 import { todayIso } from '../lib/iso'
 import { toFaDigits } from '../lib/money'
 import { notifyUser } from '../lib/sync'
@@ -209,6 +218,19 @@ export function InstallmentsPage({
   useEffect(() => {
     persistSavedFilter('hy_filter_cheques', chequeFilters)
   }, [chequeFilters])
+
+  // Swipeable month state for the Installments & Loans overview dashboard card (matches Home balance card)
+  const [obligationSources, setObligationSources] = useMonthlyObligationSources()
+  const [planMonthOffset, setPlanMonthOffset] = useState(0)
+  const [planSwipeDx, setPlanSwipeDx] = useState(0)
+  const [planSlideAnim, setPlanSlideAnim] = useState<{ seq: number; dir: 'left' | 'right' } | null>(null)
+  const planSwipeRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    swiping: boolean
+    captured: boolean
+  } | null>(null)
 
   // Long-press pointer tracking for cheques & chequebooks
   const longPressTimerRef = useRef<number | null>(null)
@@ -474,10 +496,79 @@ export function InstallmentsPage({
 
   const fixedPlansCount = useMemo(() => activePlans.filter((p) => !isLoanPlan(p)).length, [activePlans])
   const loanPlansCount = useMemo(() => activePlans.filter(isLoanPlan).length, [activePlans])
-  const monthlyPlansTotal = useMemo(
-    () => activePlans.reduce((sum, p) => sum + p.installmentAmount, 0),
-    [activePlans],
+
+  const todayJalali = useMemo(() => isoToJalali(today), [today])
+  const currentPlanYear = todayJalali?.jy ?? 1405
+  const currentPlanMonth = todayJalali?.jm ?? 1
+  const currentPlanFlowKey = `${currentPlanYear}-${String(currentPlanMonth).padStart(2, '0')}`
+  const selectedPlanDate = useMemo(
+    () => stepJalaliMonth(currentPlanYear, currentPlanMonth, planMonthOffset),
+    [currentPlanYear, currentPlanMonth, planMonthOffset],
   )
+  const selectedPlanFlowKey = `${selectedPlanDate.year}-${String(selectedPlanDate.month).padStart(2, '0')}`
+  const selectedPlanMonthName = JALALI_MONTHS[selectedPlanDate.month - 1] ?? ''
+  const selectedPlanMonthLabel =
+    selectedPlanDate.year === currentPlanYear
+      ? selectedPlanMonthName
+      : `${selectedPlanMonthName} ${toFaDigits(selectedPlanDate.year)}`
+  const isShiftedPlanMonth = planMonthOffset !== 0
+
+  // Exact monthly obligations matching Home KPI buying power & monthly widget using the shared filter
+  const isDefaultOblSources = isDefaultObligationSources(obligationSources)
+
+  const computeMonthPlanStats = (flowKey: string) => {
+    const summary = computeMonthlyObligationsSummary({
+      flowKey,
+      sources: obligationSources,
+      plans,
+      items,
+      debts,
+      cheques,
+    })
+    const progressPct =
+      summary.totalCount > 0
+        ? Math.min(100, Math.round((summary.paidCount / summary.totalCount) * 100))
+        : 0
+
+    let settledCount = 0
+    for (const plan of plans) {
+      const pItems = items.filter((i) => i.planId === plan.id)
+      const isFullySettled =
+        pItems.length > 0 && pItems.every((i) => i.status === 'paid')
+      if (!isFullySettled) continue
+      const sortedByDue = [...pItems].sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+      const lastDue = sortedByDue[sortedByDue.length - 1]?.dueDate
+      const lastPaid = pItems
+        .map((i) => i.paidAt)
+        .filter((d): d is string => Boolean(d))
+        .sort()
+        .pop()
+      const settleDate = lastPaid ?? lastDue
+      if (settleDate && monthKey(settleDate) === flowKey) {
+        settledCount += 1
+      }
+    }
+
+    return {
+      dueTotal: summary.total,
+      paidItemsCount: summary.paidCount,
+      totalItemsCount: summary.totalCount,
+      progressPct,
+      duePlanCount: summary.dueEntityCount,
+      settledCount,
+    }
+  }
+
+  const currentMonthPlanStats = useMemo(
+    () => computeMonthPlanStats(currentPlanFlowKey),
+    [items, plans, debts, cheques, obligationSources, currentPlanFlowKey],
+  )
+  const selectedMonthPlanStats = useMemo(
+    () => computeMonthPlanStats(selectedPlanFlowKey),
+    [items, plans, debts, cheques, obligationSources, selectedPlanFlowKey],
+  )
+  const monthlyPlansTotal = currentMonthPlanStats.dueTotal
+
   const totalOverduePlansCount = useMemo(
     () =>
       activePlans.reduce((sum, p) => {
@@ -486,6 +577,80 @@ export function InstallmentsPage({
       }, 0),
     [activePlans, items, today],
   )
+
+  const stepPlanMonth = (delta: number, dir: 'left' | 'right') => {
+    setPlanMonthOffset((o) => o + delta)
+    setPlanSlideAnim((prev) => ({ seq: (prev?.seq ?? 0) + 1, dir }))
+  }
+
+  const resetPlanMonth = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation()
+    const dir: 'left' | 'right' = planMonthOffset > 0 ? 'left' : 'right'
+    setPlanMonthOffset(0)
+    setPlanSlideAnim((prev) => ({ seq: (prev?.seq ?? 0) + 1, dir }))
+  }
+
+  const handlePlanPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return
+    planSwipeRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      swiping: false,
+      captured: false,
+    }
+  }
+
+  const handlePlanPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const st = planSwipeRef.current
+    if (!st || st.pointerId !== e.pointerId) return
+    const dx = e.clientX - st.startX
+    const dy = e.clientY - st.startY
+    if (!st.swiping) {
+      if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+        planSwipeRef.current = null
+        setPlanSwipeDx(0)
+        return
+      }
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        st.swiping = true
+        if (!st.captured) {
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            st.captured = true
+          } catch {
+            // ignore capture errors
+          }
+        }
+      } else {
+        return
+      }
+    }
+    setPlanSwipeDx(Math.max(-32, Math.min(32, dx)))
+  }
+
+  const finishPlanPointer = (e: ReactPointerEvent<HTMLDivElement>, cancelled = false) => {
+    const st = planSwipeRef.current
+    if (!st || st.pointerId !== e.pointerId) return
+    const dx = e.clientX - st.startX
+    const wasSwiping = st.swiping
+    if (st.captured) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      } catch {
+        // ignore release errors
+      }
+    }
+    planSwipeRef.current = null
+    setPlanSwipeDx(0)
+    if (wasSwiping && !cancelled) {
+      if (dx <= -32) {
+        stepPlanMonth(-1, 'left')
+      } else if (dx >= 32) {
+        stepPlanMonth(1, 'right')
+      }
+    }
+  }
 
   function movePlanUp(id: string) {
     const currentList = activePlans.map((p) => p.id)
@@ -1201,15 +1366,10 @@ export function InstallmentsPage({
           : 'تعهدات'
 
   const monthlyPlansParts = splitMoneyText(formatMoney(monthlyPlansTotal))
-  const totalPlansInstallmentsCount = activePlans.reduce((sum, p) => sum + p.totalCount, 0)
-  const totalPlansPaidCount = activePlans.reduce(
-    (sum, p) => sum + paidCount(items.filter((i) => i.planId === p.id), today),
-    0,
-  )
-  const overallPlansPct =
-    totalPlansInstallmentsCount > 0
-      ? Math.min(100, Math.round((totalPlansPaidCount / totalPlansInstallmentsCount) * 100))
-      : 0
+  const selectedMonthPlansParts = splitMoneyText(formatMoney(selectedMonthPlanStats.dueTotal))
+  const totalPlansInstallmentsCount = currentMonthPlanStats.totalItemsCount
+  const totalPlansPaidCount = currentMonthPlanStats.paidItemsCount
+  const overallPlansPct = currentMonthPlanStats.progressPct
   const pendingChequesCount = activeCheques.filter((c) => c.status === 'pending').length
 
   return (
@@ -1506,7 +1666,9 @@ export function InstallmentsPage({
               </div>
 
               <div className="ins-hub-hero-metric">
-                <span className="ins-hub-metric-label">مجموع قسط ماهانه</span>
+                <span className="ins-hub-metric-label">
+                  {isDefaultOblSources ? 'مجموع قسط ماهانه' : 'مجموع تعهدات ماهانه'}
+                </span>
                 <div className="ins-hub-metric-value">
                   <strong>{monthlyPlansParts.value}</strong>
                   {monthlyPlansParts.unit ? <small>{monthlyPlansParts.unit}</small> : null}
@@ -1644,48 +1806,114 @@ export function InstallmentsPage({
         </section>
       ) : activeTab === 'plans' ? (
         <section aria-label="اقساط و وام‌ها">
-          {/* Overview Dashboard Card (same style as Debts & Cheques) */}
-          <div className="ins-overview-shell">
-            <div className="ins-kpi-pair">
-              <div className="ins-kpi-card is-teal">
-                <div className="ins-kpi-head">
-                  <span className="ins-kpi-ico" aria-hidden="true">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="4" width="18" height="18" rx="3" />
-                      <path d="M16 2v4M8 2v4M3 10h18" />
-                    </svg>
+          {/* Swipeable Overview Dashboard Card (matches Home Balance card month swipe) */}
+          <div
+            className={`ins-overview-shell ins-overview-swipeable${isShiftedPlanMonth ? ' is-shifted' : ''}`}
+            tabIndex={0}
+            aria-label={`داشبورد اقساط ${selectedPlanMonthLabel}، برای ماه قبل یا بعد به چپ و راست بکشید`}
+            onPointerDown={handlePlanPointerDown}
+            onPointerMove={handlePlanPointerMove}
+            onPointerUp={(e) => finishPlanPointer(e, false)}
+            onPointerCancel={(e) => finishPlanPointer(e, true)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') {
+                e.preventDefault()
+                stepPlanMonth(-1, 'left')
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault()
+                stepPlanMonth(1, 'right')
+              }
+            }}
+          >
+            <div className="ins-overview-stage-clip">
+              <div
+                key={`plan-ov-${planSlideAnim?.seq ?? 0}`}
+                className={`ins-overview-stage${
+                  planSwipeDx
+                    ? ' is-dragging'
+                    : planSlideAnim
+                      ? planSlideAnim.dir === 'left'
+                        ? ' is-slide-from-right'
+                        : ' is-slide-from-left'
+                      : ''
+                }`}
+                style={planSwipeDx ? { transform: `translateX(${planSwipeDx}px)` } : undefined}
+              >
+                <div className="ins-kpi-pair">
+                  <div className="ins-kpi-card is-teal">
+                    <div className="ins-kpi-head ins-kpi-head-spread">
+                      <span className="ins-kpi-head-main">
+                        <span className="ins-kpi-ico" aria-hidden="true">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                            <rect x="3" y="4" width="18" height="18" rx="3" />
+                            <path d="M16 2v4M8 2v4M3 10h18" />
+                          </svg>
+                        </span>
+                        <span>{isDefaultOblSources ? 'مجموع قسط ماهانه' : 'مجموع تعهدات ماهانه'}</span>
+                        <em className={`home-kpi-month-inline${isShiftedPlanMonth ? ' is-shifted' : ''}`}>
+                        · {selectedPlanMonthLabel}
+                      </em>
+                    </span>
+                    {isShiftedPlanMonth ? (
+                      <button
+                        type="button"
+                        className="home-kpi-reset-btn"
+                        aria-label="بازگشت به ماه جاری"
+                        title="بازگشت به ماه جاری"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={resetPlanMonth}
+                      >
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.3"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="4" width="18" height="17" rx="3" />
+                          <path d="M16 2v4M8 2v4M3 9.5h18" />
+                          <circle cx="12" cy="15" r="1.6" fill="currentColor" stroke="none" />
+                        </svg>
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="ins-kpi-value">
+                    <strong>{selectedMonthPlansParts.value}</strong>
+                    {selectedMonthPlansParts.unit ? <small>{selectedMonthPlansParts.unit}</small> : null}
+                  </div>
+                  <span className="ins-kpi-sub">
+                    {toFaDigits(selectedMonthPlanStats.duePlanCount)} مورد دارای سررسید
                   </span>
-                  <span>مجموع قسط ماهانه</span>
                 </div>
-                <div className="ins-kpi-value">
-                  <strong>{monthlyPlansParts.value}</strong>
-                  {monthlyPlansParts.unit ? <small>{monthlyPlansParts.unit}</small> : null}
+
+                <div className={`ins-kpi-card${!isShiftedPlanMonth && totalOverduePlansCount > 0 ? ' is-rose' : ' is-emerald'}`}>
+                  <div className="ins-kpi-head">
+                    <span className="ins-kpi-ico" aria-hidden="true">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                        <path d="m9 11 3 3L22 4" />
+                      </svg>
+                    </span>
+                    <span>پیشرفت تسویه {isShiftedPlanMonth ? selectedPlanMonthName : ''}</span>
+                  </div>
+                  <div className="ins-kpi-value">
+                    <strong>{toFaDigits(selectedMonthPlanStats.progressPct)}٪</strong>
+                  </div>
+                  <span className="ins-kpi-sub">
+                    {toFaDigits(selectedMonthPlanStats.paidItemsCount)} از {toFaDigits(selectedMonthPlanStats.totalItemsCount)} قسط
+                  </span>
                 </div>
-                <span className="ins-kpi-sub">{toFaDigits(activePlans.length)} مورد فعال</span>
               </div>
 
-              <div className={`ins-kpi-card${totalOverduePlansCount > 0 ? ' is-rose' : ' is-emerald'}`}>
-                <div className="ins-kpi-head">
-                  <span className="ins-kpi-ico" aria-hidden="true">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                      <path d="m9 11 3 3L22 4" />
-                    </svg>
-                  </span>
-                  <span>پیشرفت تسویه</span>
+              <div className="ins-overview-progress">
+                <div className="ins-progress ins-hub-progress">
+                  <span style={{ width: `${selectedMonthPlanStats.progressPct}%` }} />
                 </div>
-                <div className="ins-kpi-value">
-                  <strong>{toFaDigits(overallPlansPct)}٪</strong>
-                </div>
-                <span className="ins-kpi-sub">
-                  {toFaDigits(totalPlansPaidCount)} از {toFaDigits(totalPlansInstallmentsCount)} قسط
-                </span>
               </div>
-            </div>
-
-            <div className="ins-overview-progress">
-              <div className="ins-progress ins-hub-progress">
-                <span style={{ width: `${overallPlansPct}%` }} />
               </div>
             </div>
 
@@ -1696,14 +1924,24 @@ export function InstallmentsPage({
                 <span className={`ins-hub-chip${totalOverduePlansCount > 0 ? ' is-rose' : ' is-muted'}`}>
                   {totalOverduePlansCount > 0 ? `${toFaDigits(totalOverduePlansCount)} معوق` : 'بدون معوق'}
                 </span>
+                <span className={`ins-hub-chip${selectedMonthPlanStats.settledCount > 0 ? ' is-emerald' : ' is-muted'}`}>
+                  ✓ {toFaDigits(selectedMonthPlanStats.settledCount)} تسویه {isShiftedPlanMonth ? selectedPlanMonthName : 'این ماه'}
+                </span>
               </div>
-              <button
-                type="button"
-                className="hy-card-fab-btn tone-plans"
-                onClick={handlePrimaryCreate}
-              >
-                {primaryCtaLabel}
-              </button>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <MonthlyObligationFilterButton
+                  sources={obligationSources}
+                  onChange={setObligationSources}
+                />
+                <button
+                  type="button"
+                  className="hy-card-fab-btn tone-plans"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={handlePrimaryCreate}
+                >
+                  {primaryCtaLabel}
+                </button>
+              </div>
             </div>
           </div>
 

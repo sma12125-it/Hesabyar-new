@@ -4,12 +4,20 @@ import { Link, useNavigate } from 'react-router-dom'
 import { JALALI_MONTHS, isoToJalali } from '../lib/jalaali'
 import {
   buildCategoryMonthlyOverview,
-  buildInstallmentDebtOverview,
   getCategoryMonthTransactions,
   stepJalaliMonth,
   type MonthlyCategoryPoint,
   type MonthlyObligationPoint,
 } from '../lib/dashboardChart'
+import {
+  buildMonthlyObligationsYearSeries,
+  computeMonthlyObligationsSummary,
+  isDefaultObligationSources,
+  monthlyObligationLabel,
+  useMonthlyObligationSources,
+} from '../lib/monthlyObligations'
+import { persistSavedFilter, readLocalSavedFilter } from '../lib/savedFilters'
+import { MonthlyObligationFilterButton } from './MonthlyObligationFilterButton'
 import { categoriesFor } from '../lib/categories'
 import {
   DEFAULT_WIDGET_ORDER,
@@ -78,7 +86,19 @@ export function HomeDashboard({
   const [localHideAmounts] = useState(true)
   const hideAmounts = hideAmountsProp ?? localHideAmounts
   const [showMonthFlowDetail, setShowMonthFlowDetail] = useState(false)
-  const [showCategoriesPie, setShowCategoriesPie] = useState(false)
+  const [showCategoriesPie, setShowCategoriesPie] = useState<boolean>(() =>
+    readLocalSavedFilter<boolean>('hy_home_cat_pie_mode', false),
+  )
+  const [obligationSources, setObligationSources] = useMonthlyObligationSources()
+  const [assetSlideIdx, setAssetSlideIdx] = useState<number>(0)
+  const [assetSwipeDx, setAssetSwipeDx] = useState<number>(0)
+  const assetSwipeRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    swiping: boolean
+    captured: boolean
+  } | null>(null)
   const [flowMonthOffset, setFlowMonthOffset] = useState(0)
   const [flowSwipeDx, setFlowSwipeDx] = useState(0)
   const [flowSlideAnim, setFlowSlideAnim] = useState<{ seq: number; dir: 'left' | 'right' } | null>(null)
@@ -90,6 +110,28 @@ export function HomeDashboard({
     captured: boolean
   } | null>(null)
   const flowSuppressClickRef = useRef(false)
+
+  // Keep expense chart flip state synced with remote cloud filter updates
+  useEffect(() => {
+    const syncPieMode = () => {
+      setShowCategoriesPie(readLocalSavedFilter<boolean>('hy_home_cat_pie_mode', false))
+    }
+    window.addEventListener('hy-filters-updated', syncPieMode)
+    window.addEventListener('storage', syncPieMode)
+    return () => {
+      window.removeEventListener('hy-filters-updated', syncPieMode)
+      window.removeEventListener('storage', syncPieMode)
+    }
+  }, [])
+
+  // Auto-advance the 3-in-1 asset carousel card every 60 seconds when idle
+  useEffect(() => {
+    if (assetSwipeDx !== 0) return
+    const timer = window.setInterval(() => {
+      setAssetSlideIdx((prev) => (prev + 1) % 3)
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [assetSlideIdx, assetSwipeDx])
   const [showAllObligations, setShowAllObligations] = useState(false)
   const [cashflowPeriod, setCashflowPeriod] = useState<CashflowPeriod>('sixMonths')
   const [customStart, setCustomStart] = useState<number>(1)
@@ -816,8 +858,17 @@ export function HomeDashboard({
   )
 
   const obligationOverview = useMemo(
-    () => buildInstallmentDebtOverview(chartYear, chartMonth, items, debts),
-    [chartYear, chartMonth, items, debts],
+    () =>
+      buildMonthlyObligationsYearSeries({
+        selectedYear: chartYear,
+        selectedMonth: chartMonth,
+        sources: obligationSources,
+        plans,
+        items,
+        debts,
+        cheques,
+      }),
+    [chartYear, chartMonth, obligationSources, plans, items, debts, cheques],
   )
 
   const bars = expenseByCategory(transactions, month, customCategories).slice(0, 5)
@@ -976,25 +1027,25 @@ export function HomeDashboard({
         const isLongPct = ringPctRaw > 999
         const pctLabel = hideAmounts ? '•' : isLongPct ? '۹۹۹+٪' : `${toFaDigits(ringPctRaw)}٪`
 
-        // Monthly buying power: Income - (fixed monthly installments + other expenses so far)
-        // Exclude transactions already linked to scheduled items of this month so paid installments aren't double-counted.
-        const validPlanIds = new Set(plans.map((p) => p.id))
-        const scheduledMonthItems = items.filter(
-          (item) => validPlanIds.has(item.planId) && monthKey(item.dueDate) === flowKey,
-        )
-        const scheduledInstallments = scheduledMonthItems.reduce((sum, item) => sum + item.amount, 0)
-        const scheduledPaidTxIds = new Set(
-          scheduledMonthItems
-            .map((item) => item.transactionId)
-            .filter((txId): txId is string => Boolean(txId)),
-        )
+        // Monthly buying power: Income - (selected obligation sources + other expenses so far)
+        // Exclude transactions already linked to items/debts/cheques included above to prevent double-counting.
+        const monthOblSummary = computeMonthlyObligationsSummary({
+          flowKey,
+          sources: obligationSources,
+          plans,
+          items,
+          debts,
+          cheques,
+        })
+        const selectedObligationsTotal = monthOblSummary.total
+        const obligationSourceTitle = monthlyObligationLabel(obligationSources)
         const otherMonthExpenses = transactions.reduce((sum, tx) => {
           if (tx.kind !== 'expense' || monthKey(tx.date) !== flowKey) return sum
-          if (scheduledPaidTxIds.has(tx.id)) return sum
+          if (monthOblSummary.linkedPaidTxIds.has(tx.id)) return sum
           return sum + tx.amount
         }, 0)
-        const buyingPower = flowTotals.income - (scheduledInstallments + otherMonthExpenses)
-        const hasBuyingPowerData = flowHasActivity || scheduledInstallments > 0
+        const buyingPower = flowTotals.income - (selectedObligationsTotal + otherMonthExpenses)
+        const hasBuyingPowerData = flowHasActivity || selectedObligationsTotal > 0
         const isBuyingPowerPositive = buyingPower >= 0
 
         const stepFlowMonth = (delta: number, dir: 'left' | 'right') => {
@@ -1123,58 +1174,131 @@ export function HomeDashboard({
             </button>
           ) : null
 
+        const assetSlides = [
+          {
+            key: 'cash',
+            cls: 'is-cash',
+            label: 'نقدینگی در دسترس',
+            value: displayMoney(cashBalance),
+            sub: `${toFaDigits(cashAccounts.length)} حساب بانکی و نقدی`,
+            icon: (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+                <path d="M16 14h2" />
+              </svg>
+            ),
+          },
+          {
+            key: 'credit',
+            cls: 'is-credit',
+            label: 'اعتبار خرید',
+            value: displayMoney(creditBalance),
+            sub: `${toFaDigits(creditAccounts.length)} حساب اعتباری`,
+            icon: (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2" y="5" width="20" height="14" rx="2" />
+                <path d="M2 10h20" />
+              </svg>
+            ),
+          },
+          {
+            key: 'invest',
+            cls: 'is-invest',
+            label: 'پس‌انداز و سرمایه',
+            value: displayMoney(investmentBalance),
+            sub: `${toFaDigits(investmentAccounts.length)} صندوق / سپرده`,
+            icon: (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+                <polyline points="16 7 22 7 22 13" />
+              </svg>
+            ),
+          },
+        ]
+
+        const handleAssetPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+          if (editModeRef.current) return
+          if (e.button !== 0 && e.pointerType === 'mouse') return
+          e.stopPropagation()
+          assetSwipeRef.current = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            swiping: false,
+            captured: false,
+          }
+        }
+        const handleAssetPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+          const st = assetSwipeRef.current
+          if (!st || st.pointerId !== e.pointerId) return
+          const dx = e.clientX - st.startX
+          const dy = e.clientY - st.startY
+          if (!st.swiping) {
+            if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+              assetSwipeRef.current = null
+              setAssetSwipeDx(0)
+              return
+            }
+            if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+              st.swiping = true
+              e.stopPropagation()
+              if (!st.captured) {
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  st.captured = true
+                } catch {
+                  // ignore
+                }
+              }
+            } else {
+              return
+            }
+          }
+          e.stopPropagation()
+          setAssetSwipeDx(Math.max(-44, Math.min(44, dx)))
+        }
+        const finishAssetPointer = (e: ReactPointerEvent<HTMLDivElement>, cancelled = false) => {
+          const st = assetSwipeRef.current
+          if (!st || st.pointerId !== e.pointerId) return
+          const dx = e.clientX - st.startX
+          const wasSwiping = st.swiping
+          if (st.captured) {
+            try {
+              e.currentTarget.releasePointerCapture(e.pointerId)
+            } catch {
+              // ignore
+            }
+          }
+          assetSwipeRef.current = null
+          setAssetSwipeDx(0)
+          if (wasSwiping && !cancelled) {
+            e.stopPropagation()
+            if (dx <= -32) {
+              setAssetSlideIdx((prev) => (prev + 1) % assetSlides.length)
+            } else if (dx >= 32) {
+              setAssetSlideIdx((prev) => (prev - 1 + assetSlides.length) % assetSlides.length)
+            }
+          }
+        }
+        const activeAsset = assetSlides[assetSlideIdx] ?? assetSlides[0]!
+
         return (
           <section className="home-kpi-showcase" aria-label="شاخص‌های کلیدی مالی">
             <div className="home-kpi-showcase-head">
-              <h2 className="home-kpi-showcase-title">شاخص‌های کلیدی</h2>
-              <span className="home-kpi-showcase-sub">خلاصه دارایی‌ها و تراز {flowMonthLabel}</span>
+              <div className="home-kpi-showcase-title-group">
+                <h2 className="home-kpi-showcase-title">شاخص‌های کلیدی</h2>
+                <span className="home-kpi-showcase-sub">خلاصه دارایی‌ها و تراز {flowMonthLabel}</span>
+              </div>
+              <MonthlyObligationFilterButton
+                sources={obligationSources}
+                onChange={setObligationSources}
+              />
             </div>
 
-            <div className="home-kpis">
-              <div className="home-kpi is-cash">
-                <div className="home-kpi-top-line">
-                  <span className="home-kpi-icon-badge is-cash" aria-hidden="true">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
-                      <path d="M16 14h2" />
-                    </svg>
-                  </span>
-                  <span className="home-kpi-label-text">نقدینگی در دسترس</span>
-                </div>
-                <strong>{displayMoney(cashBalance)}</strong>
-                <small>{toFaDigits(cashAccounts.length)} حساب بانکی و نقدی</small>
-              </div>
-
-              <div className="home-kpi is-credit">
-                <div className="home-kpi-top-line">
-                  <span className="home-kpi-icon-badge is-credit" aria-hidden="true">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="2" y="5" width="20" height="14" rx="2" />
-                      <path d="M2 10h20" />
-                    </svg>
-                  </span>
-                  <span className="home-kpi-label-text">اعتبار خرید</span>
-                </div>
-                <strong>{displayMoney(creditBalance)}</strong>
-                <small>{toFaDigits(creditAccounts.length)} حساب اعتباری</small>
-              </div>
-
-              <div className="home-kpi is-invest">
-                <div className="home-kpi-top-line">
-                  <span className="home-kpi-icon-badge is-invest" aria-hidden="true">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
-                      <polyline points="16 7 22 7 22 13" />
-                    </svg>
-                  </span>
-                  <span className="home-kpi-label-text">پس‌انداز و سرمایه</span>
-                </div>
-                <strong>{displayMoney(investmentBalance)}</strong>
-                <small>{toFaDigits(investmentAccounts.length)} صندوق / سپرده</small>
-              </div>
-
+            <div className="home-kpis-stacked">
+              {/* Row 1 (Full Width): Month Balance + Buying Power (3D Flip) */}
               <div
-                className={`home-kpi-flip-wrap${isShiftedFlowMonth ? ' is-shifted' : ''}`}
+                className={`home-kpi-flip-wrap is-full-row${isShiftedFlowMonth ? ' is-shifted' : ''}`}
                 role="button"
                 tabIndex={0}
                 aria-pressed={showMonthFlowDetail}
@@ -1205,8 +1329,8 @@ export function HomeDashboard({
                 }}
               >
                 <div className={`home-kpi-flip-inner${showMonthFlowDetail ? ' is-flipped' : ''}`}>
-                  {/* Front Face: Net Amount (color-only) + Larger Expense/Income Donut */}
-                  <div className={`home-kpi home-kpi-face home-kpi-front ${isSurplus ? 'is-surplus' : 'is-deficit'}${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
+                  {/* Front Face: Wide Balanced Month Balance + Buying Power + Donut */}
+                  <div className={`home-kpi home-kpi-face home-kpi-front is-wide ${isSurplus ? 'is-surplus' : 'is-deficit'}${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
                     <div
                       key={`f-${stageSeqKey}`}
                       className={`home-kpi-swipe-stage${flowSwipeDx ? ' is-dragging' : frontSlideClass}`}
@@ -1231,142 +1355,199 @@ export function HomeDashboard({
                           <svg
                             className="home-kpi-flip-ico"
                             width="13"
-                          height="13"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.1"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                          <path d="M21 3v5h-5" />
-                          <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
-                          <path d="M8 16H3v5" />
-                        </svg>
-                      </span>
-                    </span>
-
-                    <div className="home-kpi-net-row">
-                      <div className="home-kpi-net-text">
-                        <strong className={isSurplus ? 'up' : 'down'}>{displayMoneyAbs(flowTotals.net)}</strong>
-                        <small className={isSurplus ? 'up' : 'down'}>
-                          {!flowHasActivity
-                            ? `بدون تراکنش ${flowMonthLabel}`
-                            : isSurplus
-                              ? `مازاد ${flowMonthLabel}`
-                              : `کسری ${flowMonthLabel}`}
-                        </small>
-                      </div>
-
-                      <div className="home-kpi-mini-donut" aria-label={`مصرف درآمد ${toFaDigits(ringPctRaw)} درصد`}>
-                        <svg viewBox="0 0 60 60" width="60" height="60">
-                          <circle
-                            cx="30"
-                            cy="30"
-                            r={ringRadius}
+                            height="13"
+                            viewBox="0 0 24 24"
                             fill="none"
-                            stroke="rgba(148, 163, 184, 0.22)"
-                            strokeWidth="4.4"
-                          />
-                          <circle
-                            cx="30"
-                            cy="30"
-                            r={ringRadius}
-                            fill="none"
-                            stroke={ringColor}
-                            strokeWidth="4.4"
+                            stroke="currentColor"
+                            strokeWidth="2.1"
                             strokeLinecap="round"
-                            strokeDasharray={ringCirc}
-                            strokeDashoffset={ringOffset}
-                            transform="rotate(-90 30 30)"
-                            style={{ transition: 'stroke-dashoffset 0.42s ease, stroke 0.25s ease' }}
-                          />
-                        </svg>
-                        <span
-                          className={`home-kpi-donut-pct${isLongPct ? ' is-long' : ''}`}
-                          style={{ color: ringColor }}
-                        >
-                          {pctLabel}
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                            <path d="M21 3v5h-5" />
+                            <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+                            <path d="M8 16H3v5" />
+                          </svg>
                         </span>
-                      </div>
-                    </div>
+                      </span>
 
-                    <div
-                      className={`home-kpi-buying-power${
-                        !hasBuyingPowerData ? ' is-empty' : isBuyingPowerPositive ? ' is-pos' : ' is-neg'
-                      }`}
-                    >
-                      <span className="home-kpi-bp-label">قدرت خرید</span>
-                      <b className="tabular-nums">
-                        {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
-                        {displayMoneyAbs(buyingPower)}
-                      </b>
+                      <div className="home-kpi-net-row is-wide">
+                        <div className="home-kpi-net-text">
+                          <strong className={isSurplus ? 'up' : 'down'}>{displayMoneyAbs(flowTotals.net)}</strong>
+                          <small className={isSurplus ? 'up' : 'down'}>
+                            {!flowHasActivity
+                              ? `بدون تراکنش ${flowMonthLabel}`
+                              : isSurplus
+                                ? `مازاد ${flowMonthLabel}`
+                                : `کسری ${flowMonthLabel}`}
+                          </small>
+                        </div>
+
+                        <div
+                          className={`home-kpi-buying-power is-wide-pill${
+                            !hasBuyingPowerData ? ' is-empty' : isBuyingPowerPositive ? ' is-pos' : ' is-neg'
+                          }`}
+                        >
+                          <span className="home-kpi-bp-label">قدرت خرید</span>
+                          <b className="tabular-nums">
+                            {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
+                            {displayMoneyAbs(buyingPower)}
+                          </b>
+                        </div>
+
+                        <div className="home-kpi-mini-donut" aria-label={`مصرف درآمد ${toFaDigits(ringPctRaw)} درصد`}>
+                          <svg viewBox="0 0 60 60" width="60" height="60">
+                            <circle
+                              cx="30"
+                              cy="30"
+                              r={ringRadius}
+                              fill="none"
+                              stroke="rgba(148, 163, 184, 0.22)"
+                              strokeWidth="4.4"
+                            />
+                            <circle
+                              cx="30"
+                              cy="30"
+                              r={ringRadius}
+                              fill="none"
+                              stroke={ringColor}
+                              strokeWidth="4.4"
+                              strokeLinecap="round"
+                              strokeDasharray={ringCirc}
+                              strokeDashoffset={ringOffset}
+                              transform="rotate(-90 30 30)"
+                              style={{ transition: 'stroke-dashoffset 0.42s ease, stroke 0.25s ease' }}
+                            />
+                          </svg>
+                          <span
+                            className={`home-kpi-donut-pct${isLongPct ? ' is-long' : ''}`}
+                            style={{ color: ringColor }}
+                          >
+                            {pctLabel}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Back Face: Income & Expense Breakdown (swipeable too) */}
-                <div className={`home-kpi home-kpi-face home-kpi-back ${isSurplus ? 'is-surplus' : 'is-deficit'}${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
-                  <div
-                    key={`b-${stageSeqKey}`}
-                    className={`home-kpi-swipe-stage${flowSwipeDx ? ' is-dragging' : backSlideClass}`}
-                    style={flowSwipeDx ? { transform: `translateX(${-flowSwipeDx}px)` } : undefined}
-                  >
-                    <span className="home-kpi-head-row">
-                      <span className="home-kpi-head-title">
-                        <span>تفکیک {flowMonthLabel}</span>
+                  {/* Back Face: Full Breakdown */}
+                  <div className={`home-kpi home-kpi-face home-kpi-back is-wide ${isSurplus ? 'is-surplus' : 'is-deficit'}${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
+                    <div
+                      key={`b-${stageSeqKey}`}
+                      className={`home-kpi-swipe-stage${flowSwipeDx ? ' is-dragging' : backSlideClass}`}
+                      style={flowSwipeDx ? { transform: `translateX(${-flowSwipeDx}px)` } : undefined}
+                    >
+                      <span className="home-kpi-head-row">
+                        <span className="home-kpi-head-title">
+                          <span>تفکیک {flowMonthLabel}</span>
+                        </span>
+                        <span className="home-kpi-head-actions">
+                          {renderResetMonthBtn()}
+                          <svg
+                            className="home-kpi-flip-ico"
+                            width="13"
+                            height="13"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.1"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                            <path d="M21 3v5h-5" />
+                          </svg>
+                        </span>
                       </span>
-                      <span className="home-kpi-head-actions">
-                        {renderResetMonthBtn()}
-                        <svg
-                          className="home-kpi-flip-ico"
-                          width="13"
-                          height="13"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.1"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
+                      <div className="home-kpi-split is-wide-grid">
+                        <div className="home-kpi-split-row is-income">
+                          <span>درآمد</span>
+                          <b className="tabular-nums">{displayMoneyAbs(flowTotals.income)}</b>
+                        </div>
+                        <div className="home-kpi-split-row is-installment">
+                          <span>{obligationSourceTitle}</span>
+                          <b className="tabular-nums">{displayMoneyAbs(selectedObligationsTotal)}</b>
+                        </div>
+                        <div className="home-kpi-split-row is-expense">
+                          <span>سایر هزینه‌ها</span>
+                          <b className="tabular-nums">{displayMoneyAbs(otherMonthExpenses)}</b>
+                        </div>
+                        <div
+                          className={`home-kpi-split-row is-buying-power ${
+                            !hasBuyingPowerData ? 'is-empty' : isBuyingPowerPositive ? 'is-pos' : 'is-neg'
+                          }`}
                         >
-                          <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                          <path d="M21 3v5h-5" />
-                        </svg>
-                      </span>
-                    </span>
-                    <div className="home-kpi-split">
-                      <div className="home-kpi-split-row is-income">
-                        <span>درآمد</span>
-                        <b className="tabular-nums">{displayMoneyAbs(flowTotals.income)}</b>
-                      </div>
-                      <div className="home-kpi-split-row is-installment">
-                        <span>اقساط ثابت ماه</span>
-                        <b className="tabular-nums">{displayMoneyAbs(scheduledInstallments)}</b>
-                      </div>
-                      <div className="home-kpi-split-row is-expense">
-                        <span>سایر هزینه‌ها</span>
-                        <b className="tabular-nums">{displayMoneyAbs(otherMonthExpenses)}</b>
-                      </div>
-                      <div
-                        className={`home-kpi-split-row is-buying-power ${
-                          !hasBuyingPowerData ? 'is-empty' : isBuyingPowerPositive ? 'is-pos' : 'is-neg'
-                        }`}
-                      >
-                        <span>قدرت خرید</span>
-                        <b className="tabular-nums">
-                          {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
-                          {displayMoneyAbs(buyingPower)}
-                        </b>
+                          <span>قدرت خرید</span>
+                          <b className="tabular-nums">
+                            {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
+                            {displayMoneyAbs(buyingPower)}
+                          </b>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
+
+              {/* Row 2 (Full Width): 3-in-1 Swipeable Asset Carousel (Cash / Credit / Savings) */}
+              <div
+                className={`home-kpi home-asset-carousel ${activeAsset.cls}`}
+                role="region"
+                aria-roledescription="carousel"
+                aria-label="دارایی‌ها، اعتبار و سرمایه‌گذاری — برای تعویض کارت به چپ و راست بکشید"
+                tabIndex={0}
+                onPointerDown={handleAssetPointerDown}
+                onPointerMove={handleAssetPointerMove}
+                onPointerUp={(e) => finishAssetPointer(e, false)}
+                onPointerCancel={(e) => finishAssetPointer(e, true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowRight') {
+                    e.preventDefault()
+                    setAssetSlideIdx((prev) => (prev - 1 + assetSlides.length) % assetSlides.length)
+                  } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault()
+                    setAssetSlideIdx((prev) => (prev + 1) % assetSlides.length)
+                  }
+                }}
+              >
+                <div
+                  key={activeAsset.key}
+                  className={`home-asset-slide${assetSwipeDx ? ' is-dragging' : ' is-entering'}`}
+                  style={assetSwipeDx ? { transform: `translateX(${assetSwipeDx}px)` } : undefined}
+                >
+                  <div className="home-asset-slide-main">
+                    <div className="home-kpi-top-line">
+                      <span className={`home-kpi-icon-badge ${activeAsset.cls}`} aria-hidden="true">
+                        {activeAsset.icon}
+                      </span>
+                      <span className="home-kpi-label-text">{activeAsset.label}</span>
+                    </div>
+                    <small>{activeAsset.sub}</small>
+                  </div>
+                  <strong className="home-asset-slide-val">{activeAsset.value}</strong>
+                </div>
+
+                <div className="home-asset-dots" role="tablist" aria-label="انتخاب کارت دارایی">
+                  {assetSlides.map((slide, idx) => (
+                    <button
+                      key={slide.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={idx === assetSlideIdx}
+                      aria-label={slide.label}
+                      className={`home-asset-dot${idx === assetSlideIdx ? ' is-active' : ''}`}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setAssetSlideIdx(idx)
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
-          </div>
           </section>
         )
       }
@@ -1398,11 +1579,18 @@ export function HomeDashboard({
           setChartYear(next.year)
           setChartMonth(next.month)
         }
+        const isDefaultSrc = isDefaultObligationSources(obligationSources)
         return (
           <section className="home-card lg">
             <header style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }}>
               <div>
-                <h2>{chartMode === 'monthly' ? 'اقساط و بدهی‌های ماهانه' : 'وضعیت کلی اقساط'}</h2>
+                <h2>
+                  {chartMode === 'monthly'
+                    ? isDefaultSrc
+                      ? 'اقساط ماهانه'
+                      : 'تعهدات ماهانه'
+                    : 'وضعیت کلی اقساط'}
+                </h2>
                 <p>
                   {chartMode === 'monthly' ? (
                     <>
@@ -1414,9 +1602,13 @@ export function HomeDashboard({
                 </p>
               </div>
 
-              {/* Month / Year selector — shown ONLY in monthly tab */}
+              {/* Month / Year selector + Source Filter — shown in monthly tab */}
               {chartMode === 'monthly' ? (
-                <div className="hy-month-nav">
+                <div className="hy-month-nav" style={{ alignItems: 'center' }}>
+                  <MonthlyObligationFilterButton
+                    sources={obligationSources}
+                    onChange={setObligationSources}
+                  />
                   <button
                     type="button"
                     className="hy-month-step"
@@ -1484,7 +1676,7 @@ export function HomeDashboard({
                 className={`ob-tab-btn${chartMode === 'monthly' ? ' active' : ''}`}
                 onClick={() => setChartMode('monthly')}
               >
-                مجموع ماهیانه اقساط و بدهی‌ها
+                {isDefaultSrc ? 'مجموع ماهیانه اقساط' : 'مجموع ماهیانه تعهدات'}
               </button>
               <button
                 type="button"
@@ -1501,7 +1693,7 @@ export function HomeDashboard({
               <>
                 <div className="ob-kpi-grid">
                   <div className="ob-kpi-card">
-                    <span className="ob-kpi-label">مجموع اقساط {sel.label}</span>
+                    <span className="ob-kpi-label">{isDefaultSrc ? `مجموع اقساط ${sel.label}` : `مجموع تعهدات ${sel.label}`}</span>
                     <strong className="ob-kpi-value">{displayMoney(sel.dueTotal)}</strong>
                   </div>
                   <div className="ob-kpi-card is-paid">
@@ -2100,7 +2292,12 @@ export function HomeDashboard({
           })
         })()
         const monthText = jalali ? JALALI_MONTHS[jalali.jm - 1] : 'این ماه'
-        const togglePie = () => setShowCategoriesPie((v) => !v)
+        const togglePie = () =>
+          setShowCategoriesPie((v) => {
+            const next = !v
+            persistSavedFilter('hy_home_cat_pie_mode', next)
+            return next
+          })
         return (
           <div
             className="home-cat-flip-wrap"
@@ -2504,7 +2701,7 @@ function InstallmentsMonthlyBarChart({
         viewBox={`0 0 ${width} ${height}`}
         style={{ minWidth: 380, width: '100%', height: 162, display: 'block' }}
         role="img"
-        aria-label="نمودار ماهانه اقساط و بدهی‌ها"
+        aria-label="نمودار ماهانه اقساط"
       >
         {[0, 0.5, 1].map((frac) => {
           const y = base - frac * (base - top)

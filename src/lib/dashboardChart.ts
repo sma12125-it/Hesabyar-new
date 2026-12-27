@@ -1,5 +1,4 @@
 import { JALALI_MONTHS, addJalaliMonths, isoToJalali } from './jalaali'
-import { isDebtInstallmentMode } from './debts'
 import type { DebtLoan, InstallmentItem, Transaction } from '../types'
 
 export interface MonthlyObligationPoint {
@@ -79,45 +78,9 @@ export function buildInstallmentDebtOverview(
     }
   }
 
-  let allBorrowedDebtsRemaining = 0
-
-  for (const debt of debts) {
-    if (debt.direction !== 'borrowed') continue
-    if (isDebtInstallmentMode(debt) && debt.installments?.length) {
-      for (const di of debt.installments) {
-        const amt = Math.max(0, Number(di.amount) || 0)
-        if (di.status !== 'paid' && debt.status !== 'settled') {
-          allBorrowedDebtsRemaining += amt
-        }
-        const j = isoToJalali(di.dueDate)
-        if (!j || j.jy !== selectedYear) continue
-        const pt = points[j.jm - 1]
-        if (!pt) continue
-        pt.debtsDue += amt
-        pt.dueTotal += amt
-        if (di.status === 'paid' || debt.status === 'settled') {
-          pt.debtsPaid += amt
-          pt.paidTotal += amt
-        }
-      }
-    } else {
-      const amt = Math.max(0, Number(debt.amount) || 0)
-      if (debt.status !== 'settled') {
-        allBorrowedDebtsRemaining += Math.max(0, amt - (debt.repaidAmount ?? 0))
-      }
-      if (!debt.dueDate) continue
-      const j = isoToJalali(debt.dueDate)
-      if (!j || j.jy !== selectedYear) continue
-      const pt = points[j.jm - 1]
-      if (!pt) continue
-      pt.debtsDue += amt
-      pt.dueTotal += amt
-      if (debt.status === 'settled') {
-        pt.debtsPaid += amt
-        pt.paidTotal += amt
-      }
-    }
-  }
+  // Debts are intentionally excluded from monthly installment totals because debts are not fixed installments.
+  const allBorrowedDebtsRemaining = 0
+  void debts
 
   let yearDueTotal = 0
   let yearPaidTotal = 0

@@ -7,6 +7,8 @@ export const SAVED_FILTER_KEYS = [
   'hy_filter_plans',
   'hy_filter_debts',
   'hy_filter_cheques',
+  'hy_filter_monthly_obligations',
+  'hy_home_cat_pie_mode',
 ] as const
 
 export type SavedFilterKey = (typeof SAVED_FILTER_KEYS)[number]

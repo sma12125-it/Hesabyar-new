@@ -32,7 +32,7 @@ export const WIDGET_CATALOG: DashboardWidgetMeta[] = [
   },
   {
     id: 'installmentsChart',
-    title: 'اقساط و بدهی‌های ماهانه',
+    title: 'اقساط ماهانه',
     description: 'نمودار ماهانه و خلاصه کل اقساط',
     preview: 'bars',
   },
