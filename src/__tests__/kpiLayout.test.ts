@@ -7,6 +7,7 @@ import {
   moveKpiCardWithinSlot,
   moveKpiRow,
   normalizeKpiLayout,
+  placeKpiCardRelative,
   swapKpiHalfRowSlots,
   toggleKpiRowSpan,
 } from '../lib/kpiLayout'
@@ -63,5 +64,40 @@ describe('KPI customizable layout', () => {
 
     const reorderedPage = moveKpiCardWithinSlot(movedToBalance, 'row-balance', 0, 'savings', -1)
     expect(reorderedPage[0]!.slots[0]!.cards).toEqual(['savings', 'balance'])
+  })
+
+  it('places dragged cards via drop zones: right/left 2-col, center swipe merge, top/bottom rows', () => {
+    // Center merge: savings onto balance
+    const merged = placeKpiCardRelative(DEFAULT_KPI_LAYOUT, 'savings', 'balance', 'center')
+    expect(merged[0]!.slots[0]!.cards).toEqual(['balance', 'savings'])
+
+    // Right edge split: credit dropped on right edge of balance (RTL slots[0] = right, slots[1] = left)
+    const stacked = KPI_LAYOUT_PRESETS.find((p) => p.id === 'stacked_full')!.layout
+    const splitRight = placeKpiCardRelative(stacked, 'credit', 'balance', 'right')
+    expect(splitRight[0]!.span).toBe('half')
+    expect(splitRight[0]!.slots[0]!.cards).toEqual(['credit'])
+    expect(splitRight[0]!.slots[1]!.cards).toEqual(['balance'])
+
+    // Left edge split: cash dropped on left edge of savings
+    const splitLeft = placeKpiCardRelative(stacked, 'cash', 'savings', 'left')
+    const savingsRow = splitLeft.find((r) => r.slots.some((s) => s.cards.includes('savings')))!
+    expect(savingsRow.span).toBe('half')
+    expect(savingsRow.slots[0]!.cards).toEqual(['savings'])
+    expect(savingsRow.slots[1]!.cards).toEqual(['cash'])
+
+    // Same half row edge swap
+    const swapped = placeKpiCardRelative(splitRight, 'credit', 'balance', 'left')
+    expect(swapped[0]!.slots[0]!.cards).toEqual(['balance'])
+    expect(swapped[0]!.slots[1]!.cards).toEqual(['credit'])
+
+    // Top separate full row
+    const movedTop = placeKpiCardRelative(stacked, 'savings', 'balance', 'top')
+    expect(movedTop[0]!.span).toBe('full')
+    expect(movedTop[0]!.slots[0]!.cards).toEqual(['savings'])
+    expect(movedTop[1]!.slots[0]!.cards).toEqual(['balance'])
+
+    // Bottom separate full row
+    const movedBottom = placeKpiCardRelative(stacked, 'balance', 'savings', 'bottom')
+    expect(movedBottom[movedBottom.length - 1]!.slots[0]!.cards).toEqual(['balance'])
   })
 })

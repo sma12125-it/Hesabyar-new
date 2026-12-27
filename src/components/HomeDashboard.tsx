@@ -20,9 +20,13 @@ import { persistSavedFilter, readLocalSavedFilter } from '../lib/savedFilters'
 import { MonthlyObligationFilterButton } from './MonthlyObligationFilterButton'
 import { KpiLayoutSheet } from './KpiLayoutSheet'
 import {
+  DEFAULT_KPI_LAYOUT,
+  KPI_CARD_META,
   loadKpiLayout,
+  placeKpiCardRelative,
   saveKpiLayout,
   type KpiCardId,
+  type KpiDropZone,
   type KpiLayoutConfig,
 } from '../lib/kpiLayout'
 import { categoriesFor } from '../lib/categories'
@@ -73,6 +77,23 @@ type WidgetSlotMetric = {
   midDocY: number
 }
 
+type KpiDragState = {
+  cardId: KpiCardId
+  pointerId: number
+  x: number
+  y: number
+  targetCardId: KpiCardId | null
+  zone: KpiDropZone | null
+}
+
+const KPI_DROP_ZONE_LABELS: Record<KpiDropZone, string> = {
+  right: 'کنار راست (۲‌ستونه)',
+  left: 'کنار چپ (۲‌ستونه)',
+  center: 'ادغام (سوایپی)',
+  top: 'ردیف جدا بالا',
+  bottom: 'ردیف جدا پایین',
+}
+
 export function HomeDashboard({
   onAll,
   hideAmounts: hideAmountsProp,
@@ -99,6 +120,20 @@ export function HomeDashboard({
   const [obligationSources, setObligationSources] = useMonthlyObligationSources()
   const [kpiLayout, setKpiLayout] = useState<KpiLayoutConfig>(() => loadKpiLayout())
   const [kpiLayoutOpen, setKpiLayoutOpen] = useState(false)
+  const [kpiEditMode, setKpiEditMode] = useState(false)
+  const [kpiDrag, setKpiDrag] = useState<KpiDragState | null>(null)
+  const kpiEditModeRef = useRef(kpiEditMode)
+  kpiEditModeRef.current = kpiEditMode
+  const kpiDragRef = useRef<KpiDragState | null>(null)
+  const kpiHoldRef = useRef<{
+    cardId: KpiCardId
+    pointerId: number
+    startX: number
+    startY: number
+    timer: number
+  } | null>(null)
+  const kpiSlotRefs = useRef<Partial<Record<string, HTMLDivElement | null>>>({})
+  const kpiSuppressClickRef = useRef(false)
   const [slotSlideMap, setSlotSlideMap] = useState<Record<string, number>>({})
   const [slotSwipe, setSlotSwipe] = useState<{ slotKey: string; dx: number } | null>(null)
   const slotSwipeRef = useRef<{
@@ -144,7 +179,7 @@ export function HomeDashboard({
 
   // Auto-advance swipeable KPI slots (cards.length > 1) every 60 seconds when idle
   useEffect(() => {
-    if (slotSwipe) return
+    if (slotSwipe || kpiEditMode || kpiDrag) return
     const timer = window.setInterval(() => {
       setSlotSlideMap((prev) => {
         const next: Record<string, number> = { ...prev }
@@ -162,7 +197,185 @@ export function HomeDashboard({
       })
     }, 60_000)
     return () => window.clearInterval(timer)
-  }, [kpiLayout, slotSwipe])
+  }, [kpiLayout, slotSwipe, kpiEditMode, kpiDrag])
+
+  const clearKpiHold = useCallback(() => {
+    if (kpiHoldRef.current) {
+      window.clearTimeout(kpiHoldRef.current.timer)
+      kpiHoldRef.current = null
+    }
+  }, [])
+
+  const hitTestKpiDrop = useCallback(
+    (clientX: number, clientY: number, draggedCardId: KpiCardId): { targetCardId: KpiCardId; zone: KpiDropZone } | null => {
+      for (const el of Object.values(kpiSlotRefs.current)) {
+        if (!el) continue
+        const targetCardId = el.dataset.activeCardId as KpiCardId | undefined
+        if (!targetCardId || targetCardId === draggedCardId) continue
+        const rect = el.getBoundingClientRect()
+        if (
+          clientX >= rect.left - 4 &&
+          clientX <= rect.right + 4 &&
+          clientY >= rect.top - 4 &&
+          clientY <= rect.bottom + 4
+        ) {
+          const relX = (clientX - rect.left) / Math.max(1, rect.width)
+          const relY = (clientY - rect.top) / Math.max(1, rect.height)
+          if (relX < 0.28) return { targetCardId, zone: 'left' }
+          if (relX > 0.72) return { targetCardId, zone: 'right' }
+          if (relY < 0.22) return { targetCardId, zone: 'top' }
+          if (relY > 0.78) return { targetCardId, zone: 'bottom' }
+          return { targetCardId, zone: 'center' }
+        }
+      }
+      return null
+    },
+    [],
+  )
+
+  const beginKpiDrag = useCallback(
+    (cardId: KpiCardId, pointerId: number, clientX: number, clientY: number) => {
+      clearKpiHold()
+      setKpiEditMode(true)
+      kpiSuppressClickRef.current = true
+      const hit = hitTestKpiDrop(clientX, clientY, cardId)
+      const next: KpiDragState = {
+        cardId,
+        pointerId,
+        x: clientX,
+        y: clientY,
+        targetCardId: hit?.targetCardId ?? null,
+        zone: hit?.zone ?? null,
+      }
+      kpiDragRef.current = next
+      setKpiDrag(next)
+      if (typeof document !== 'undefined') {
+        document.body.classList.add('hy-widget-dragging')
+      }
+      try {
+        navigator.vibrate?.(18)
+      } catch {
+        // ignore unsupported vibrate
+      }
+    },
+    [clearKpiHold, hitTestKpiDrop],
+  )
+
+  const cancelKpiDrag = useCallback(() => {
+    clearKpiHold()
+    kpiDragRef.current = null
+    setKpiDrag(null)
+    if (typeof document !== 'undefined') {
+      document.body.classList.remove('hy-widget-dragging')
+    }
+  }, [clearKpiHold])
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const hold = kpiHoldRef.current
+      if (hold && hold.pointerId === e.pointerId && !kpiDragRef.current) {
+        const dx = e.clientX - hold.startX
+        const dy = e.clientY - hold.startY
+        if (Math.hypot(dx, dy) > 9) {
+          clearKpiHold()
+        }
+      }
+      const drag = kpiDragRef.current
+      if (!drag || drag.pointerId !== e.pointerId) return
+      e.preventDefault()
+      const hit = hitTestKpiDrop(e.clientX, e.clientY, drag.cardId)
+      const next: KpiDragState = {
+        ...drag,
+        x: e.clientX,
+        y: e.clientY,
+        targetCardId: hit?.targetCardId ?? null,
+        zone: hit?.zone ?? null,
+      }
+      kpiDragRef.current = next
+      setKpiDrag(next)
+    }
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (kpiDragRef.current) {
+        e.preventDefault()
+      }
+    }
+
+    const onUp = (e: PointerEvent) => {
+      const hold = kpiHoldRef.current
+      if (hold && hold.pointerId === e.pointerId) {
+        clearKpiHold()
+      }
+      const drag = kpiDragRef.current
+      if (!drag || drag.pointerId !== e.pointerId) return
+      if (drag.targetCardId && drag.zone) {
+        updateKpiLayout(placeKpiCardRelative(kpiLayout, drag.cardId, drag.targetCardId, drag.zone))
+      }
+      cancelKpiDrag()
+      window.setTimeout(() => {
+        kpiSuppressClickRef.current = false
+      }, 120)
+    }
+
+    const onCancel = (e: PointerEvent) => {
+      const hold = kpiHoldRef.current
+      if (hold && hold.pointerId === e.pointerId) {
+        clearKpiHold()
+      }
+      const drag = kpiDragRef.current
+      if (drag && drag.pointerId === e.pointerId) {
+        cancelKpiDrag()
+        kpiSuppressClickRef.current = false
+      }
+    }
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (kpiDragRef.current) cancelKpiDrag()
+        else if (kpiEditModeRef.current) setKpiEditMode(false)
+      }
+    }
+
+    window.addEventListener('pointermove', onMove, { passive: false })
+    window.addEventListener('touchmove', onTouchMove, { passive: false })
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [cancelKpiDrag, clearKpiHold, hitTestKpiDrop, kpiLayout, updateKpiLayout])
+
+  const startKpiCardPointerDown = (e: ReactPointerEvent<HTMLDivElement>, cardId: KpiCardId) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return
+    if (editModeRef.current || kpiDragRef.current) return
+    const target = e.target as HTMLElement | null
+    if (target?.closest('.home-asset-dot') || target?.closest('.home-kpi-reset-btn') || target?.closest('.chq-filter-btn')) {
+      return
+    }
+    e.stopPropagation()
+    const { pointerId, clientX, clientY } = e
+    const delay = kpiEditModeRef.current ? 120 : 420
+    clearKpiHold()
+    kpiHoldRef.current = {
+      cardId,
+      pointerId,
+      startX: clientX,
+      startY: clientY,
+      timer: window.setTimeout(() => {
+        if (!kpiHoldRef.current || kpiHoldRef.current.pointerId !== pointerId) return
+        slotSwipeRef.current = null
+        setSlotSwipe(null)
+        flowSwipeRef.current = null
+        setFlowSwipeDx(0)
+        beginKpiDrag(cardId, pointerId, clientX, clientY)
+      }, delay),
+    }
+  }
   const [showAllObligations, setShowAllObligations] = useState(false)
   const [cashflowPeriod, setCashflowPeriod] = useState<CashflowPeriod>('sixMonths')
   const [customStart, setCustomStart] = useState<number>(1)
@@ -244,7 +457,10 @@ export function HomeDashboard({
   }, [catMenuOpen])
 
   const getScrollContainer = useCallback(() => {
-    return document.querySelector<HTMLElement>('.app-scroll.page-home')
+    return (
+      document.querySelector<HTMLElement>('.home-scroll-body') ??
+      document.querySelector<HTMLElement>('.app-scroll.page-home')
+    )
   }, [])
 
   const captureSlotMetrics = useCallback(() => {
@@ -1327,11 +1543,15 @@ export function HomeDashboard({
             aria-pressed={showMonthFlowDetail}
             aria-label={`درآمد و هزینه ${flowMonthLabel}، برای چرخش لمس کنید${allowMonthSwipe ? ' و برای ماه قبل یا بعد به چپ و راست بکشید' : ''}`}
             title={allowMonthSwipe ? 'لمس برای چرخش کارت · سوایپ چپ/راست برای ماه قبل و بعد' : 'لمس برای چرخش کارت'}
-            onPointerDown={allowMonthSwipe ? handleFlowPointerDown : undefined}
-            onPointerMove={allowMonthSwipe ? handleFlowPointerMove : undefined}
-            onPointerUp={allowMonthSwipe ? (e) => finishFlowPointer(e, false) : undefined}
-            onPointerCancel={allowMonthSwipe ? (e) => finishFlowPointer(e, true) : undefined}
+            onPointerDown={allowMonthSwipe && !kpiEditMode ? handleFlowPointerDown : undefined}
+            onPointerMove={allowMonthSwipe && !kpiEditMode ? handleFlowPointerMove : undefined}
+            onPointerUp={allowMonthSwipe && !kpiEditMode ? (e) => finishFlowPointer(e, false) : undefined}
+            onPointerCancel={allowMonthSwipe && !kpiEditMode ? (e) => finishFlowPointer(e, true) : undefined}
             onClick={() => {
+              if (kpiSuppressClickRef.current || kpiEditModeRef.current) {
+                kpiSuppressClickRef.current = false
+                return
+              }
               if (slotSuppressClickRef.current) {
                 slotSuppressClickRef.current = false
                 return
@@ -1541,15 +1761,44 @@ export function HomeDashboard({
           )
         }
 
+        const renderDropOverlay = (cardId: KpiCardId) => {
+          if (!kpiDrag || kpiDrag.targetCardId !== cardId || !kpiDrag.zone) return null
+          return (
+            <div className={`kpi-drop-overlay is-${kpiDrag.zone}`} aria-hidden="true">
+              <span className="kpi-drop-badge">{KPI_DROP_ZONE_LABELS[kpiDrag.zone]}</span>
+            </div>
+          )
+        }
+
         const renderKpiSlot = (slotKey: string, cards: KpiCardId[], isHalfRow: boolean) => {
           if (cards.length === 0) return null
           if (cards.length === 1) {
             const cardId = cards[0]!
+            const isPicked = kpiDrag?.cardId === cardId
+            const isDropTarget = kpiDrag?.targetCardId === cardId && !!kpiDrag?.zone
             return (
-              <div key={slotKey} className={`home-kpi-slot-wrap${isHalfRow ? ' is-half' : ' is-full'}`}>
+              <div
+                key={slotKey}
+                ref={(el) => {
+                  kpiSlotRefs.current[slotKey] = el
+                }}
+                data-active-card-id={cardId}
+                onPointerDown={(e) => startKpiCardPointerDown(e, cardId)}
+                onContextMenu={(e) => {
+                  if (kpiEditMode) e.preventDefault()
+                }}
+                className={[
+                  'home-kpi-slot-wrap',
+                  isHalfRow ? 'is-half' : 'is-full',
+                  kpiEditMode ? 'is-kpi-editing' : '',
+                  isPicked ? 'is-kpi-picked' : '',
+                  isDropTarget && kpiDrag?.zone ? `is-drop-${kpiDrag.zone}` : '',
+                ].filter(Boolean).join(' ')}
+              >
                 {cardId === 'balance'
                   ? renderBalanceCard(isHalfRow, true)
                   : renderAssetCard(cardId, isHalfRow)}
+                {renderDropOverlay(cardId)}
               </div>
             )
           }
@@ -1565,15 +1814,36 @@ export function HomeDashboard({
                 ? 'is-surplus'
                 : 'is-deficit'
               : assetCardMap[activeCardId].cls
+          const isPicked = kpiDrag?.cardId === activeCardId
+          const isDropTarget = kpiDrag?.targetCardId === activeCardId && !!kpiDrag?.zone
 
           return (
             <div
               key={slotKey}
-              className={`home-kpi-slot-wrap is-swipeable${isHalfRow ? ' is-half' : ' is-full'}`}
+              ref={(el) => {
+                kpiSlotRefs.current[slotKey] = el
+              }}
+              data-active-card-id={activeCardId}
+              className={[
+                'home-kpi-slot-wrap',
+                'is-swipeable',
+                isHalfRow ? 'is-half' : 'is-full',
+                kpiEditMode ? 'is-kpi-editing' : '',
+                isPicked ? 'is-kpi-picked' : '',
+                isDropTarget && kpiDrag?.zone ? `is-drop-${kpiDrag.zone}` : '',
+              ].filter(Boolean).join(' ')}
               role="region"
               aria-roledescription="carousel"
               aria-label="کارت چندصفحه‌ای — برای تعویض کارت به چپ و راست بکشید"
-              onPointerDown={handlers.onPointerDown}
+              onContextMenu={(e) => {
+                if (kpiEditMode) e.preventDefault()
+              }}
+              onPointerDown={(e) => {
+                startKpiCardPointerDown(e, activeCardId)
+                if (!kpiEditModeRef.current) {
+                  handlers.onPointerDown(e)
+                }
+              }}
               onPointerMove={handlers.onPointerMove}
               onPointerUp={(e) => handlers.finish(e, false)}
               onPointerCancel={(e) => handlers.finish(e, true)}
@@ -1625,6 +1895,7 @@ export function HomeDashboard({
                   })}
                 </div>
               </div>
+              {renderDropOverlay(activeCardId)}
             </div>
           )
         }
@@ -2595,9 +2866,9 @@ export function HomeDashboard({
 
   return (
     <div className="home-board">
-      {/* Slim contextual banner shown ONLY while editing dashboard widgets */}
+      {/* Sticky contextual banner shown below fixed header while editing widgets OR KPI cards */}
       {editMode ? (
-        <div className="home-edit-banner" role="region" aria-label="نوار ویرایش ویجت‌ها">
+        <div className="home-edit-banner is-sticky" role="region" aria-label="نوار ویرایش ویجت‌ها">
           <span className="home-edit-banner-label">حالت ویرایش چیدمان</span>
           <div className="home-edit-banner-actions">
             <button type="button" className="home-edit-chip-btn" onClick={() => setGalleryOpen(true)}>
@@ -2612,6 +2883,28 @@ export function HomeDashboard({
               onClick={() => {
                 setGalleryOpen(false)
                 setEditMode(false)
+              }}
+            >
+              اتمام
+            </button>
+          </div>
+        </div>
+      ) : kpiEditMode ? (
+        <div className="home-edit-banner is-sticky is-kpi-mode" role="region" aria-label="نوار ویرایش کارت‌های شاخص کلیدی">
+          <span className="home-edit-banner-label">چیدمان کارت‌ها (درگ کن)</span>
+          <div className="home-edit-banner-actions">
+            <button type="button" className="home-edit-chip-btn" onClick={() => setKpiLayoutOpen(true)}>
+              فرم چیدمان
+            </button>
+            <button type="button" className="home-edit-chip-btn" onClick={() => updateKpiLayout(DEFAULT_KPI_LAYOUT)}>
+              پیش‌فرض
+            </button>
+            <button
+              type="button"
+              className="home-edit-chip-btn is-primary"
+              onClick={() => {
+                cancelKpiDrag()
+                setKpiEditMode(false)
               }}
             >
               اتمام
@@ -2781,6 +3074,26 @@ export function HomeDashboard({
               <span className="wg-floating-hint">
                 {floatingDrag.source === 'reorder' ? 'در حال جابه‌جایی' : 'در حال افزودن'}
               </span>
+            </div>
+          )
+        })(),
+        document.body,
+      ) : null}
+
+      {kpiDrag && typeof document !== 'undefined' ? createPortal(
+        (() => {
+          const vw = typeof window !== 'undefined' ? window.innerWidth : 400
+          const gx = Math.max(12, Math.min(vw - 196, kpiDrag.x - 92))
+          const gy = Math.max(12, kpiDrag.y - 42)
+          const hint = kpiDrag.zone ? KPI_DROP_ZONE_LABELS[kpiDrag.zone] : 'لبه کناری: ۲‌ستونه · مرکز: ادغام'
+          return (
+            <div
+              className="kpi-floating-ghost"
+              style={{ transform: `translate3d(${gx}px, ${gy}px, 0) scale(1.04)` }}
+              aria-hidden="true"
+            >
+              <strong className="kpi-floating-title">{KPI_CARD_META[kpiDrag.cardId].label}</strong>
+              <span className={`kpi-floating-hint${kpiDrag.zone ? ' is-active' : ''}`}>{hint}</span>
             </div>
           )
         })(),

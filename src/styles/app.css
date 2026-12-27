@@ -15445,6 +15445,36 @@ html[data-theme='dark-obsidian'] .pkd-metric-card {
   margin-bottom: 0;
 }
 
+/* Accounts page header adapts smoothly to the selected summary card tab */
+.page-accounts > .hy-app-header {
+  transition: background 0.28s ease, box-shadow 0.28s ease;
+}
+
+.page-accounts.acc-tone-cash > .hy-app-header {
+  background: linear-gradient(155deg, #16656f 0%, #0e4f58 56%, #0b3c44 100%);
+  box-shadow: 0 10px 26px -14px rgba(8, 44, 51, 0.58);
+}
+
+.page-accounts.acc-tone-credit > .hy-app-header {
+  background: linear-gradient(155deg, #2563eb 0%, #1e40af 56%, #172554 100%);
+  box-shadow: 0 10px 26px -14px rgba(23, 37, 84, 0.58);
+}
+
+.page-accounts.acc-tone-credit > .hy-app-header .hy-app-icon-badge,
+.page-accounts.acc-tone-credit > .hy-app-header .hy-app-icon-dot {
+  border-color: #1e40af;
+}
+
+.page-accounts.acc-tone-investment > .hy-app-header {
+  background: linear-gradient(155deg, #7c3aed 0%, #5b21b6 56%, #3b0764 100%);
+  box-shadow: 0 10px 26px -14px rgba(59, 7, 100, 0.58);
+}
+
+.page-accounts.acc-tone-investment > .hy-app-header .hy-app-icon-badge,
+.page-accounts.acc-tone-investment > .hy-app-header .hy-app-icon-dot {
+  border-color: #5b21b6;
+}
+
 /* Keep Home's inner header transparent inside its fixed .home-sticky-header.is-teal-hero */
 .hy-app-header.is-home-hero {
   position: relative;
@@ -15875,24 +15905,56 @@ html[data-theme='dark-obsidian'] .home-controls-unit-row .home-unit-seg {
   font-weight: 700;
 }
 
-/* Slim bar shown ONLY while editing dashboard widgets */
+/* Slim sticky bar shown below fixed Home header while editing widgets or KPI cards */
 .home-edit-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 12px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--hy-teal, #0d9488) 10%, var(--glass-chrome, #fff));
-  border: 1px solid color-mix(in srgb, var(--hy-teal, #0d9488) 28%, transparent);
-  margin-bottom: 4px;
+  padding: 10px 14px;
+  border-radius: 0 0 16px 16px;
+  background: color-mix(in srgb, var(--hy-teal, #0d9488) 10%, var(--glass-chrome, #ffffff));
+  border-bottom: 1px solid color-mix(in srgb, var(--hy-teal, #0d9488) 28%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  margin: -12px -14px 10px;
+  box-shadow: 0 8px 20px -12px rgba(15, 23, 42, 0.25);
+}
+
+.home-edit-banner.is-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+}
+
+.home-edit-banner.is-kpi-mode {
+  background: color-mix(in srgb, #2563eb 10%, var(--glass-chrome, #ffffff));
+  border-bottom-color: color-mix(in srgb, #2563eb 28%, transparent);
+}
+
+.home-edit-banner.is-kpi-mode .home-edit-banner-label {
+  color: #1d4ed8;
+}
+
+html[data-theme='dark'] .home-edit-banner.is-kpi-mode .home-edit-banner-label,
+html[data-theme='dark-obsidian'] .home-edit-banner.is-kpi-mode .home-edit-banner-label {
+  color: #93c5fd;
+}
+
+@media (min-width: 900px) {
+  .home-edit-banner {
+    margin: -16px -28px 12px;
+    padding: 10px 28px;
+  }
 }
 
 .home-edit-banner-label {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--hy-teal, #0d9488);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .home-edit-banner-actions {
@@ -15907,7 +15969,7 @@ html[data-theme='dark-obsidian'] .home-controls-unit-row .home-unit-seg {
   padding: 0 10px;
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--hy-teal, #0d9488) 28%, transparent);
-  background: var(--glass-chrome, rgba(255, 255, 255, 0.9));
+  background: var(--glass-chrome, rgba(255, 255, 255, 0.92));
   color: var(--hy-text);
   font-family: inherit;
   font-size: 11.5px;
@@ -15920,6 +15982,11 @@ html[data-theme='dark-obsidian'] .home-controls-unit-row .home-unit-seg {
   background: var(--hy-teal, #0d9488);
   border-color: transparent;
   color: #fff;
+}
+
+html[data-theme='dark'] .home-edit-banner,
+html[data-theme='dark-obsidian'] .home-edit-banner {
+  background: color-mix(in srgb, var(--hy-teal, #14b8a6) 14%, rgba(15, 23, 42, 0.94));
 }
 
 html[data-theme='dark'] .home-edit-chip-btn:not(.is-primary),
@@ -19553,14 +19620,31 @@ html[data-theme='cyber-neon'] .hy-update-kicker {
   }
 }
 
+.home-hero-pills.is-icon-only {
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.home-hero-pills.is-icon-only .home-hero-pill {
+  flex: 1 1 0;
+  min-width: 44px;
+  min-height: 42px;
+  padding: 0;
+  border-radius: 14px;
+}
+
 .home-scroll-body {
   flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  padding: 12px 14px calc(88px + env(safe-area-inset-bottom, 0px));
+  padding: 0 14px calc(88px + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
+}
+
+.home-scroll-body > .home-board {
+  padding-top: 12px;
 }
 
 @media (min-width: 900px) {
@@ -19571,12 +19655,25 @@ html[data-theme='cyber-neon'] .hy-update-kicker {
   .home-hero-pills {
     justify-content: flex-start;
   }
+  .home-hero-pills.is-icon-only {
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .home-hero-pills.is-icon-only .home-hero-pill {
+    flex: 0 0 54px;
+    width: 54px;
+    min-height: 42px;
+    padding: 0;
+  }
   .home-hero-pill {
     flex: 0 0 auto;
     padding: 0 18px;
   }
   .home-scroll-body {
-    padding: 16px 28px 90px;
+    padding: 0 28px 90px;
+  }
+  .home-scroll-body > .home-board {
+    padding-top: 16px;
   }
   .home-scroll-body::-webkit-scrollbar {
     width: 8px;
@@ -19588,6 +19685,128 @@ html[data-theme='cyber-neon'] .hy-update-kicker {
     background: rgba(148, 163, 184, 0.3);
     border-radius: 999px;
   }
+}
+
+/* ═══════════════ KPI Card Drag & Drop / Edit Mode Overlays ═══════════════ */
+.home-kpi-slot-wrap {
+  position: relative;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+
+.home-kpi-slot-wrap.is-kpi-editing {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  border-radius: 18px;
+  outline: 1.5px dashed color-mix(in srgb, var(--hy-teal, #0d9488) 48%, transparent);
+  outline-offset: 2px;
+  animation: kpiEditWiggle 0.46s ease-in-out infinite alternate;
+}
+
+.home-kpi-slot-wrap.is-kpi-editing:active {
+  cursor: grabbing;
+}
+
+@keyframes kpiEditWiggle {
+  from { transform: rotate(-0.35deg); }
+  to { transform: rotate(0.35deg); }
+}
+
+.home-kpi-slot-wrap.is-kpi-picked {
+  opacity: 0.42;
+  transform: scale(0.97);
+  animation: none;
+}
+
+.kpi-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kpi-drop-overlay.is-center {
+  background: color-mix(in srgb, #2563eb 18%, transparent);
+  border: 2.5px dashed #2563eb;
+}
+
+.kpi-drop-overlay.is-right {
+  justify-content: flex-start;
+  border-right: 5px solid #0d9488;
+  background: linear-gradient(270deg, color-mix(in srgb, #0d9488 26%, transparent) 0%, transparent 55%);
+}
+
+.kpi-drop-overlay.is-left {
+  justify-content: flex-end;
+  border-left: 5px solid #0d9488;
+  background: linear-gradient(90deg, color-mix(in srgb, #0d9488 26%, transparent) 0%, transparent 55%);
+}
+
+.kpi-drop-overlay.is-top {
+  align-items: flex-start;
+  border-top: 5px solid #7c3aed;
+  background: linear-gradient(180deg, color-mix(in srgb, #7c3aed 22%, transparent) 0%, transparent 45%);
+}
+
+.kpi-drop-overlay.is-bottom {
+  align-items: flex-end;
+  border-bottom: 5px solid #7c3aed;
+  background: linear-gradient(0deg, color-mix(in srgb, #7c3aed 22%, transparent) 0%, transparent 45%);
+}
+
+.kpi-drop-badge {
+  margin: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.45);
+}
+
+.kpi-floating-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  width: 184px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: linear-gradient(145deg, #16656f, #0b3c44);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 16px 36px -10px rgba(8, 44, 51, 0.6);
+}
+
+.kpi-floating-title {
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-floating-hint {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+}
+
+.kpi-floating-hint.is-active {
+  color: #99f6e4;
+  font-weight: 800;
 }
 
 /* ═══════════════ Customizable KPI Rows & Slots ═══════════════ */

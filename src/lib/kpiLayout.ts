@@ -286,3 +286,101 @@ export function moveKpiCardWithinSlot(
   slot.cards.splice(target, 0, moved!)
   return normalizeKpiLayout(next)
 }
+
+export type KpiDropZone = 'center' | 'left' | 'right' | 'top' | 'bottom'
+
+/**
+ * Places `draggedCardId` relative to `targetCardId` based on the drop zone:
+ * - 'center': merges into target card's swipeable slot
+ * - 'right' / 'left': splits into a 2-column RTL row (slots[0] = right, slots[1] = left)
+ * - 'top' / 'bottom': inserts as its own full-width row above/below target's row
+ */
+export function placeKpiCardRelative(
+  layout: KpiLayoutConfig,
+  draggedCardId: KpiCardId,
+  targetCardId: KpiCardId,
+  zone: KpiDropZone,
+): KpiLayoutConfig {
+  if (draggedCardId === targetCardId) return normalizeKpiLayout(layout)
+
+  const next = cloneKpiLayout(layout)
+
+  // Locate target before removal
+  let origTargetRowId = ''
+  let origTargetSlotIdx = 0
+  for (const r of next) {
+    r.slots.forEach((s, sIdx) => {
+      if (s.cards.includes(targetCardId)) {
+        origTargetRowId = r.id
+        origTargetSlotIdx = sIdx
+      }
+    })
+  }
+  if (!origTargetRowId) return normalizeKpiLayout(next)
+
+  // Check if same half row edge-swap
+  const origTargetRow = next.find((r) => r.id === origTargetRowId)!
+  const sameHalfRow =
+    origTargetRow.span === 'half' &&
+    origTargetRow.slots.some((s) => s.cards.includes(draggedCardId))
+
+  if (sameHalfRow && (zone === 'left' || zone === 'right')) {
+    const desiredIdx = zone === 'right' ? 0 : 1
+    if (origTargetSlotIdx !== desiredIdx) {
+      // Already on the desired side — just keep as-is
+      return normalizeKpiLayout(next)
+    }
+    return swapKpiHalfRowSlots(next, origTargetRowId)
+  }
+
+  // Remove draggedCardId from everywhere
+  for (const r of next) {
+    for (const s of r.slots) {
+      s.cards = s.cards.filter((c) => c !== draggedCardId)
+    }
+  }
+
+  // Re-locate target row (still exists because targetCardId != draggedCardId)
+  const targetRowIdx = next.findIndex((r) =>
+    r.slots.some((s) => s.cards.includes(targetCardId)),
+  )
+  if (targetRowIdx === -1) return normalizeKpiLayout(next)
+  const targetRow = next[targetRowIdx]!
+  const targetSlotIdx = targetRow.slots.findIndex((s) => s.cards.includes(targetCardId))
+
+  if (zone === 'center') {
+    targetRow.slots[targetSlotIdx]!.cards.push(draggedCardId)
+    return normalizeKpiLayout(next)
+  }
+
+  if (zone === 'top' || zone === 'bottom') {
+    const insertIdx = zone === 'top' ? targetRowIdx : targetRowIdx + 1
+    next.splice(insertIdx, 0, {
+      id: makeRowId(),
+      span: 'full',
+      slots: [{ cards: [draggedCardId] }],
+    })
+    return normalizeKpiLayout(next)
+  }
+
+  // zone === 'left' || zone === 'right'
+  // Collapse all remaining cards of targetRow into a single group on the opposite side of the dropped edge
+  const remainingTargetCards = targetRow.slots.flatMap((s) => s.cards)
+  if (zone === 'right') {
+    // RTL: slots[0] is right, slots[1] is left
+    next[targetRowIdx] = {
+      id: targetRow.id,
+      span: 'half',
+      slots: [{ cards: [draggedCardId] }, { cards: remainingTargetCards }],
+    }
+  } else {
+    next[targetRowIdx] = {
+      id: targetRow.id,
+      span: 'half',
+      slots: [{ cards: remainingTargetCards }, { cards: [draggedCardId] }],
+    }
+  }
+
+  return normalizeKpiLayout(next)
+}
+

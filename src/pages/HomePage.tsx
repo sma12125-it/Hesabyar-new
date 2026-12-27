@@ -111,8 +111,8 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
           }
         />
 
-        {/* Quick Actions Pill Strip */}
-        <div className="home-hero-pills" role="toolbar" aria-label="اقدامات سریع داشبورد">
+        {/* Quick Actions Icon-Only Strip */}
+        <div className="home-hero-pills is-icon-only" role="toolbar" aria-label="اقدامات سریع داشبورد">
           <button
             className="home-hero-pill is-income"
             type="button"
@@ -120,11 +120,10 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
             title="ثبت درآمد"
             aria-label="ثبت درآمد"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 5v14" />
               <path d="M5 12h14" />
             </svg>
-            <span>درآمد</span>
           </button>
 
           <button
@@ -134,10 +133,9 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
             title="ثبت هزینه"
             aria-label="ثبت هزینه"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M5 12h14" />
             </svg>
-            <span>هزینه</span>
           </button>
 
           <button
@@ -147,13 +145,12 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
             title="انتقال وجه"
             aria-label="انتقال وجه"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="m17 3 4 4-4 4" />
               <path d="M21 7H3" />
               <path d="m7 21-4-4 4-4" />
               <path d="M3 17h18" />
             </svg>
-            <span>انتقال</span>
           </button>
 
           <button
@@ -163,11 +160,10 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
             title="کیف کارت‌ها (Alt+C)"
             aria-label="کارت‌ها"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="2" y="5" width="20" height="14" rx="2" />
               <path d="M2 10h20" />
             </svg>
-            <span>کارت‌ها</span>
           </button>
 
           <button
@@ -177,13 +173,12 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
             title="دفتر کل تراکنش‌ها و گزارش‌ها"
             aria-label="گزارش‌ها"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
               <path d="M14 2v6h6" />
               <path d="M8 13h8" />
               <path d="M8 17h5" />
             </svg>
-            <span>گزارش‌ها</span>
           </button>
         </div>
       </div>
