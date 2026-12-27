@@ -18,6 +18,13 @@ import {
 } from '../lib/monthlyObligations'
 import { persistSavedFilter, readLocalSavedFilter } from '../lib/savedFilters'
 import { MonthlyObligationFilterButton } from './MonthlyObligationFilterButton'
+import { KpiLayoutSheet } from './KpiLayoutSheet'
+import {
+  loadKpiLayout,
+  saveKpiLayout,
+  type KpiCardId,
+  type KpiLayoutConfig,
+} from '../lib/kpiLayout'
 import { categoriesFor } from '../lib/categories'
 import {
   DEFAULT_WIDGET_ORDER,
@@ -90,15 +97,19 @@ export function HomeDashboard({
     readLocalSavedFilter<boolean>('hy_home_cat_pie_mode', false),
   )
   const [obligationSources, setObligationSources] = useMonthlyObligationSources()
-  const [assetSlideIdx, setAssetSlideIdx] = useState<number>(0)
-  const [assetSwipeDx, setAssetSwipeDx] = useState<number>(0)
-  const assetSwipeRef = useRef<{
+  const [kpiLayout, setKpiLayout] = useState<KpiLayoutConfig>(() => loadKpiLayout())
+  const [kpiLayoutOpen, setKpiLayoutOpen] = useState(false)
+  const [slotSlideMap, setSlotSlideMap] = useState<Record<string, number>>({})
+  const [slotSwipe, setSlotSwipe] = useState<{ slotKey: string; dx: number } | null>(null)
+  const slotSwipeRef = useRef<{
+    slotKey: string
     pointerId: number
     startX: number
     startY: number
     swiping: boolean
     captured: boolean
   } | null>(null)
+  const slotSuppressClickRef = useRef(false)
   const [flowMonthOffset, setFlowMonthOffset] = useState(0)
   const [flowSwipeDx, setFlowSwipeDx] = useState(0)
   const [flowSlideAnim, setFlowSlideAnim] = useState<{ seq: number; dir: 'left' | 'right' } | null>(null)
@@ -111,27 +122,47 @@ export function HomeDashboard({
   } | null>(null)
   const flowSuppressClickRef = useRef(false)
 
-  // Keep expense chart flip state synced with remote cloud filter updates
+  // Keep expense chart flip state and KPI layout synced with remote cloud filter updates
   useEffect(() => {
-    const syncPieMode = () => {
+    const syncPrefs = () => {
       setShowCategoriesPie(readLocalSavedFilter<boolean>('hy_home_cat_pie_mode', false))
+      setKpiLayout(loadKpiLayout())
     }
-    window.addEventListener('hy-filters-updated', syncPieMode)
-    window.addEventListener('storage', syncPieMode)
+    window.addEventListener('hy-filters-updated', syncPrefs)
+    window.addEventListener('storage', syncPrefs)
     return () => {
-      window.removeEventListener('hy-filters-updated', syncPieMode)
-      window.removeEventListener('storage', syncPieMode)
+      window.removeEventListener('hy-filters-updated', syncPrefs)
+      window.removeEventListener('storage', syncPrefs)
     }
   }, [])
 
-  // Auto-advance the 3-in-1 asset carousel card every 60 seconds when idle
+  const updateKpiLayout = useCallback((next: KpiLayoutConfig) => {
+    const saved = saveKpiLayout(next)
+    setKpiLayout(saved)
+    setSlotSlideMap({})
+  }, [])
+
+  // Auto-advance swipeable KPI slots (cards.length > 1) every 60 seconds when idle
   useEffect(() => {
-    if (assetSwipeDx !== 0) return
+    if (slotSwipe) return
     const timer = window.setInterval(() => {
-      setAssetSlideIdx((prev) => (prev + 1) % 3)
+      setSlotSlideMap((prev) => {
+        const next: Record<string, number> = { ...prev }
+        let changed = false
+        for (const row of kpiLayout) {
+          row.slots.forEach((slot, sIdx) => {
+            if (slot.cards.length > 1) {
+              const key = `${row.id}::${sIdx}`
+              next[key] = ((prev[key] ?? 0) + 1) % slot.cards.length
+              changed = true
+            }
+          })
+        }
+        return changed ? next : prev
+      })
     }, 60_000)
     return () => window.clearInterval(timer)
-  }, [assetSlideIdx, assetSwipeDx])
+  }, [kpiLayout, slotSwipe])
   const [showAllObligations, setShowAllObligations] = useState(false)
   const [cashflowPeriod, setCashflowPeriod] = useState<CashflowPeriod>('sixMonths')
   const [customStart, setCustomStart] = useState<number>(1)
@@ -1174,8 +1205,11 @@ export function HomeDashboard({
             </button>
           ) : null
 
-        const assetSlides = [
-          {
+        const assetCardMap: Record<
+          Exclude<KpiCardId, 'balance'>,
+          { key: string; cls: string; label: string; value: React.ReactNode; sub: string; icon: React.ReactNode }
+        > = {
+          cash: {
             key: 'cash',
             cls: 'is-cash',
             label: 'نقدینگی در دسترس',
@@ -1188,7 +1222,7 @@ export function HomeDashboard({
               </svg>
             ),
           },
-          {
+          credit: {
             key: 'credit',
             cls: 'is-credit',
             label: 'اعتبار خرید',
@@ -1201,8 +1235,8 @@ export function HomeDashboard({
               </svg>
             ),
           },
-          {
-            key: 'invest',
+          savings: {
+            key: 'savings',
             cls: 'is-invest',
             label: 'پس‌انداز و سرمایه',
             value: displayMoney(investmentBalance),
@@ -1214,339 +1248,433 @@ export function HomeDashboard({
               </svg>
             ),
           },
-        ]
+        }
 
-        const handleAssetPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-          if (editModeRef.current) return
-          if (e.button !== 0 && e.pointerType === 'mouse') return
-          e.stopPropagation()
-          assetSwipeRef.current = {
-            pointerId: e.pointerId,
-            startX: e.clientX,
-            startY: e.clientY,
-            swiping: false,
-            captured: false,
-          }
-        }
-        const handleAssetPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-          const st = assetSwipeRef.current
-          if (!st || st.pointerId !== e.pointerId) return
-          const dx = e.clientX - st.startX
-          const dy = e.clientY - st.startY
-          if (!st.swiping) {
-            if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
-              assetSwipeRef.current = null
-              setAssetSwipeDx(0)
-              return
-            }
-            if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
-              st.swiping = true
-              e.stopPropagation()
-              if (!st.captured) {
-                try {
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                  st.captured = true
-                } catch {
-                  // ignore
-                }
-              }
-            } else {
-              return
-            }
-          }
-          e.stopPropagation()
-          setAssetSwipeDx(Math.max(-44, Math.min(44, dx)))
-        }
-        const finishAssetPointer = (e: ReactPointerEvent<HTMLDivElement>, cancelled = false) => {
-          const st = assetSwipeRef.current
-          if (!st || st.pointerId !== e.pointerId) return
-          const dx = e.clientX - st.startX
-          const wasSwiping = st.swiping
-          if (st.captured) {
-            try {
-              e.currentTarget.releasePointerCapture(e.pointerId)
-            } catch {
-              // ignore
-            }
-          }
-          assetSwipeRef.current = null
-          setAssetSwipeDx(0)
-          if (wasSwiping && !cancelled) {
+        const makeSlotHandlers = (slotKey: string, count: number) => ({
+          onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+            if (editModeRef.current || count <= 1) return
+            if (e.button !== 0 && e.pointerType === 'mouse') return
             e.stopPropagation()
-            if (dx <= -32) {
-              setAssetSlideIdx((prev) => (prev + 1) % assetSlides.length)
-            } else if (dx >= 32) {
-              setAssetSlideIdx((prev) => (prev - 1 + assetSlides.length) % assetSlides.length)
+            slotSwipeRef.current = {
+              slotKey,
+              pointerId: e.pointerId,
+              startX: e.clientX,
+              startY: e.clientY,
+              swiping: false,
+              captured: false,
             }
-          }
+          },
+          onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
+            const st = slotSwipeRef.current
+            if (!st || st.slotKey !== slotKey || st.pointerId !== e.pointerId) return
+            const dx = e.clientX - st.startX
+            const dy = e.clientY - st.startY
+            if (!st.swiping) {
+              if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+                slotSwipeRef.current = null
+                setSlotSwipe(null)
+                return
+              }
+              if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+                st.swiping = true
+                e.stopPropagation()
+                if (!st.captured) {
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                    st.captured = true
+                  } catch {
+                    // ignore
+                  }
+                }
+              } else {
+                return
+              }
+            }
+            e.stopPropagation()
+            setSlotSwipe({ slotKey, dx: Math.max(-44, Math.min(44, dx)) })
+          },
+          finish: (e: ReactPointerEvent<HTMLDivElement>, cancelled = false) => {
+            const st = slotSwipeRef.current
+            if (!st || st.slotKey !== slotKey || st.pointerId !== e.pointerId) return
+            const dx = e.clientX - st.startX
+            const wasSwiping = st.swiping
+            if (st.captured) {
+              try {
+                e.currentTarget.releasePointerCapture(e.pointerId)
+              } catch {
+                // ignore
+              }
+            }
+            slotSwipeRef.current = null
+            setSlotSwipe(null)
+            if (wasSwiping && !cancelled) {
+              slotSuppressClickRef.current = true
+              e.stopPropagation()
+              if (dx <= -32) {
+                setSlotSlideMap((prev) => ({ ...prev, [slotKey]: ((prev[slotKey] ?? 0) + 1) % count }))
+              } else if (dx >= 32) {
+                setSlotSlideMap((prev) => ({ ...prev, [slotKey]: ((prev[slotKey] ?? 0) - 1 + count) % count }))
+              }
+            }
+          },
+        })
+
+        const renderBalanceCard = (isCompactSlot: boolean, allowMonthSwipe: boolean) => (
+          <div
+            className={`home-kpi-flip-wrap${isCompactSlot ? ' is-compact-slot' : ' is-full-row'}${isShiftedFlowMonth ? ' is-shifted' : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-pressed={showMonthFlowDetail}
+            aria-label={`درآمد و هزینه ${flowMonthLabel}، برای چرخش لمس کنید${allowMonthSwipe ? ' و برای ماه قبل یا بعد به چپ و راست بکشید' : ''}`}
+            title={allowMonthSwipe ? 'لمس برای چرخش کارت · سوایپ چپ/راست برای ماه قبل و بعد' : 'لمس برای چرخش کارت'}
+            onPointerDown={allowMonthSwipe ? handleFlowPointerDown : undefined}
+            onPointerMove={allowMonthSwipe ? handleFlowPointerMove : undefined}
+            onPointerUp={allowMonthSwipe ? (e) => finishFlowPointer(e, false) : undefined}
+            onPointerCancel={allowMonthSwipe ? (e) => finishFlowPointer(e, true) : undefined}
+            onClick={() => {
+              if (slotSuppressClickRef.current) {
+                slotSuppressClickRef.current = false
+                return
+              }
+              if (flowSuppressClickRef.current) {
+                flowSuppressClickRef.current = false
+                return
+              }
+              setShowMonthFlowDetail((v) => !v)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                setShowMonthFlowDetail((v) => !v)
+              } else if (allowMonthSwipe && e.key === 'ArrowRight') {
+                e.preventDefault()
+                stepFlowMonth(-1, 'left')
+              } else if (allowMonthSwipe && e.key === 'ArrowLeft') {
+                e.preventDefault()
+                stepFlowMonth(1, 'right')
+              }
+            }}
+          >
+            <div className={`home-kpi-flip-inner${showMonthFlowDetail ? ' is-flipped' : ''}`}>
+              {/* Front Face */}
+              <div className={`home-kpi home-kpi-face home-kpi-front ${isCompactSlot ? 'is-compact' : 'is-wide'} ${isSurplus ? 'is-surplus' : 'is-deficit'}${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
+                <div
+                  key={`f-${stageSeqKey}`}
+                  className={`home-kpi-swipe-stage${flowSwipeDx && allowMonthSwipe ? ' is-dragging' : frontSlideClass}`}
+                  style={flowSwipeDx && allowMonthSwipe ? { transform: `translateX(${flowSwipeDx}px)` } : undefined}
+                >
+                  <span className="home-kpi-head-row">
+                    <span className="home-kpi-top-line">
+                      <span className={`home-kpi-icon-badge ${isSurplus ? 'is-surplus' : 'is-deficit'}`} aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 20V10" />
+                          <path d="M18 20V4" />
+                          <path d="M6 20v-4" />
+                        </svg>
+                      </span>
+                      <span className="home-kpi-label-text">تراز ماه</span>
+                      {!isCompactSlot ? (
+                        <em className={`home-kpi-month-inline${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
+                          · {flowMonthYearText}
+                        </em>
+                      ) : null}
+                    </span>
+                    <span className="home-kpi-head-actions">
+                      {renderResetMonthBtn()}
+                      <svg
+                        className="home-kpi-flip-ico"
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.1"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                        <path d="M21 3v5h-5" />
+                        <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+                        <path d="M8 16H3v5" />
+                      </svg>
+                    </span>
+                  </span>
+
+                  <div className={`home-kpi-net-row${isCompactSlot ? ' is-compact' : ' is-wide'}`}>
+                    <div className="home-kpi-net-text">
+                      <strong className={isSurplus ? 'up' : 'down'}>{displayMoneyAbs(flowTotals.net)}</strong>
+                      <small className={isSurplus ? 'up' : 'down'}>
+                        {!flowHasActivity
+                          ? `بدون تراکنش ${flowMonthLabel}`
+                          : isSurplus
+                            ? `مازاد ${flowMonthLabel}`
+                            : `کسری ${flowMonthLabel}`}
+                      </small>
+                    </div>
+
+                    <div
+                      className={`home-kpi-buying-power ${isCompactSlot ? 'is-compact-pill' : 'is-wide-pill'}${
+                        !hasBuyingPowerData ? ' is-empty' : isBuyingPowerPositive ? ' is-pos' : ' is-neg'
+                      }`}
+                    >
+                      <span className="home-kpi-bp-label">قدرت خرید</span>
+                      <b className="tabular-nums">
+                        {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
+                        {displayMoneyAbs(buyingPower)}
+                      </b>
+                    </div>
+
+                    {!isCompactSlot ? (
+                      <div className="home-kpi-mini-donut" aria-label={`مصرف درآمد ${toFaDigits(ringPctRaw)} درصد`}>
+                        <svg viewBox="0 0 60 60" width="60" height="60">
+                          <circle
+                            cx="30"
+                            cy="30"
+                            r={ringRadius}
+                            fill="none"
+                            stroke="rgba(148, 163, 184, 0.22)"
+                            strokeWidth="4.4"
+                          />
+                          <circle
+                            cx="30"
+                            cy="30"
+                            r={ringRadius}
+                            fill="none"
+                            stroke={ringColor}
+                            strokeWidth="4.4"
+                            strokeLinecap="round"
+                            strokeDasharray={ringCirc}
+                            strokeDashoffset={ringOffset}
+                            transform="rotate(-90 30 30)"
+                            style={{ transition: 'stroke-dashoffset 0.42s ease, stroke 0.25s ease' }}
+                          />
+                        </svg>
+                        <span
+                          className={`home-kpi-donut-pct${isLongPct ? ' is-long' : ''}`}
+                          style={{ color: ringColor }}
+                        >
+                          {pctLabel}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
+              {/* Back Face */}
+              <div className={`home-kpi home-kpi-face home-kpi-back ${isCompactSlot ? 'is-compact' : 'is-wide'} ${isSurplus ? 'is-surplus' : 'is-deficit'}${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
+                <div
+                  key={`b-${stageSeqKey}`}
+                  className={`home-kpi-swipe-stage${flowSwipeDx && allowMonthSwipe ? ' is-dragging' : backSlideClass}`}
+                  style={flowSwipeDx && allowMonthSwipe ? { transform: `translateX(${-flowSwipeDx}px)` } : undefined}
+                >
+                  <span className="home-kpi-head-row">
+                    <span className="home-kpi-head-title">
+                      <span>تفکیک {flowMonthLabel}</span>
+                    </span>
+                    <span className="home-kpi-head-actions">
+                      {renderResetMonthBtn()}
+                      <svg
+                        className="home-kpi-flip-ico"
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.1"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                        <path d="M21 3v5h-5" />
+                      </svg>
+                    </span>
+                  </span>
+                  <div className={`home-kpi-split${isCompactSlot ? ' is-compact-list' : ' is-wide-grid'}`}>
+                    <div className="home-kpi-split-row is-income">
+                      <span>درآمد</span>
+                      <b className="tabular-nums">{displayMoneyAbs(flowTotals.income)}</b>
+                    </div>
+                    <div className="home-kpi-split-row is-installment">
+                      <span>{obligationSourceTitle}</span>
+                      <b className="tabular-nums">{displayMoneyAbs(selectedObligationsTotal)}</b>
+                    </div>
+                    <div className="home-kpi-split-row is-expense">
+                      <span>سایر هزینه‌ها</span>
+                      <b className="tabular-nums">{displayMoneyAbs(otherMonthExpenses)}</b>
+                    </div>
+                    <div
+                      className={`home-kpi-split-row is-buying-power ${
+                        !hasBuyingPowerData ? 'is-empty' : isBuyingPowerPositive ? 'is-pos' : 'is-neg'
+                      }`}
+                    >
+                      <span>قدرت خرید</span>
+                      <b className="tabular-nums">
+                        {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
+                        {displayMoneyAbs(buyingPower)}
+                      </b>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+
+        const renderAssetCard = (cardId: Exclude<KpiCardId, 'balance'>, isCompactSlot: boolean) => {
+          const item = assetCardMap[cardId]
+          return (
+            <div className={`home-kpi home-asset-static ${item.cls}${isCompactSlot ? ' is-compact-slot' : ' is-wide-slot'}`}>
+              <div className="home-asset-slide-main">
+                <div className="home-kpi-top-line">
+                  <span className={`home-kpi-icon-badge ${item.cls}`} aria-hidden="true">
+                    {item.icon}
+                  </span>
+                  <span className="home-kpi-label-text">{item.label}</span>
+                </div>
+                <small>{item.sub}</small>
+              </div>
+              <strong className="home-asset-slide-val">{item.value}</strong>
+            </div>
+          )
         }
-        const activeAsset = assetSlides[assetSlideIdx] ?? assetSlides[0]!
+
+        const renderKpiSlot = (slotKey: string, cards: KpiCardId[], isHalfRow: boolean) => {
+          if (cards.length === 0) return null
+          if (cards.length === 1) {
+            const cardId = cards[0]!
+            return (
+              <div key={slotKey} className={`home-kpi-slot-wrap${isHalfRow ? ' is-half' : ' is-full'}`}>
+                {cardId === 'balance'
+                  ? renderBalanceCard(isHalfRow, true)
+                  : renderAssetCard(cardId, isHalfRow)}
+              </div>
+            )
+          }
+
+          const rawIdx = slotSlideMap[slotKey] ?? 0
+          const activeIdx = ((rawIdx % cards.length) + cards.length) % cards.length
+          const activeCardId = cards[activeIdx]!
+          const dragDx = slotSwipe?.slotKey === slotKey ? slotSwipe.dx : 0
+          const handlers = makeSlotHandlers(slotKey, cards.length)
+          const activeTone =
+            activeCardId === 'balance'
+              ? isSurplus
+                ? 'is-surplus'
+                : 'is-deficit'
+              : assetCardMap[activeCardId].cls
+
+          return (
+            <div
+              key={slotKey}
+              className={`home-kpi-slot-wrap is-swipeable${isHalfRow ? ' is-half' : ' is-full'}`}
+              role="region"
+              aria-roledescription="carousel"
+              aria-label="کارت چندصفحه‌ای — برای تعویض کارت به چپ و راست بکشید"
+              onPointerDown={handlers.onPointerDown}
+              onPointerMove={handlers.onPointerMove}
+              onPointerUp={(e) => handlers.finish(e, false)}
+              onPointerCancel={(e) => handlers.finish(e, true)}
+            >
+              <div
+                className={`home-kpi-slot-carousel${activeCardId === 'balance' ? ' has-balance' : ` home-kpi ${activeTone}`}${isHalfRow ? ' is-compact-slot' : ' is-wide-slot'}`}
+              >
+                <div
+                  key={activeCardId}
+                  className={`home-asset-slide${dragDx ? ' is-dragging' : ' is-entering'}${activeCardId === 'balance' ? ' is-balance-slide' : ''}`}
+                  style={dragDx ? { transform: `translateX(${dragDx}px)` } : undefined}
+                >
+                  {activeCardId === 'balance' ? (
+                    renderBalanceCard(isHalfRow, false)
+                  ) : (
+                    <>
+                      <div className="home-asset-slide-main">
+                        <div className="home-kpi-top-line">
+                          <span className={`home-kpi-icon-badge ${assetCardMap[activeCardId].cls}`} aria-hidden="true">
+                            {assetCardMap[activeCardId].icon}
+                          </span>
+                          <span className="home-kpi-label-text">{assetCardMap[activeCardId].label}</span>
+                        </div>
+                        <small>{assetCardMap[activeCardId].sub}</small>
+                      </div>
+                      <strong className="home-asset-slide-val">{assetCardMap[activeCardId].value}</strong>
+                    </>
+                  )}
+                </div>
+
+                <div className="home-asset-dots" role="tablist" aria-label="انتخاب صفحه کارت">
+                  {cards.map((cid, idx) => {
+                    const label = cid === 'balance' ? 'تراز ماه' : assetCardMap[cid].label
+                    return (
+                      <button
+                        key={cid}
+                        type="button"
+                        role="tab"
+                        aria-selected={idx === activeIdx}
+                        aria-label={label}
+                        className={`home-asset-dot${idx === activeIdx ? ' is-active' : ''}`}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setSlotSlideMap((prev) => ({ ...prev, [slotKey]: idx }))
+                        }}
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          )
+        }
 
         return (
-          <section className="home-kpi-showcase" aria-label="شاخص‌های کلیدی مالی">
+          <section className="home-card lg home-kpi-showcase" aria-label="شاخص‌های کلیدی مالی">
             <div className="home-kpi-showcase-head">
               <div className="home-kpi-showcase-title-group">
                 <h2 className="home-kpi-showcase-title">شاخص‌های کلیدی</h2>
                 <span className="home-kpi-showcase-sub">خلاصه دارایی‌ها و تراز {flowMonthLabel}</span>
               </div>
-              <MonthlyObligationFilterButton
-                sources={obligationSources}
-                onChange={setObligationSources}
-              />
+              <div className="home-kpi-head-btns">
+                <button
+                  type="button"
+                  className="chq-filter-btn is-icon-only is-compact"
+                  aria-label="تنظیم چیدمان کارت‌های شاخص‌های کلیدی"
+                  title="چیدمان کارت‌ها (تمام‌عرض / دو‌ستونه / سوایپی)"
+                  onClick={() => setKpiLayoutOpen(true)}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="7" rx="2" />
+                    <rect x="3" y="14" width="8" height="7" rx="2" />
+                    <rect x="13" y="14" width="8" height="7" rx="2" />
+                  </svg>
+                </button>
+                <MonthlyObligationFilterButton
+                  sources={obligationSources}
+                  onChange={setObligationSources}
+                />
+              </div>
             </div>
 
             <div className="home-kpis-stacked">
-              {/* Row 1 (Full Width): Month Balance + Buying Power (3D Flip) */}
-              <div
-                className={`home-kpi-flip-wrap is-full-row${isShiftedFlowMonth ? ' is-shifted' : ''}`}
-                role="button"
-                tabIndex={0}
-                aria-pressed={showMonthFlowDetail}
-                aria-label={`درآمد و هزینه ${flowMonthLabel}، برای چرخش لمس کنید و برای ماه قبل یا بعد به چپ و راست بکشید`}
-                title="لمس برای چرخش کارت · سوایپ چپ/راست برای ماه قبل و بعد"
-                onPointerDown={handleFlowPointerDown}
-                onPointerMove={handleFlowPointerMove}
-                onPointerUp={(e) => finishFlowPointer(e, false)}
-                onPointerCancel={(e) => finishFlowPointer(e, true)}
-                onClick={() => {
-                  if (flowSuppressClickRef.current) {
-                    flowSuppressClickRef.current = false
-                    return
-                  }
-                  setShowMonthFlowDetail((v) => !v)
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    setShowMonthFlowDetail((v) => !v)
-                  } else if (e.key === 'ArrowRight') {
-                    e.preventDefault()
-                    stepFlowMonth(-1, 'left')
-                  } else if (e.key === 'ArrowLeft') {
-                    e.preventDefault()
-                    stepFlowMonth(1, 'right')
-                  }
-                }}
-              >
-                <div className={`home-kpi-flip-inner${showMonthFlowDetail ? ' is-flipped' : ''}`}>
-                  {/* Front Face: Wide Balanced Month Balance + Buying Power + Donut */}
-                  <div className={`home-kpi home-kpi-face home-kpi-front is-wide ${isSurplus ? 'is-surplus' : 'is-deficit'}${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
-                    <div
-                      key={`f-${stageSeqKey}`}
-                      className={`home-kpi-swipe-stage${flowSwipeDx ? ' is-dragging' : frontSlideClass}`}
-                      style={flowSwipeDx ? { transform: `translateX(${flowSwipeDx}px)` } : undefined}
-                    >
-                      <span className="home-kpi-head-row">
-                        <span className="home-kpi-top-line">
-                          <span className={`home-kpi-icon-badge ${isSurplus ? 'is-surplus' : 'is-deficit'}`} aria-hidden="true">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M12 20V10" />
-                              <path d="M18 20V4" />
-                              <path d="M6 20v-4" />
-                            </svg>
-                          </span>
-                          <span className="home-kpi-label-text">تراز ماه</span>
-                          <em className={`home-kpi-month-inline${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
-                            · {flowMonthYearText}
-                          </em>
-                        </span>
-                        <span className="home-kpi-head-actions">
-                          {renderResetMonthBtn()}
-                          <svg
-                            className="home-kpi-flip-ico"
-                            width="13"
-                            height="13"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.1"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                            <path d="M21 3v5h-5" />
-                            <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
-                            <path d="M8 16H3v5" />
-                          </svg>
-                        </span>
-                      </span>
-
-                      <div className="home-kpi-net-row is-wide">
-                        <div className="home-kpi-net-text">
-                          <strong className={isSurplus ? 'up' : 'down'}>{displayMoneyAbs(flowTotals.net)}</strong>
-                          <small className={isSurplus ? 'up' : 'down'}>
-                            {!flowHasActivity
-                              ? `بدون تراکنش ${flowMonthLabel}`
-                              : isSurplus
-                                ? `مازاد ${flowMonthLabel}`
-                                : `کسری ${flowMonthLabel}`}
-                          </small>
-                        </div>
-
-                        <div
-                          className={`home-kpi-buying-power is-wide-pill${
-                            !hasBuyingPowerData ? ' is-empty' : isBuyingPowerPositive ? ' is-pos' : ' is-neg'
-                          }`}
-                        >
-                          <span className="home-kpi-bp-label">قدرت خرید</span>
-                          <b className="tabular-nums">
-                            {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
-                            {displayMoneyAbs(buyingPower)}
-                          </b>
-                        </div>
-
-                        <div className="home-kpi-mini-donut" aria-label={`مصرف درآمد ${toFaDigits(ringPctRaw)} درصد`}>
-                          <svg viewBox="0 0 60 60" width="60" height="60">
-                            <circle
-                              cx="30"
-                              cy="30"
-                              r={ringRadius}
-                              fill="none"
-                              stroke="rgba(148, 163, 184, 0.22)"
-                              strokeWidth="4.4"
-                            />
-                            <circle
-                              cx="30"
-                              cy="30"
-                              r={ringRadius}
-                              fill="none"
-                              stroke={ringColor}
-                              strokeWidth="4.4"
-                              strokeLinecap="round"
-                              strokeDasharray={ringCirc}
-                              strokeDashoffset={ringOffset}
-                              transform="rotate(-90 30 30)"
-                              style={{ transition: 'stroke-dashoffset 0.42s ease, stroke 0.25s ease' }}
-                            />
-                          </svg>
-                          <span
-                            className={`home-kpi-donut-pct${isLongPct ? ' is-long' : ''}`}
-                            style={{ color: ringColor }}
-                          >
-                            {pctLabel}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
+              {kpiLayout.map((row) => {
+                const populatedSlots = row.slots
+                  .map((slot, sIdx) => ({ slot, sIdx }))
+                  .filter((x) => x.slot.cards.length > 0)
+                if (populatedSlots.length === 0) return null
+                const isHalfRow = row.span === 'half' && populatedSlots.length === 2
+                return (
+                  <div
+                    key={row.id}
+                    className={`home-kpi-custom-row${isHalfRow ? ' is-half' : ' is-full'}`}
+                  >
+                    {populatedSlots.map(({ slot, sIdx }) =>
+                      renderKpiSlot(`${row.id}::${sIdx}`, slot.cards, isHalfRow),
+                    )}
                   </div>
-
-                  {/* Back Face: Full Breakdown */}
-                  <div className={`home-kpi home-kpi-face home-kpi-back is-wide ${isSurplus ? 'is-surplus' : 'is-deficit'}${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
-                    <div
-                      key={`b-${stageSeqKey}`}
-                      className={`home-kpi-swipe-stage${flowSwipeDx ? ' is-dragging' : backSlideClass}`}
-                      style={flowSwipeDx ? { transform: `translateX(${-flowSwipeDx}px)` } : undefined}
-                    >
-                      <span className="home-kpi-head-row">
-                        <span className="home-kpi-head-title">
-                          <span>تفکیک {flowMonthLabel}</span>
-                        </span>
-                        <span className="home-kpi-head-actions">
-                          {renderResetMonthBtn()}
-                          <svg
-                            className="home-kpi-flip-ico"
-                            width="13"
-                            height="13"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.1"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                            <path d="M21 3v5h-5" />
-                          </svg>
-                        </span>
-                      </span>
-                      <div className="home-kpi-split is-wide-grid">
-                        <div className="home-kpi-split-row is-income">
-                          <span>درآمد</span>
-                          <b className="tabular-nums">{displayMoneyAbs(flowTotals.income)}</b>
-                        </div>
-                        <div className="home-kpi-split-row is-installment">
-                          <span>{obligationSourceTitle}</span>
-                          <b className="tabular-nums">{displayMoneyAbs(selectedObligationsTotal)}</b>
-                        </div>
-                        <div className="home-kpi-split-row is-expense">
-                          <span>سایر هزینه‌ها</span>
-                          <b className="tabular-nums">{displayMoneyAbs(otherMonthExpenses)}</b>
-                        </div>
-                        <div
-                          className={`home-kpi-split-row is-buying-power ${
-                            !hasBuyingPowerData ? 'is-empty' : isBuyingPowerPositive ? 'is-pos' : 'is-neg'
-                          }`}
-                        >
-                          <span>قدرت خرید</span>
-                          <b className="tabular-nums">
-                            {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
-                            {displayMoneyAbs(buyingPower)}
-                          </b>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Row 2 (Full Width): 3-in-1 Swipeable Asset Carousel (Cash / Credit / Savings) */}
-              <div
-                className={`home-kpi home-asset-carousel ${activeAsset.cls}`}
-                role="region"
-                aria-roledescription="carousel"
-                aria-label="دارایی‌ها، اعتبار و سرمایه‌گذاری — برای تعویض کارت به چپ و راست بکشید"
-                tabIndex={0}
-                onPointerDown={handleAssetPointerDown}
-                onPointerMove={handleAssetPointerMove}
-                onPointerUp={(e) => finishAssetPointer(e, false)}
-                onPointerCancel={(e) => finishAssetPointer(e, true)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowRight') {
-                    e.preventDefault()
-                    setAssetSlideIdx((prev) => (prev - 1 + assetSlides.length) % assetSlides.length)
-                  } else if (e.key === 'ArrowLeft') {
-                    e.preventDefault()
-                    setAssetSlideIdx((prev) => (prev + 1) % assetSlides.length)
-                  }
-                }}
-              >
-                <div
-                  key={activeAsset.key}
-                  className={`home-asset-slide${assetSwipeDx ? ' is-dragging' : ' is-entering'}`}
-                  style={assetSwipeDx ? { transform: `translateX(${assetSwipeDx}px)` } : undefined}
-                >
-                  <div className="home-asset-slide-main">
-                    <div className="home-kpi-top-line">
-                      <span className={`home-kpi-icon-badge ${activeAsset.cls}`} aria-hidden="true">
-                        {activeAsset.icon}
-                      </span>
-                      <span className="home-kpi-label-text">{activeAsset.label}</span>
-                    </div>
-                    <small>{activeAsset.sub}</small>
-                  </div>
-                  <strong className="home-asset-slide-val">{activeAsset.value}</strong>
-                </div>
-
-                <div className="home-asset-dots" role="tablist" aria-label="انتخاب کارت دارایی">
-                  {assetSlides.map((slide, idx) => (
-                    <button
-                      key={slide.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={idx === assetSlideIdx}
-                      aria-label={slide.label}
-                      className={`home-asset-dot${idx === assetSlideIdx ? ' is-active' : ''}`}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setAssetSlideIdx(idx)
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
+                )
+              })}
             </div>
           </section>
         )
@@ -2620,6 +2748,18 @@ export function HomeDashboard({
         onStartFloatingAdd={handleStartFloatingAdd}
         onClose={() => setGalleryOpen(false)}
       />
+
+      {kpiLayoutOpen && typeof document !== 'undefined'
+        ? createPortal(
+            <KpiLayoutSheet
+              open={kpiLayoutOpen}
+              layout={kpiLayout}
+              onChange={updateKpiLayout}
+              onClose={() => setKpiLayoutOpen(false)}
+            />,
+            document.body,
+          )
+        : null}
 
       {floatingDrag && typeof document !== 'undefined' ? createPortal(
         (() => {

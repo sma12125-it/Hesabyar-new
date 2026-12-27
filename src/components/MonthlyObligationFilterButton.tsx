@@ -7,6 +7,13 @@ import {
 } from '../lib/monthlyObligations'
 import { toFaDigits } from '../lib/money'
 
+const SOURCE_TONE: Record<MonthlyObligationSource, string> = {
+  installments: '#0d9488',
+  datedDebts: '#2563eb',
+  undatedDebts: '#7c3aed',
+  cheques: '#d97706',
+}
+
 export function MonthlyObligationFilterButton({
   sources,
   onChange,
@@ -66,7 +73,7 @@ export function MonthlyObligationFilterButton({
             aria-hidden="true"
           />
           <div
-            className={`home-controls-popover chq-filter-popover${align === 'right' ? ' is-align-right' : ''}`}
+            className={`home-controls-popover chq-filter-popover${align === 'left' ? ' is-left' : ''}`}
             role="menu"
             aria-label="انتخاب اقلام محاسبه ماهانه"
           >
@@ -75,35 +82,35 @@ export function MonthlyObligationFilterButton({
               {isCustom ? (
                 <button
                   type="button"
-                  className="chq-filter-clear"
+                  className="chq-filter-reset"
                   onClick={() => onChange([...DEFAULT_MONTHLY_OBLIGATION_SOURCES])}
                 >
                   پیش‌فرض
                 </button>
               ) : null}
             </div>
-            <div className="chq-filter-list">
+
+            <div className="chq-filter-group-label">منابع کسر از درآمد ماه</div>
+            <div className="chq-filter-scroll">
               {MONTHLY_OBLIGATION_SOURCE_META.map((opt) => {
                 const checked = sources.includes(opt.key)
                 return (
-                  <button
+                  <label
                     key={opt.key}
-                    type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={checked}
-                    className={`chq-filter-opt${checked ? ' is-selected' : ''}`}
-                    onClick={() => toggle(opt.key)}
+                    className={`chq-check-item${checked ? ' is-checked' : ''}`}
                   >
-                    <span className="chq-filter-opt-check" aria-hidden="true">
-                      {checked ? '✓' : ''}
-                    </span>
-                    <span className="chq-filter-opt-label">
-                      <span aria-hidden="true" style={{ marginLeft: 5 }}>
-                        {opt.icon}
-                      </span>
-                      {opt.label}
-                    </span>
-                  </button>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggle(opt.key)}
+                    />
+                    <span
+                      className="chq-check-dot"
+                      style={{ background: SOURCE_TONE[opt.key] }}
+                      aria-hidden="true"
+                    />
+                    <span className="chq-check-label">{opt.label}</span>
+                  </label>
                 )
               })}
             </div>
@@ -113,3 +120,4 @@ export function MonthlyObligationFilterButton({
     </div>
   )
 }
+

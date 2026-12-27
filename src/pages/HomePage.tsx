@@ -41,148 +41,170 @@ export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onA
     ? `${weekdayName}، ${toFaDigits(jalali.jd)} ${JALALI_MONTHS[jalali.jm - 1]} ${toFaDigits(jalali.jy)}`
     : weekdayName
 
+  const [isScrolled, setIsScrolled] = useState(false)
+
   return (
-    <div className="app-scroll page-home" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
-      {/* Unified Hesabyar Page Header */}
-      <AppPageHeader
-        title="حساب‌یار"
-        subtitle={dateStr}
-        actions={
-          <>
-            <CloudLamp />
-            <Link
-              to="/transactions/pending"
-              className="hy-app-icon-btn"
-              title="تراکنش‌های در انتظار تأیید پیامک بانکی"
-              aria-label="تراکنش‌های در انتظار تأیید"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="2" y="4" width="20" height="16" rx="2" />
-                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-              </svg>
-              {pending.length > 0 ? (
-                <span className="hy-app-icon-badge">{toFaDigits(pending.length)}</span>
-              ) : null}
-            </Link>
+    <div className="app-scroll page-home">
+      <div className={`home-sticky-header is-teal-hero${isScrolled ? ' is-scrolled' : ''}`}>
+        {/* Unified Hesabyar Page Header (transparent inside teal hero) */}
+        <AppPageHeader
+          title="حساب‌یار"
+          subtitle={dateStr}
+          bordered={false}
+          className="is-home-hero"
+          actions={
+            <>
+              <CloudLamp />
+              <Link
+                to="/transactions/pending"
+                className="hy-app-icon-btn is-hero-glass"
+                title="تراکنش‌های در انتظار تأیید پیامک بانکی"
+                aria-label="تراکنش‌های در انتظار تأیید"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="2" y="4" width="20" height="16" rx="2" />
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                </svg>
+                {pending.length > 0 ? (
+                  <span className="hy-app-icon-badge">{toFaDigits(pending.length)}</span>
+                ) : null}
+              </Link>
 
-            <Link
-              to="/notifications"
-              className="hy-app-icon-btn"
-              title="مرکز اعلان‌ها و یادآوری سررسید"
-              aria-label={unreadNotifs > 0 ? `مرکز اعلان‌ها (${toFaDigits(unreadNotifs)} خوانده‌نشده)` : 'مرکز اعلان‌ها'}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-              </svg>
-              {unreadNotifs > 0 ? (
-                <span className="hy-app-icon-badge">{toFaDigits(unreadNotifs > 99 ? 99 : unreadNotifs)}</span>
-              ) : null}
-            </Link>
-          </>
-        }
-      />
+              <Link
+                to="/notifications"
+                className="hy-app-icon-btn is-hero-glass"
+                title="مرکز اعلان‌ها و یادآوری سررسید"
+                aria-label={unreadNotifs > 0 ? `مرکز اعلان‌ها (${toFaDigits(unreadNotifs)} خوانده‌نشده)` : 'مرکز اعلان‌ها'}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                </svg>
+                {unreadNotifs > 0 ? (
+                  <span className="hy-app-icon-badge">{toFaDigits(unreadNotifs > 99 ? 99 : unreadNotifs)}</span>
+                ) : null}
+              </Link>
 
-      {/* Quick Actions Strip */}
-      <div className="home-quick-actions-row">
-        <div className="home-head-actions" role="toolbar" aria-label="اقدامات سریع داشبورد">
+              <button
+                type="button"
+                className={`hy-app-icon-btn is-hero-glass home-eye-toggle${!hideAmounts ? ' is-active' : ''}`}
+                aria-pressed={!hideAmounts}
+                aria-label={hideAmounts ? 'نمایش مبالغ' : 'مخفی‌سازی مبالغ'}
+                title={hideAmounts ? 'نمایش مبالغ' : 'مخفی‌سازی مبالغ'}
+                onClick={() => setHideAmounts((v) => !v)}
+              >
+                {hideAmounts ? (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                    <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                    <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                    <line x1="2" x2="22" y1="2" y2="22" />
+                  </svg>
+                ) : (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                )}
+              </button>
+            </>
+          }
+        />
+
+        {/* Quick Actions Pill Strip */}
+        <div className="home-hero-pills" role="toolbar" aria-label="اقدامات سریع داشبورد">
           <button
-            className="home-action-icon income"
+            className="home-hero-pill is-income"
             type="button"
             onClick={() => onQuickEntry('income')}
             title="ثبت درآمد"
             aria-label="ثبت درآمد"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 5v14" />
               <path d="M5 12h14" />
             </svg>
+            <span>درآمد</span>
           </button>
+
           <button
-            className="home-action-icon expense"
+            className="home-hero-pill is-expense"
             type="button"
             onClick={() => onQuickEntry('expense')}
             title="ثبت هزینه"
             aria-label="ثبت هزینه"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M5 12h14" />
             </svg>
+            <span>هزینه</span>
           </button>
+
           <button
-            className="home-action-icon ghost"
+            className="home-hero-pill is-glass"
             type="button"
             onClick={onTransfer}
             title="انتقال وجه"
             aria-label="انتقال وجه"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="m17 3 4 4-4 4" />
               <path d="M21 7H3" />
               <path d="m7 21-4-4 4-4" />
               <path d="M3 17h18" />
             </svg>
+            <span>انتقال</span>
           </button>
+
           <button
-            className="home-action-icon ghost"
+            className="home-hero-pill is-glass"
             type="button"
             onClick={onQuickCards}
             title="کیف کارت‌ها (Alt+C)"
             aria-label="کارت‌ها"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="2" y="5" width="20" height="14" rx="2" />
               <path d="M2 10h20" />
             </svg>
+            <span>کارت‌ها</span>
           </button>
+
           <button
-            className="home-action-icon ghost"
+            className="home-hero-pill is-glass"
             type="button"
             onClick={() => onAll('')}
-            title="دفتر کل تراکنش‌ها"
-            aria-label="دفتر کل"
+            title="دفتر کل تراکنش‌ها و گزارش‌ها"
+            aria-label="گزارش‌ها"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
               <path d="M14 2v6h6" />
               <path d="M8 13h8" />
               <path d="M8 17h5" />
             </svg>
+            <span>گزارش‌ها</span>
           </button>
         </div>
-
-        <button
-          type="button"
-          className={`hy-app-icon-btn home-eye-toggle${!hideAmounts ? ' is-active' : ''}`}
-          aria-pressed={!hideAmounts}
-          aria-label={hideAmounts ? 'نمایش مبالغ' : 'مخفی‌سازی مبالغ'}
-          title={hideAmounts ? 'نمایش مبالغ' : 'مخفی‌سازی مبالغ'}
-          onClick={() => setHideAmounts((v) => !v)}
-        >
-          {hideAmounts ? (
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
-              <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
-              <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
-              <line x1="2" x2="22" y1="2" y2="22" />
-            </svg>
-          ) : (
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-          )}
-        </button>
       </div>
 
-      <HomeDashboard
-        onAll={() => onAll('')}
-        hideAmounts={hideAmounts}
-        editMode={editMode}
-        setEditMode={setEditMode}
-        galleryOpen={galleryOpen}
-        setGalleryOpen={setGalleryOpen}
-      />
+      <div
+        className="home-scroll-body"
+        onScroll={(e) => {
+          const top = e.currentTarget.scrollTop
+          setIsScrolled(top > 6)
+          onScroll(top > 28)
+        }}
+      >
+        <HomeDashboard
+          onAll={() => onAll('')}
+          hideAmounts={hideAmounts}
+          editMode={editMode}
+          setEditMode={setEditMode}
+          galleryOpen={galleryOpen}
+          setGalleryOpen={setGalleryOpen}
+        />
+      </div>
     </div>
   )
 }
