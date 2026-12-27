@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom'
 import { useExtras } from '../store/Extras'
 import { displayNameOf } from '../lib/profile'
 import { logoutCompletely } from '../lib/account'
+import { showConfirm } from './ConfirmModal'
 
 export function MobileDrawer() {
   const [isOpen, setIsOpen] = useState(false)
@@ -190,10 +191,16 @@ export function MobileDrawer() {
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('آیا می‌خواهید از حساب کاربری خود خارج شوید؟')) {
+              void showConfirm({
+                title: 'خروج از حساب کاربری',
+                message: 'آیا می‌خواهید از حساب کاربری خود خارج شوید؟',
+                confirmLabel: 'خروج از حساب',
+                tone: 'danger',
+              }).then((ok) => {
+                if (!ok) return
                 setIsOpen(false)
                 void logoutCompletely()
-              }
+              })
             }}
             style={{
               width: '100%',

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { WindowPopup } from './WindowPopup'
+import { showConfirm } from './ConfirmModal'
 import { AmountField } from './AmountField'
 import { useStore } from '../store/Store'
 import { useExtras } from '../store/Extras'
@@ -135,10 +136,16 @@ export function PocketFormSheet({
   }
 
   function handleDeletePocket(target: Pocket) {
-    if (window.confirm(`آیا از حذف جیب «${target.name}» اطمینان دارید؟ تراکنش‌های مرتبط به جیب اصلی نسبت داده می‌شوند.`)) {
+    void showConfirm({
+      title: 'حذف جیب',
+      message: `آیا از حذف جیب «${target.name}» اطمینان دارید؟ تراکنش‌های مرتبط به جیب اصلی نسبت داده می‌شوند.`,
+      confirmLabel: 'حذف جیب',
+      tone: 'danger',
+    }).then((ok) => {
+      if (!ok) return
       void deletePocket(target.id)
       notifyUser(`جیب «${target.name}» با موفقیت حذف شد`)
-    }
+    })
   }
 
   const popupTitle = isDirectEdit

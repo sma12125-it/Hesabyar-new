@@ -1,4 +1,5 @@
 import * as db from '../db/db'
+import { showConfirm } from '../components/ConfirmModal'
 import { clearLock } from './applock'
 import { clearCloudDirty, loadSession, saveSession, signOutCloud, withoutSync } from './sync'
 
@@ -94,9 +95,12 @@ async function flushBeforeSignOut(): Promise<boolean> {
     problem = err instanceof Error ? err.message : 'ارسال به ابر ناموفق بود'
   }
   if (!problem) return true
-  return window.confirm(
-    `تغییرات این دستگاه به ابر نرسید (${problem}).\nیک نسخهٔ پشتیبان روی همین دستگاه نگه داشته شد و پس از ورود دوباره از «تنظیمات › پشتیبان‌گیری» قابل بازگردانی است.\nباز هم خارج می‌شوید؟`,
-  )
+  return showConfirm({
+    title: 'خروج بدون همگام‌سازی کامل',
+    message: `تغییرات این دستگاه به ابر نرسید (${problem}). یک نسخهٔ پشتیبان روی همین دستگاه نگه داشته شد و پس از ورود دوباره از «تنظیمات › پشتیبان‌گیری» قابل بازگردانی است. باز هم خارج می‌شوید؟`,
+    confirmLabel: 'خروج از حساب',
+    tone: 'danger',
+  })
 }
 
 export async function logoutCompletely() {

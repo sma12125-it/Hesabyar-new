@@ -318,7 +318,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                     ) : null}
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div className="dong-events-grid">
                     {dongEvents
                       .filter((d) => (dongFilter === 'active' ? !d.settled : d.settled))
                       .map((evt) => {
@@ -326,60 +326,36 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                         return (
                           <div
                             key={evt.id}
-                            style={{
-                              padding: '14px 16px',
-                              borderRadius: 14,
-                              background: 'rgba(255,255,255,0.04)',
-                              border: '1px solid rgba(255,255,255,0.08)',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: 12,
-                              cursor: 'pointer',
-                              transition: 'all 0.15s ease',
-                            }}
+                            className={`dong-event-card${evt.settled ? ' is-settled' : ''}`}
                             onClick={() => setSelectedDongId(evt.id)}
                           >
-                            <div>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--hy-text)' }}>
-                                  {evt.title}
-                                </div>
-                                <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--hy-accent)' }}>
-                                  {formatMoney(totalCost)}
+                            <div className="dong-event-card-top">
+                              <div className="dong-event-title">{evt.title}</div>
+                              <span className="dong-event-amount tabular-nums">
+                                {formatMoney(totalCost)}
+                              </span>
+                            </div>
+                            <div className="dong-event-chips">
+                              <span className="ins-hub-chip is-muted">
+                                👥 {toFaDigits(evt.participants.length)} نفر
+                              </span>
+                              <span className={`ins-hub-chip${evt.settled ? ' is-emerald' : ' is-teal'}`}>
+                                {evt.settled ? '✓ تسویه شده' : 'در جریان'}
+                              </span>
+                              {isMadreKharjEnabled(evt) ? (
+                                <span className="ins-hub-chip is-blue">مادرخرج</span>
+                              ) : null}
+                              {evt.shareRole === 'member' ? (
+                                <span className="ins-hub-chip is-blue">اشتراکی</span>
+                              ) : null}
+                              {evt.pendingApprovals && evt.pendingApprovals.length > 0 ? (
+                                <span className="ins-hub-chip is-rose">
+                                  ⏳ {toFaDigits(evt.pendingApprovals.length)} در انتظار تأیید
                                 </span>
-                              </div>
-                              <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                                <span>👥 {toFaDigits(evt.participants.length)} نفر حاضر</span>
-                                <span style={{ opacity: 0.4 }}>·</span>
-                                <span>کل مخارج: <b>{formatMoney(totalCost)}</b></span>
-                                {isMadreKharjEnabled(evt) ? (
-                                  <span style={{ color: 'var(--hy-accent)', fontWeight: 700 }}>
-                                    مادرخرج
-                                  </span>
-                                ) : null}
-                                {evt.shareRole === 'member' ? (
-                                  <span style={{ color: 'var(--hy-accent)', fontWeight: 700 }}>
-                                    اشتراکی (عضو)
-                                  </span>
-                                ) : null}
-                                {evt.pendingApprovals && evt.pendingApprovals.length > 0 ? (
-                                  <span style={{ color: '#facc15', fontWeight: 700, background: 'rgba(234, 179, 8, 0.15)', padding: '1px 6px', borderRadius: 6 }}>
-                                    ⏳ {toFaDigits(evt.pendingApprovals.length)} درخواست منتظر تأیید
-                                  </span>
-                                ) : null}
-                                {evt.settled ? (
-                                  <span style={{ color: 'var(--hy-income)', fontWeight: 700 }}>
-                                    ✓ تسویه شده
-                                  </span>
-                                ) : (
-                                  <span style={{ color: 'var(--hy-accent)' }}>
-                                    در جریان
-                                  </span>
-                                )}
-                              </div>
+                              ) : null}
                             </div>
 
-                            <div style={{ display: 'flex', gap: 8, borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 10 }} onClick={(e) => e.stopPropagation()}>
+                            <div className="dong-event-actions" onClick={(e) => e.stopPropagation()}>
                               <button
                                 className="cat-mini"
                                 type="button"

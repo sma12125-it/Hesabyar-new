@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { showConfirm } from './ConfirmModal'
 import { listBackups, type SyncBackup } from '../db/db'
 import { restoreBackup, syncBlocked, syncNow, type BlockedInfo } from '../lib/cloudSync'
 import { notifyUser } from '../lib/sync'
@@ -29,9 +30,12 @@ export function SyncBackupsPanel() {
   }, [reload])
 
   async function restore(backup: SyncBackup) {
-    const ok = window.confirm(
-      `داده‌های این دستگاه با نسخهٔ پشتیبان ${formatTime(backup.at)} جایگزین شود؟\nپیش از آن از وضعیت فعلی هم یک نسخهٔ پشتیبان گرفته می‌شود و نسخهٔ بازگردانده‌شده به ابر هم می‌رود.`,
-    )
+    const ok = await showConfirm({
+      title: 'بازگردانی نسخه پشتیبان',
+      message: `داده‌های این دستگاه با نسخهٔ پشتیبان ${formatTime(backup.at)} جایگزین شود؟ پیش از آن از وضعیت فعلی هم یک نسخهٔ پشتیبان گرفته می‌شود و نسخهٔ بازگردانده‌شده به ابر هم می‌رود.`,
+      confirmLabel: 'بازگردانی',
+      tone: 'danger',
+    })
     if (!ok) return
     setBusy(true)
     try {
@@ -47,7 +51,12 @@ export function SyncBackupsPanel() {
   }
 
   async function applyAnyway() {
-    const ok = window.confirm('حذف‌های نسخهٔ ابر روی این دستگاه اعمال شود؟ پیش از آن یک نسخهٔ پشتیبان گرفته شده است.')
+    const ok = await showConfirm({
+      title: 'اعمال نسخه ابر',
+      message: 'حذف‌های نسخهٔ ابر روی این دستگاه اعمال شود؟ پیش از آن یک نسخهٔ پشتیبان گرفته شده است.',
+      confirmLabel: 'اعمال نسخه ابر',
+      tone: 'danger',
+    })
     if (!ok) return
     setBusy(true)
     try {

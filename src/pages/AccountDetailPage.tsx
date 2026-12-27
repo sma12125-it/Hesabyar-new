@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { showConfirm } from '../components/ConfirmModal'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AppPageHeader } from '../components/AppPageHeader'
 import { useStore } from '../store/Store'
@@ -583,10 +584,16 @@ export function AccountDetailPage({
                       setPocketFormOpen(true)
                     }}
                     onDelete={() => {
-                      if (window.confirm(`آیا از حذف جیب «${p.name}» اطمینان دارید؟ تراکنش‌های مرتبط به جیب اصلی نسبت داده می‌شوند.`)) {
+                      void showConfirm({
+                        title: 'حذف جیب',
+                        message: `آیا از حذف جیب «${p.name}» اطمینان دارید؟ تراکنش‌های مرتبط به جیب اصلی نسبت داده می‌شوند.`,
+                        confirmLabel: 'حذف جیب',
+                        tone: 'danger',
+                      }).then((ok) => {
+                        if (!ok) return
                         void deletePocket(p.id)
                         notifyUser(`جیب «${p.name}» با موفقیت حذف شد`)
-                      }
+                      })
                     }}
                   >
                     {pocketRow}

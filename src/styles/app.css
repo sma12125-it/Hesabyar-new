@@ -18898,3 +18898,288 @@ html[data-theme='classic-navy'] .home-cat-flip-hint {
   border-radius: 10px;
 }
 
+/* ═══════════════ Custom Confirmation Modal (replaces window.confirm) ═══════════════ */
+.hy-confirm-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  animation: hyConfirmFade 0.16s ease;
+}
+
+.hy-confirm-dialog {
+  width: min(100%, 380px);
+  box-sizing: border-box;
+  border-radius: 22px;
+  padding: 20px 18px 16px;
+  background: var(--glass-chrome, #ffffff);
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.28));
+  box-shadow: 0 26px 60px -18px rgba(15, 23, 42, 0.42);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  animation: hyConfirmPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-theme='dark'] .hy-confirm-dialog,
+html[data-theme='dark-obsidian'] .hy-confirm-dialog,
+html[data-theme='classic-navy'] .hy-confirm-dialog,
+html[data-theme='emerald-gold'] .hy-confirm-dialog,
+html[data-theme='cyber-neon'] .hy-confirm-dialog {
+  background: rgba(15, 23, 42, 0.96);
+  border-color: rgba(148, 163, 184, 0.24);
+  box-shadow: 0 28px 64px -18px rgba(0, 0, 0, 0.72);
+}
+
+.hy-confirm-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+}
+
+.hy-confirm-icon.is-danger {
+  background: rgba(244, 63, 94, 0.14);
+  color: #e11d48;
+}
+
+.hy-confirm-icon.is-primary {
+  background: rgba(13, 148, 136, 0.14);
+  color: #0f766e;
+}
+
+.hy-confirm-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--hy-text, #0f172a);
+}
+
+.hy-confirm-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--hy-text-secondary, #475569);
+  white-space: pre-line;
+}
+
+.hy-confirm-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.hy-confirm-btn {
+  min-height: 42px;
+  border-radius: 13px;
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.15s ease, background-color 0.15s ease;
+}
+
+.hy-confirm-btn:active {
+  transform: scale(0.97);
+}
+
+.hy-confirm-btn.is-cancel {
+  background: rgba(148, 163, 184, 0.16);
+  border-color: rgba(148, 163, 184, 0.24);
+  color: var(--hy-text, #0f172a);
+}
+
+.hy-confirm-btn.is-danger {
+  background: linear-gradient(135deg, #e11d48, #be123c);
+  color: #ffffff;
+}
+
+.hy-confirm-btn.is-primary {
+  background: linear-gradient(135deg, #0d9488, #0f766e);
+  color: #ffffff;
+}
+
+@keyframes hyConfirmFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes hyConfirmPop {
+  from { opacity: 0; transform: scale(0.92) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* ═══════════════ Budgets & Goals Overview Polish ═══════════════ */
+.bud-overview-shell {
+  margin-top: 10px;
+}
+
+.bud-tab-seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 14px;
+  background: var(--glass-chrome, rgba(255, 255, 255, 0.88));
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.22));
+  border-radius: 14px;
+  padding: 4px;
+}
+
+.bud-tab-seg .seg-btn {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 9px 6px;
+}
+
+.ins-progress.is-danger > span {
+  background: linear-gradient(90deg, #f43f5e, #e11d48) !important;
+}
+
+/* ═══════════════ Modern Dong Cards (Light & Dark themes) ═══════════════ */
+.dong-events-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 900px) {
+  .dong-events-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+.dong-event-card {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--glass-chrome, #ffffff);
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.24));
+  box-shadow: 0 8px 22px -14px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+html[data-theme='dark'] .dong-event-card,
+html[data-theme='dark-obsidian'] .dong-event-card,
+html[data-theme='classic-navy'] .dong-event-card,
+html[data-theme='emerald-gold'] .dong-event-card,
+html[data-theme='cyber-neon'] .dong-event-card {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.18);
+  box-shadow: 0 10px 26px -16px rgba(0, 0, 0, 0.6);
+}
+
+.dong-event-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--hy-accent, var(--hy-teal)) 42%, transparent);
+  box-shadow: 0 14px 30px -16px rgba(15, 23, 42, 0.22);
+}
+
+.dong-event-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.dong-event-title {
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--hy-text);
+  min-width: 0;
+}
+
+.dong-event-amount {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--hy-accent, var(--hy-teal));
+  white-space: nowrap;
+}
+
+.dong-event-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.dong-event-actions {
+  display: flex;
+  gap: 8px;
+  border-top: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.18));
+  padding-top: 10px;
+}
+
+/* ═══════════════ Investments Cards Polish ═══════════════ */
+.inv-stat,
+.inv-note,
+.inv-block {
+  background: var(--glass-chrome, #ffffff);
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.22));
+  box-shadow: 0 8px 22px -14px rgba(15, 23, 42, 0.14);
+}
+
+html[data-theme='dark'] .inv-stat,
+html[data-theme='dark-obsidian'] .inv-stat,
+html[data-theme='classic-navy'] .inv-stat,
+html[data-theme='emerald-gold'] .inv-stat,
+html[data-theme='cyber-neon'] .inv-stat,
+html[data-theme='dark'] .inv-note,
+html[data-theme='dark-obsidian'] .inv-note,
+html[data-theme='classic-navy'] .inv-note,
+html[data-theme='emerald-gold'] .inv-note,
+html[data-theme='cyber-neon'] .inv-note,
+html[data-theme='dark'] .inv-block,
+html[data-theme='dark-obsidian'] .inv-block,
+html[data-theme='classic-navy'] .inv-block,
+html[data-theme='emerald-gold'] .inv-block,
+html[data-theme='cyber-neon'] .inv-block {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.18);
+  box-shadow: 0 10px 26px -16px rgba(0, 0, 0, 0.58);
+}
+
+/* ═══════════════ Organized Settings Cards (Desktop 2-col Grid + Modern Elevation) ═══════════════ */
+@media (min-width: 900px) {
+  .settings-nav-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+.settings-group {
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--glass-chrome, rgba(255, 255, 255, 0.72));
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.2));
+  box-shadow: 0 8px 24px -16px rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme='dark'] .settings-group,
+html[data-theme='dark-obsidian'] .settings-group,
+html[data-theme='classic-navy'] .settings-group,
+html[data-theme='emerald-gold'] .settings-group,
+html[data-theme='cyber-neon'] .settings-group {
+  background: rgba(15, 23, 42, 0.6);
+  border-color: rgba(148, 163, 184, 0.16);
+}
+
+.settings-nav-card {
+  border-color: var(--hy-border-color, rgba(148, 163, 184, 0.2));
+}
+
+

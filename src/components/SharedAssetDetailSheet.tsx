@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { showConfirm } from './ConfirmModal'
 import { formatPersianDateFull } from '../lib/dates'
 import { debtPaidCount, debtRemainingAmount, isDebtInstallmentMode } from '../lib/debts'
 import { paidCount, remainingAmount } from '../lib/installments'
@@ -82,7 +83,13 @@ export function SharedAssetDetailSheet({
   }
 
   const handleLeaveShare = async () => {
-    if (!window.confirm(`آیا مطمئن هستید که می‌خواهید از اشتراک «${title}» خارج شوید؟`)) {
+    const ok = await showConfirm({
+      title: 'خروج از اشتراک',
+      message: `آیا مطمئن هستید که می‌خواهید از اشتراک «${title}» خارج شوید؟`,
+      confirmLabel: 'خروج از اشتراک',
+      tone: 'danger',
+    })
+    if (!ok) {
       return
     }
 

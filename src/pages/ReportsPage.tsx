@@ -600,69 +600,94 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
         subtitle="بودجه‌بندی دسته‌بندی‌ها و پیگیری اهداف پس‌انداز"
       />
 
-      {/* Top Summary Banner */}
-      <div
-        className="home-card lg"
-        style={{
-          margin: '12px 0 16px',
-          padding: '16px 20px',
-          background: 'color-mix(in srgb, var(--hy-teal) 9%, var(--glass-chrome))',
-          border: '1px solid color-mix(in srgb, var(--hy-teal) 26%, transparent)',
-          borderRadius: 20,
-        }}
-      >
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 14 }}>
-          <div>
-            <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>سقف بودجه ماهانه</div>
-            <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4, color: 'var(--hy-text)' }}>
-              {formatCompactMoney(totalBudgetSpent)}
-              <span style={{ fontSize: 11, fontWeight: 500, opacity: 0.7 }}> / {formatCompactMoney(totalBudgetLimit)}</span>
-            </div>
-            <div style={{ fontSize: 11.5, color: 'var(--hy-teal)', marginTop: 2 }}>
-              {totalBudgetLimit > 0
-                ? `${toFaDigits(Math.round((totalBudgetSpent / totalBudgetLimit) * 100))}% مصرف شده`
-                : 'بدون سقف تعیین‌شده'}
-            </div>
-          </div>
+      {/* Unified Monthly Summary Dashboard (matches Installments & Commitments design) */}
+      {(() => {
+        const budgetPct = totalBudgetLimit > 0 ? Math.min(100, Math.round((totalBudgetSpent / totalBudgetLimit) * 100)) : 0
+        const budgetRawPct = totalBudgetLimit > 0 ? Math.round((totalBudgetSpent / totalBudgetLimit) * 100) : 0
+        const budgetOver = totalBudgetLimit > 0 && totalBudgetSpent > totalBudgetLimit
+        const budgetLeft = Math.max(0, totalBudgetLimit - totalBudgetSpent)
+        const goalsPct = totalTargetGoals > 0 ? Math.min(100, Math.round((totalSavedGoals / totalTargetGoals) * 100)) : 0
+        const barPct = activeTab === 'budget' ? budgetPct : goalsPct
+        return (
+          <div className="ins-overview-shell bud-overview-shell" aria-label="خلاصه ماهانه بودجه و اهداف">
+            <div className="ins-kpi-pair">
+              <div className={`ins-kpi-card${budgetOver ? ' is-rose' : ' is-teal'}`}>
+                <div className="ins-kpi-head">
+                  <span className="ins-kpi-ico" aria-hidden="true">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 20V10" />
+                      <path d="M18 20V4" />
+                      <path d="M6 20v-4" />
+                    </svg>
+                  </span>
+                  <span>بودجه ماهانه</span>
+                </div>
+                <div className="ins-kpi-value">
+                  <strong>{formatCompactMoney(totalBudgetSpent)}</strong>
+                  {totalBudgetLimit > 0 ? <small>/ {formatCompactMoney(totalBudgetLimit)}</small> : null}
+                </div>
+                <span className="ins-kpi-sub">
+                  {totalBudgetLimit > 0
+                    ? budgetOver
+                      ? `${toFaDigits(budgetRawPct)}٪ · عبور از سقف`
+                      : `${toFaDigits(budgetRawPct)}٪ مصرف · مانده ${formatCompactMoney(budgetLeft)}`
+                    : 'هنوز سقف بودجه‌ای تعیین نشده'}
+                </span>
+              </div>
 
-          <div>
-            <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>مجموع پس‌انداز هدف</div>
-            <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4, color: 'var(--hy-income)' }}>
-              {formatCompactMoney(totalSavedGoals)}
+              <div className="ins-kpi-card is-emerald">
+                <div className="ins-kpi-head">
+                  <span className="ins-kpi-ico" aria-hidden="true">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="9" />
+                      <circle cx="12" cy="12" r="5" />
+                      <circle cx="12" cy="12" r="1.5" />
+                    </svg>
+                  </span>
+                  <span>اهداف پس‌انداز</span>
+                </div>
+                <div className="ins-kpi-value">
+                  <strong>{formatCompactMoney(totalSavedGoals)}</strong>
+                  {totalTargetGoals > 0 ? <small>/ {formatCompactMoney(totalTargetGoals)}</small> : null}
+                </div>
+                <span className="ins-kpi-sub">
+                  {totalTargetGoals > 0
+                    ? `${toFaDigits(goalsPct)}٪ تکمیل · ${toFaDigits(activeGoalsList.length)} هدف فعال`
+                    : 'هنوز هدف پس‌اندازی ثبت نشده'}
+                </span>
+              </div>
             </div>
-            <div style={{ fontSize: 11.5, opacity: 0.8, marginTop: 2 }}>
-              از کل هدف {formatCompactMoney(totalTargetGoals)}
+
+            <div className="ins-overview-progress">
+              <div className="ins-overview-progress-meta">
+                <span>{activeTab === 'budget' ? 'نوار پیشرفت مصرف بودجه ماه' : 'نوار پیشرفت مجموع اهداف'}</span>
+                <span className="tabular-nums">{toFaDigits(activeTab === 'budget' ? budgetRawPct : goalsPct)}٪</span>
+              </div>
+              <div className={`ins-progress ins-hub-progress${activeTab === 'budget' && budgetOver ? ' is-danger' : ''}`}>
+                <span style={{ width: `${barPct}%` }} />
+              </div>
             </div>
           </div>
-        </div>
-      </div>
+        )
+      })()}
 
       {/* Tab Segment Switcher */}
-      <div
-        className="seg"
-        role="tablist"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, 1fr)',
-          marginBottom: 16,
-          background: 'var(--glass-chrome)',
-          borderRadius: 14,
-          padding: 4,
-        }}
-      >
+      <div className="seg bud-tab-seg" role="tablist">
         <button
           className={`seg-btn${activeTab === 'budget' ? ' active' : ''}`}
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'budget'}
           onClick={() => setActiveTab('budget')}
-          style={{ fontSize: 13, fontWeight: 700, padding: '8px 4px' }}
         >
           📊 بودجه‌بندی ماهانه
         </button>
         <button
           className={`seg-btn${activeTab === 'goals' ? ' active' : ''}`}
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'goals'}
           onClick={() => setActiveTab('goals')}
-          style={{ fontSize: 13, fontWeight: 700, padding: '8px 4px' }}
         >
           🎯 اهداف پس‌انداز
         </button>

@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { PhoneShell } from './components/PhoneShell'
 import { TabBar } from './components/TabBar'
 import { Toast } from './components/Toast'
+import { ConfirmModalHost } from './components/ConfirmModal'
 import { QuickEntrySheet } from './components/QuickEntrySheet'
 import { AccountFormSheet } from './components/AccountFormSheet'
 import { TransferSheet } from './components/TransferSheet'
@@ -715,6 +716,7 @@ function AppRoot() {
       {splashVisible ? (
         <SplashScreen ready={ready} onDone={() => setSplashVisible(false)} />
       ) : null}
+      <ConfirmModalHost />
     </PhoneShell>
   )
 }
