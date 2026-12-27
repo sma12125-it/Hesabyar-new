@@ -522,7 +522,7 @@ export function AccountsPage({
       onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}
     >
       {/* Unified Hesabyar Page Header */}
-      <AppPageHeader title="حساب‌ها" />
+      <AppPageHeader title="حساب‌ها" subtitle="مدیریت حساب‌ها و کارت‌ها" />
 
       {/* Pending Share Invitations */}
       {pendingShares.length > 0 ? (

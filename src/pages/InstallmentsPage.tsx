@@ -1380,7 +1380,13 @@ export function InstallmentsPage({
       {/* Unified Hesabyar Page Header */}
       <AppPageHeader
         title={pageTitle}
-        subtitle={isBookDetailView && selectedBook ? selectedBook.bankName : undefined}
+        subtitle={
+          activeTab === 'hub'
+            ? `${toFaDigits(activePlans.length + activeBorrowedCount + activeLentCount + activeCheques.length)} مورد فعال`
+            : isBookDetailView && selectedBook
+              ? selectedBook.bankName
+              : undefined
+        }
         onBack={
           activeTab === 'hub'
             ? undefined
@@ -1399,11 +1405,7 @@ export function InstallmentsPage({
         }
         backLabel={isBookDetailView ? 'بازگشت به دسته‌چک‌ها' : 'بازگشت به صفحه تعهدات'}
         actions={
-          activeTab === 'hub' ? (
-            <span className="hy-header-meta">
-              {toFaDigits(activePlans.length + activeBorrowedCount + activeLentCount + activeCheques.length)} مورد فعال
-            </span>
-          ) : isBookDetailView && selectedBook ? (
+          isBookDetailView && selectedBook ? (
             <div className="home-controls-anchor">
               <button
                 type="button"

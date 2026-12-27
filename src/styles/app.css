@@ -15393,18 +15393,23 @@ html[data-theme='dark-obsidian'] .pkd-metric-card {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   UNIFIED HESABYAR PAGE HEADER STANDARD (ALL PAGES & FUTURE EMPTY PAGES)
+   UNIFIED HESABYAR PAGE HEADER STANDARD (CURVED DEEP-TEAL STICKY HERO)
    ══════════════════════════════════════════════════════════════════════════ */
 @media (max-width: 899px) {
-  .app-scroll,
-  .app-scroll.page-home,
+  .app {
+    padding: 0 !important;
+  }
+
+  .app-scroll:not(.page-home),
   .app-scroll.page-accounts,
   .app-scroll.page-installments,
   .app-scroll.page-dong,
   .app-scroll.settings-page,
   .app-scroll.page-notifications,
   .app-scroll.acd-page {
-    padding-top: 8px !important;
+    padding: 0 14px calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box !important;
   }
 }
 
@@ -15413,50 +15418,45 @@ html[data-theme='dark-obsidian'] .pkd-metric-card {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 58px;
-  padding: 10px 12px;
-  margin: 0 0 12px;
-  width: 100%;
+  min-height: 66px;
+  padding: max(14px, env(safe-area-inset-top, 14px)) 14px 16px;
+  margin: 0 -14px 14px;
+  width: calc(100% + 28px);
   box-sizing: border-box;
-  position: relative;
-  z-index: 30;
+  position: sticky;
+  top: 0;
+  z-index: 40;
   flex-shrink: 0;
-  border-radius: 16px;
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--hy-accent, var(--hy-teal, #0d9488)) 12%, var(--glass-chrome, #ffffff)) 0%,
-    color-mix(in srgb, var(--hy-accent, var(--hy-teal, #0d9488)) 5%, var(--glass-chrome, #ffffff)) 60%,
-    var(--glass-chrome, rgba(255, 255, 255, 0.92)) 100%
-  );
-  border: 1px solid color-mix(in srgb, var(--hy-accent, var(--hy-teal, #0d9488)) 20%, transparent);
-  box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--hy-accent, var(--hy-teal, #0d9488)) 28%, rgba(15, 23, 42, 0.14));
+  border-radius: 0 0 26px 26px;
+  background: linear-gradient(155deg, #16656f 0%, #0e4f58 56%, #0b3c44 100%);
+  border: 0;
+  box-shadow: 0 10px 26px -14px rgba(8, 44, 51, 0.55);
+  transition: box-shadow 0.2s ease;
 }
 
 .hy-app-header.is-bordered {
-  border-bottom: 2px solid color-mix(in srgb, var(--hy-accent, var(--hy-teal, #0d9488)) 32%, transparent);
+  border-bottom: 0;
 }
 
-html[data-theme='dark'] .hy-app-header,
-html[data-theme='dark-obsidian'] .hy-app-header,
-html[data-theme='classic-navy'] .hy-app-header,
-html[data-theme='emerald-gold'] .hy-app-header,
-html[data-theme='cyber-neon'] .hy-app-header {
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--hy-accent, var(--hy-teal, #14b8a6)) 18%, rgba(15, 23, 42, 0.88)) 0%,
-    color-mix(in srgb, var(--hy-accent, var(--hy-teal, #14b8a6)) 7%, rgba(15, 23, 42, 0.82)) 65%,
-    rgba(15, 23, 42, 0.78) 100%
-  );
-  border-color: color-mix(in srgb, var(--hy-accent, var(--hy-teal, #14b8a6)) 28%, rgba(255, 255, 255, 0.08));
-  box-shadow: 0 8px 22px -12px rgba(0, 0, 0, 0.55);
+/* Flex containers that already apply vertical gap between header and body */
+.page-accounts > .hy-app-header,
+.acd-page > .hy-app-header,
+.settings-hub > .hy-app-header {
+  margin-bottom: 0;
 }
 
-html[data-theme='dark'] .hy-app-header.is-bordered,
-html[data-theme='dark-obsidian'] .hy-app-header.is-bordered,
-html[data-theme='classic-navy'] .hy-app-header.is-bordered,
-html[data-theme='emerald-gold'] .hy-app-header.is-bordered,
-html[data-theme='cyber-neon'] .hy-app-header.is-bordered {
-  border-bottom-color: color-mix(in srgb, var(--hy-accent, var(--hy-teal, #14b8a6)) 44%, rgba(255, 255, 255, 0.12));
+/* Keep Home's inner header transparent inside its fixed .home-sticky-header.is-teal-hero */
+.hy-app-header.is-home-hero {
+  position: relative;
+  top: auto;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 2px 0 0;
+  min-height: 48px;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 .hy-app-header-start {
@@ -15467,7 +15467,57 @@ html[data-theme='cyber-neon'] .hy-app-header.is-bordered {
   flex: 1 1 auto;
 }
 
-.hy-app-header-lead,
+.hy-app-header .hy-app-header-lead,
+.hy-app-header .hy-app-icon-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  cursor: pointer;
+  flex-shrink: 0;
+  position: relative;
+  text-decoration: none;
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.16s ease,
+              border-color 0.16s ease,
+              color 0.16s ease;
+}
+
+.hy-app-header .hy-app-header-lead:hover,
+.hy-app-header .hy-app-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.hy-app-header .hy-app-header-lead:active,
+.hy-app-header .hy-app-icon-btn:active {
+  transform: scale(0.95);
+}
+
+.hy-app-header .hy-app-header-lead:focus-visible,
+.hy-app-header .hy-app-icon-btn:focus-visible {
+  outline: 2px solid #99f6e4;
+  outline-offset: 2px;
+}
+
+.hy-app-header .hy-app-icon-btn.is-active {
+  background: rgba(20, 184, 166, 0.34);
+  border-color: rgba(153, 246, 228, 0.55);
+  color: #ccfbf1;
+}
+
+/* Fallback for any .hy-app-icon-btn rendered outside .hy-app-header */
 .hy-app-icon-btn {
   width: 40px;
   height: 40px;
@@ -15481,7 +15531,6 @@ html[data-theme='cyber-neon'] .hy-app-header.is-bordered {
   border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.24));
   background: var(--glass-chrome, rgba(255, 255, 255, 0.9));
   color: var(--hy-text);
-  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.08);
   cursor: pointer;
   flex-shrink: 0;
   position: relative;
@@ -15489,58 +15538,27 @@ html[data-theme='cyber-neon'] .hy-app-header.is-bordered {
   transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1),
               background-color 0.16s ease,
               border-color 0.16s ease,
-              box-shadow 0.16s ease,
               color 0.16s ease;
-}
-
-.hy-app-header-lead:hover,
-.hy-app-icon-btn:hover {
-  border-color: color-mix(in srgb, var(--hy-teal, #0d9488) 42%, transparent);
-  box-shadow: 0 4px 12px -3px rgba(15, 23, 42, 0.12);
-}
-
-.hy-app-header-lead:active,
-.hy-app-icon-btn:active {
-  transform: scale(0.95);
-}
-
-.hy-app-header-lead:focus-visible,
-.hy-app-icon-btn:focus-visible {
-  outline: 2px solid var(--hy-teal, #0d9488);
-  outline-offset: 2px;
-}
-
-.hy-app-icon-btn.is-active {
-  background: color-mix(in srgb, var(--hy-teal, #0d9488) 12%, var(--glass-chrome, #fff));
-  border-color: color-mix(in srgb, var(--hy-teal, #0d9488) 45%, transparent);
-  color: var(--hy-teal, #0d9488);
-}
-
-html[data-theme='dark'] .hy-app-header-lead,
-html[data-theme='dark-obsidian'] .hy-app-header-lead,
-html[data-theme='dark'] .hy-app-icon-btn,
-html[data-theme='dark-obsidian'] .hy-app-icon-btn {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.12);
-  color: var(--hy-text);
-  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.35);
-}
-
-html[data-theme='dark'] .hy-app-icon-btn.is-active,
-html[data-theme='dark-obsidian'] .hy-app-icon-btn.is-active {
-  background: rgba(20, 184, 166, 0.18);
-  border-color: rgba(45, 212, 191, 0.42);
-  color: #5eead4;
 }
 
 /* Hide hamburger menu on desktop where sidebar navigation is visible; keep Back button visible */
 @media (min-width: 900px) {
+  .app-scroll:not(.page-home) {
+    padding-top: 0 !important;
+  }
   .hy-app-header-menu {
     display: none !important;
   }
-  .hy-app-header {
-    padding: 12px 16px;
-    margin-bottom: 16px;
+  .hy-app-header:not(.is-home-hero) {
+    padding: 16px 28px 18px;
+    margin: 0 -28px 18px;
+    width: calc(100% + 56px);
+    min-height: 70px;
+  }
+  .page-accounts > .hy-app-header:not(.is-home-hero),
+  .acd-page > .hy-app-header:not(.is-home-hero),
+  .settings-hub > .hy-app-header:not(.is-home-hero) {
+    margin-bottom: 0;
   }
   .hy-app-header-titles h1 {
     font-size: 22px;
@@ -15554,6 +15572,15 @@ html[data-theme='dark-obsidian'] .hy-app-icon-btn.is-active {
   flex-shrink: 0;
 }
 
+.hy-app-header-visual .settings-sub-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
 .hy-app-header-titles {
   min-width: 0;
   display: flex;
@@ -15564,10 +15591,10 @@ html[data-theme='dark-obsidian'] .hy-app-icon-btn.is-active {
 .hy-app-header-titles h1 {
   margin: 0;
   font-size: 19px;
-  font-weight: 800;
+  font-weight: 900;
   line-height: 1.25;
   letter-spacing: -0.02em;
-  color: var(--hy-text);
+  color: #ffffff;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -15576,9 +15603,9 @@ html[data-theme='dark-obsidian'] .hy-app-icon-btn.is-active {
 .hy-app-header-titles p {
   margin: 2px 0 0;
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.35;
-  color: var(--hy-text-secondary);
+  color: rgba(255, 255, 255, 0.8);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -15593,9 +15620,13 @@ html[data-theme='dark-obsidian'] .hy-app-icon-btn.is-active {
 }
 
 .hy-header-meta {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--hy-text-secondary);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  padding: 5px 11px;
+  border-radius: 999px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -15618,7 +15649,7 @@ html[data-theme='dark-obsidian'] .hy-app-icon-btn.is-active {
   justify-content: center;
   font-variant-numeric: tabular-nums;
   box-shadow: 0 2px 6px rgba(220, 38, 38, 0.35);
-  border: 1.5px solid var(--wall-base, #fff);
+  border: 1.5px solid #0e4f58;
 }
 
 .hy-app-icon-dot {
@@ -15628,8 +15659,8 @@ html[data-theme='dark-obsidian'] .hy-app-icon-btn.is-active {
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: var(--hy-teal, #0d9488);
-  box-shadow: 0 0 0 2px var(--glass-chrome, #fff);
+  background: #2dd4bf;
+  box-shadow: 0 0 0 2px #0e4f58;
 }
 
 /* ── Home Header Quick Actions Strip ── */
