@@ -19621,16 +19621,18 @@ html[data-theme='cyber-neon'] .hy-update-kicker {
 }
 
 .home-hero-pills.is-icon-only {
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 8px;
 }
 
 .home-hero-pills.is-icon-only .home-hero-pill {
-  flex: 1 1 0;
-  min-width: 44px;
-  min-height: 42px;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
   padding: 0;
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
 .home-scroll-body {
@@ -19657,12 +19659,14 @@ html[data-theme='cyber-neon'] .hy-update-kicker {
   }
   .home-hero-pills.is-icon-only {
     justify-content: flex-start;
-    gap: 10px;
+    gap: 8px;
   }
   .home-hero-pills.is-icon-only .home-hero-pill {
-    flex: 0 0 54px;
-    width: 54px;
-    min-height: 42px;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
     padding: 0;
   }
   .home-hero-pill {
@@ -20297,5 +20301,51 @@ html[data-theme='cyber-neon'] .kpi-layout-card-item {
 .kpi-layout-foot-btn.is-primary {
   background: linear-gradient(135deg, #0d9488, #0f766e);
   color: #ffffff;
+}
+
+/* ═══════════════ Official Bank SVG Logo Badges ═══════════════ */
+.acct-ico.is-bank-logo,
+.qe-row-ico.is-bank-logo,
+.acd-title-avatar.is-bank-logo {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  padding: 5px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.acd-title-avatar.is-bank-logo {
+  padding: 4px;
+}
+
+html[data-theme='dark'] .acct-ico.is-bank-logo,
+html[data-theme='dark-obsidian'] .acct-ico.is-bank-logo,
+html[data-theme='dark'] .qe-row-ico.is-bank-logo,
+html[data-theme='dark-obsidian'] .qe-row-ico.is-bank-logo,
+html[data-theme='dark'] .acd-title-avatar.is-bank-logo,
+html[data-theme='dark-obsidian'] .acd-title-avatar.is-bank-logo {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.bank-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.plastic-bank-logo {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.96);
+  padding: 3px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
 }
 

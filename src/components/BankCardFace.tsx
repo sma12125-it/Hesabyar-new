@@ -1,5 +1,6 @@
 import { maskPan } from '../lib/vault'
 import { toFaDigits } from '../lib/money'
+import { resolveBankLogoUrl } from '../lib/accountVisual'
 import type { BankCard } from '../types'
 
 export function formatExpiry(expiry: string): string {
@@ -29,11 +30,17 @@ export function BankCardFace({ card, revealed = false }: { card: BankCard; revea
       : card.classification === 'investment'
         ? 'پس‌انداز / سرمایه'
         : 'نقدی'
+  const logoSrc = resolveBankLogoUrl(card.bankName)
 
   return (
     <article className="plastic-card" style={card.color ? { background: card.color } : undefined} aria-label={`کارت ${card.bankName}`}>
       <div className="plastic-top">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+          {logoSrc ? (
+            <span className="plastic-bank-logo" aria-hidden="true">
+              <img src={logoSrc} alt="" className="bank-logo-img" />
+            </span>
+          ) : null}
           <span>{card.bankName}</span>
           <span
             style={{

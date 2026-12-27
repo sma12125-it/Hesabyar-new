@@ -157,10 +157,10 @@ export const AccountRow = memo(function AccountRow({
     >
       <button className={`acct-row lg-row ${balState}`} type="button" onClick={onClick}>
         <div
-          className="acct-ico acct-ico-branded"
+          className={`acct-ico acct-ico-branded${visual.logoSrc ? ' is-bank-logo' : ''}`}
           aria-hidden="true"
           style={{
-            background: visual.bg,
+            background: visual.logoSrc ? '#ffffff' : visual.bg,
             boxShadow: `0 6px 14px -4px ${visual.shadow}`,
           }}
         >
@@ -169,6 +169,8 @@ export const AccountRow = memo(function AccountRow({
               <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
               <path d="M16 14h2" />
             </svg>
+          ) : visual.logoSrc ? (
+            <img src={visual.logoSrc} alt="" className="bank-logo-img" loading="lazy" />
           ) : (
             <span className={visual.label.length > 3 ? 'is-compact' : undefined}>{visual.label}</span>
           )}
