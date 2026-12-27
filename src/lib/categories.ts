@@ -20,6 +20,9 @@ export const CATEGORIES: Category[] = [
 /** Builtins that must never be deleted. «اقساط» and both «سایر» plus every system default. */
 export const PROTECTED_CATEGORY_IDS = new Set(CATEGORIES.map((c) => c.id))
 
+/** Builtins that must never be deleted (fallback categories and transfer). */
+export const NON_DELETABLE_CATEGORY_IDS = new Set(['other-exp', 'other-inc', 'transfer'])
+
 export const OTHER_CATEGORY_ID = {
   expense: 'other-exp',
   income: 'other-inc',
@@ -29,13 +32,38 @@ export function isProtectedCategory(id: string): boolean {
   return PROTECTED_CATEGORY_IDS.has(id)
 }
 
+export function canRenameCategory(id: string): boolean {
+  return id !== 'transfer'
+}
+
+export function canDeleteCategory(id: string): boolean {
+  return !NON_DELETABLE_CATEGORY_IDS.has(id)
+}
+
 export function categoriesFor(kind: 'expense' | 'income', custom: Category[] = []): Category[] {
-  const extras = custom.filter((c) => c.kind === kind && !isProtectedCategory(c.id))
-  return [...CATEGORIES.filter((c) => c.kind === kind), ...extras]
+  const overrideById = new Map<string, Category>()
+  for (const item of custom) {
+    if (item && item.kind === kind) overrideById.set(item.id, item)
+  }
+  const builtIns = CATEGORIES.filter((c) => c.kind === kind)
+    .map((c) => {
+      const ov = overrideById.get(c.id)
+      if (!ov) return c
+      if (ov.hidden) return null
+      return { ...c, ...ov, kind: c.kind }
+    })
+    .filter((c): c is Category => c !== null)
+  const extras = custom.filter(
+    (c) => c && c.kind === kind && !isProtectedCategory(c.id) && !c.hidden,
+  )
+  return [...builtIns, ...extras]
 }
 
 export function getCategory(id: string, custom: Category[] = []): Category | undefined {
-  return CATEGORIES.find((c) => c.id === id) ?? custom.find((c) => c.id === id)
+  const override = custom.find((c) => c.id === id)
+  const builtIn = CATEGORIES.find((c) => c.id === id)
+  if (override && builtIn) return { ...builtIn, ...override, kind: builtIn.kind }
+  return override ?? builtIn
 }
 
 export function fallbackCategoryId(kind: 'expense' | 'income'): string {

@@ -78,6 +78,7 @@ export function HomeDashboard({
   const [localHideAmounts] = useState(true)
   const hideAmounts = hideAmountsProp ?? localHideAmounts
   const [showMonthFlowDetail, setShowMonthFlowDetail] = useState(false)
+  const [showCategoriesPie, setShowCategoriesPie] = useState(false)
   const [flowMonthOffset, setFlowMonthOffset] = useState(0)
   const [flowSwipeDx, setFlowSwipeDx] = useState(0)
   const [flowSlideAnim, setFlowSlideAnim] = useState<{ seq: number; dir: 'left' | 'right' } | null>(null)
@@ -975,6 +976,27 @@ export function HomeDashboard({
         const isLongPct = ringPctRaw > 999
         const pctLabel = hideAmounts ? '•' : isLongPct ? '۹۹۹+٪' : `${toFaDigits(ringPctRaw)}٪`
 
+        // Monthly buying power: Income - (fixed monthly installments + other expenses so far)
+        // Exclude transactions already linked to scheduled items of this month so paid installments aren't double-counted.
+        const validPlanIds = new Set(plans.map((p) => p.id))
+        const scheduledMonthItems = items.filter(
+          (item) => validPlanIds.has(item.planId) && monthKey(item.dueDate) === flowKey,
+        )
+        const scheduledInstallments = scheduledMonthItems.reduce((sum, item) => sum + item.amount, 0)
+        const scheduledPaidTxIds = new Set(
+          scheduledMonthItems
+            .map((item) => item.transactionId)
+            .filter((txId): txId is string => Boolean(txId)),
+        )
+        const otherMonthExpenses = transactions.reduce((sum, tx) => {
+          if (tx.kind !== 'expense' || monthKey(tx.date) !== flowKey) return sum
+          if (scheduledPaidTxIds.has(tx.id)) return sum
+          return sum + tx.amount
+        }, 0)
+        const buyingPower = flowTotals.income - (scheduledInstallments + otherMonthExpenses)
+        const hasBuyingPowerData = flowHasActivity || scheduledInstallments > 0
+        const isBuyingPowerPositive = buyingPower >= 0
+
         const stepFlowMonth = (delta: number, dir: 'left' | 'right') => {
           setFlowMonthOffset((o) => o + delta)
           setFlowSlideAnim((prev) => ({ seq: (prev?.seq ?? 0) + 1, dir }))
@@ -1270,6 +1292,18 @@ export function HomeDashboard({
                         </span>
                       </div>
                     </div>
+
+                    <div
+                      className={`home-kpi-buying-power${
+                        !hasBuyingPowerData ? ' is-empty' : isBuyingPowerPositive ? ' is-pos' : ' is-neg'
+                      }`}
+                    >
+                      <span className="home-kpi-bp-label">قدرت خرید</span>
+                      <b className="tabular-nums">
+                        {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
+                        {displayMoneyAbs(buyingPower)}
+                      </b>
+                    </div>
                   </div>
                 </div>
 
@@ -1308,9 +1342,24 @@ export function HomeDashboard({
                         <span>درآمد</span>
                         <b className="tabular-nums">{displayMoneyAbs(flowTotals.income)}</b>
                       </div>
+                      <div className="home-kpi-split-row is-installment">
+                        <span>اقساط ثابت ماه</span>
+                        <b className="tabular-nums">{displayMoneyAbs(scheduledInstallments)}</b>
+                      </div>
                       <div className="home-kpi-split-row is-expense">
-                        <span>هزینه</span>
-                        <b className="tabular-nums">{displayMoneyAbs(flowTotals.expense)}</b>
+                        <span>سایر هزینه‌ها</span>
+                        <b className="tabular-nums">{displayMoneyAbs(otherMonthExpenses)}</b>
+                      </div>
+                      <div
+                        className={`home-kpi-split-row is-buying-power ${
+                          !hasBuyingPowerData ? 'is-empty' : isBuyingPowerPositive ? 'is-pos' : 'is-neg'
+                        }`}
+                      >
+                        <span>قدرت خرید</span>
+                        <b className="tabular-nums">
+                          {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
+                          {displayMoneyAbs(buyingPower)}
+                        </b>
                       </div>
                     </div>
                   </div>
@@ -2027,30 +2076,157 @@ export function HomeDashboard({
           </section>
         )
 
-      case 'categories':
+      case 'categories': {
+        const piePalette = ['#0d9488', '#2563eb', '#7c3aed', '#f59e0b', '#e11d48']
+        const catTotal = bars.reduce((sum, b) => sum + Math.max(0, b.amount), 0)
+        const pieRadius = 50
+        const pieCirc = 2 * Math.PI * pieRadius
+        const catSegments = (() => {
+          let offset = 0
+          return bars.map((bar, idx) => {
+            const value = Math.max(0, bar.amount)
+            const ratio = catTotal > 0 ? value / catTotal : 0
+            const dash = ratio * pieCirc
+            const gap = bars.length > 1 ? Math.min(2.2, dash * 0.14) : 0
+            const seg = {
+              ...bar,
+              color: piePalette[idx % piePalette.length],
+              pct: Math.round(ratio * 100),
+              dashArray: `${Math.max(0, dash - gap)} ${pieCirc}`,
+              dashOffset: -offset,
+            }
+            offset += dash
+            return seg
+          })
+        })()
+        const monthText = jalali ? JALALI_MONTHS[jalali.jm - 1] : 'این ماه'
+        const togglePie = () => setShowCategoriesPie((v) => !v)
         return (
-          <section className="home-card lg">
-            <header>
-              <div>
-                <h2>ترکیب هزینه‌ها</h2>
-                <p>{jalali ? JALALI_MONTHS[jalali.jm - 1] : 'این ماه'}</p>
-              </div>
-            </header>
-            {bars.length === 0 ? (
-              <p className="sheet-sub" style={{ margin: '6px 0 0' }}>هزینه‌ای در این ماه ثبت نشده.</p>
-            ) : (
-              <div className="home-cats">
-                {bars.map((bar) => (
-                  <div key={bar.id} className="home-cat">
-                    <span>{bar.name}</span>
-                    <span className="track"><span style={{ width: `${(bar.amount / catMax) * 100}%` }} /></span>
-                    <strong>{displayMoney(bar.amount)}</strong>
+          <div
+            className="home-cat-flip-wrap"
+            role="button"
+            tabIndex={0}
+            aria-label={showCategoriesPie ? 'نمایش نمودار میله‌ای ترکیب هزینه‌ها' : 'نمایش نمودار دایره‌ای ترکیب هزینه‌ها'}
+            aria-pressed={showCategoriesPie}
+            onClick={togglePie}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                togglePie()
+              }
+            }}
+          >
+            <div className={`home-cat-flip-inner${showCategoriesPie ? ' is-flipped' : ''}`}>
+              {/* Front Face: Horizontal Bar Breakdown */}
+              <section className="home-card lg home-cat-flip-face home-cat-flip-front">
+                <header>
+                  <div>
+                    <h2>ترکیب هزینه‌ها</h2>
+                    <p>{monthText}</p>
                   </div>
-                ))}
-              </div>
-            )}
-          </section>
+                  <span className="home-cat-flip-hint" aria-hidden="true" title="نمایش نمودار دایره‌ای">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
+                      <path d="M22 12A10 10 0 0 0 12 2v10z" />
+                    </svg>
+                    <svg className="home-kpi-flip-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                      <path d="M21 3v5h-5" />
+                      <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+                      <path d="M8 16H3v5" />
+                    </svg>
+                  </span>
+                </header>
+                {bars.length === 0 ? (
+                  <p className="sheet-sub" style={{ margin: '6px 0 0' }}>هزینه‌ای در این ماه ثبت نشده.</p>
+                ) : (
+                  <div className="home-cats">
+                    {bars.map((bar, idx) => (
+                      <div key={bar.id} className="home-cat">
+                        <span>{bar.name}</span>
+                        <span className="track">
+                          <span
+                            style={{
+                              width: `${(bar.amount / catMax) * 100}%`,
+                              background: piePalette[idx % piePalette.length],
+                            }}
+                          />
+                        </span>
+                        <strong>{displayMoney(bar.amount)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Back Face: Donut / Pie Chart + Legend */}
+              <section className="home-card lg home-cat-flip-face home-cat-flip-back">
+                <header>
+                  <div>
+                    <h2>ترکیب هزینه‌ها (دایره‌ای)</h2>
+                    <p>{monthText}</p>
+                  </div>
+                  <span className="home-cat-flip-hint" aria-hidden="true" title="بازگشت به نمودار میله‌ای">
+                    <svg className="home-kpi-flip-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                      <path d="M21 3v5h-5" />
+                      <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+                      <path d="M8 16H3v5" />
+                    </svg>
+                  </span>
+                </header>
+                {catSegments.length === 0 || catTotal <= 0 ? (
+                  <p className="sheet-sub" style={{ margin: '6px 0 0' }}>هزینه‌ای در این ماه ثبت نشده.</p>
+                ) : (
+                  <div className="home-cat-pie-body">
+                    <div className="home-cat-donut">
+                      <svg viewBox="0 0 132 132" width="132" height="132" role="img" aria-label="نمودار دایره‌ای ترکیب هزینه‌ها">
+                        <circle
+                          cx="66"
+                          cy="66"
+                          r={pieRadius}
+                          fill="none"
+                          stroke="rgba(148, 163, 184, 0.18)"
+                          strokeWidth="16"
+                        />
+                        {catSegments.map((seg) => (
+                          <circle
+                            key={seg.id}
+                            cx="66"
+                            cy="66"
+                            r={pieRadius}
+                            fill="none"
+                            stroke={seg.color}
+                            strokeWidth="16"
+                            strokeLinecap="butt"
+                            strokeDasharray={seg.dashArray}
+                            strokeDashoffset={seg.dashOffset}
+                            transform="rotate(-90 66 66)"
+                          />
+                        ))}
+                      </svg>
+                      <div className="home-cat-donut-center">
+                        <small>جمع هزینه</small>
+                        <strong>{displayMoney(catTotal)}</strong>
+                      </div>
+                    </div>
+                    <div className="home-cat-legend">
+                      {catSegments.map((seg) => (
+                        <div key={seg.id} className="home-cat-legend-row">
+                          <span className="home-cat-legend-dot" style={{ background: seg.color }} />
+                          <span className="home-cat-legend-name">{seg.name}</span>
+                          <span className="home-cat-legend-pct">{toFaDigits(seg.pct)}٪</span>
+                          <strong className="home-cat-legend-amt">{displayMoney(seg.amount)}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
         )
+      }
 
       case 'recent':
         return (

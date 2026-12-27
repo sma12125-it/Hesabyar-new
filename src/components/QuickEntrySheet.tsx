@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { categoriesFor, getCategory, isProtectedCategory } from '../lib/categories'
+import { canDeleteCategory, canRenameCategory, categoriesFor, getCategory } from '../lib/categories'
 import { todayIso } from '../lib/iso'
 import { useScrollFocusedIntoView } from '../lib/keyboardInset'
 import { notifyUser } from '../lib/sync'
@@ -752,12 +752,32 @@ function CategoryPicker({
     <PickerSheet title="دسته‌بندی" onClose={onClose}>
       {error ? <p className="sheet-sub">{error}</p> : null}
       {cats.map((c) => {
-        const custom = !isProtectedCategory(c.id)
+        const renameable = canRenameCategory(c.id)
+        const deletable = canDeleteCategory(c.id)
+        const isEditing = editingId === c.id
+        const commitRename = () => {
+          void onRename(c.id, editName)
+            .then(() => {
+              setEditingId(null)
+              setError(null)
+            })
+            .catch((err) => {
+              const message = err instanceof Error ? err.message : 'نام ذخیره نشد'
+              setError(message)
+              notifyUser(message)
+            })
+        }
         return (
           <div key={c.id} className="option-item lg-light cat-option">
-            <button type="button" className="cat-pick" onClick={() => onPick(c.id)}>
+            <button
+              type="button"
+              className="cat-pick"
+              onClick={() => {
+                if (!isEditing) onPick(c.id)
+              }}
+            >
               <span className="oico">{c.icon}</span>
-              {editingId === c.id ? (
+              {isEditing ? (
                 <input
                   className="field-input"
                   value={editName}
@@ -767,11 +787,11 @@ function CategoryPicker({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault()
-                      void onRename(c.id, editName).then(() => setEditingId(null)).catch((err) => {
-                        const message = err instanceof Error ? err.message : 'نام ذخیره نشد'
-                        setError(message)
-                        notifyUser(message)
-                      })
+                      commitRename()
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault()
+                      setEditingId(null)
+                      setError(null)
                     }
                   }}
                 />
@@ -779,31 +799,66 @@ function CategoryPicker({
                 <div className="otitle">{c.name}</div>
               )}
             </button>
-            {custom ? (
+            {renameable || deletable ? (
               <span className="cat-actions">
-                <button
-                  type="button"
-                  className="cat-mini"
-                  onClick={() => {
-                    setEditingId(c.id)
-                    setEditName(c.name)
-                  }}
-                >
-                  ویرایش
-                </button>
-                <button
-                  type="button"
-                  className="cat-mini danger"
-                  onClick={() => {
-                    void onDelete(c.id).catch((err) => {
-                      const message = err instanceof Error ? err.message : 'حذف نشد'
-                      setError(message)
-                      notifyUser(message)
-                    })
-                  }}
-                >
-                  حذف
-                </button>
+                {isEditing ? (
+                  <>
+                    <button
+                      type="button"
+                      className="cat-mini"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        commitRename()
+                      }}
+                    >
+                      ذخیره
+                    </button>
+                    <button
+                      type="button"
+                      className="cat-mini"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setEditingId(null)
+                        setError(null)
+                      }}
+                    >
+                      انصراف
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {renameable ? (
+                      <button
+                        type="button"
+                        className="cat-mini"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setEditingId(c.id)
+                          setEditName(c.name)
+                          setError(null)
+                        }}
+                      >
+                        ویرایش
+                      </button>
+                    ) : null}
+                    {deletable ? (
+                      <button
+                        type="button"
+                        className="cat-mini danger"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void onDelete(c.id).catch((err) => {
+                            const message = err instanceof Error ? err.message : 'حذف نشد'
+                            setError(message)
+                            notifyUser(message)
+                          })
+                        }}
+                      >
+                        حذف
+                      </button>
+                    ) : null}
+                  </>
+                )}
               </span>
             ) : null}
           </div>

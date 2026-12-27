@@ -109,6 +109,8 @@ export interface Category {
   name: string
   icon: string
   kind: 'expense' | 'income' | 'transfer'
+  /** Soft-hides a built-in default category via an override stored in customCategories. */
+  hidden?: boolean
 }
 
 export type InstallmentPlanKind = 'fixed' | 'loan'

@@ -18,7 +18,10 @@ import {
   type AppData,
 } from '../lib/cascade'
 import {
+  CATEGORIES,
   INSTALLMENT_CATEGORY_ID,
+  canDeleteCategory,
+  canRenameCategory,
   isProtectedCategory,
   transactionsAfterCategoryDelete,
   validateCategoryName,
@@ -273,7 +276,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const customsRaw = await db.getKv<Category[]>('customCategories')
         const customs = Array.isArray(customsRaw) ? customsRaw : []
         if (cancelled) return
-        setCustomCategories(customs.filter((c) => c && !isProtectedCategory(c.id)))
+        setCustomCategories(customs.filter((c) => c && c.id !== 'transfer' && c.kind !== 'transfer'))
         setError(null)
         setReady(true)
       } catch (err) {
@@ -1157,7 +1160,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   const persistCategories = useCallback(async (next: Category[]) => {
-    const clean = next.filter((c) => c.kind !== 'transfer' && !isProtectedCategory(c.id))
+    const clean = next.filter((c) => c && c.kind !== 'transfer' && c.id !== 'transfer')
     setCustomCategories(clean)
     await db.setKv('customCategories', clean)
     const { notifyLocalChange } = await import('../lib/sync')
@@ -1178,22 +1181,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [customCategories, persistCategories])
 
   const renameCategory = useCallback(async (id: string, name: string) => {
-    if (isProtectedCategory(id)) throw new Error('این دسته قابل تغییر نیست')
+    if (!canRenameCategory(id)) throw new Error('این دسته قابل تغییر نیست')
     const nameError = validateCategoryName(name)
     if (nameError) throw new Error(nameError)
-    const current = customCategories.find((c) => c.id === id)
-    if (!current) throw new Error('دسته پیدا نشد')
-    await persistCategories(customCategories.map((c) => (c.id === id ? { ...c, name: name.trim() } : c)))
+    const trimmed = name.trim()
+    const existing = customCategories.find((c) => c.id === id)
+    if (existing) {
+      await persistCategories(
+        customCategories.map((c) => (c.id === id ? { ...c, name: trimmed, hidden: false } : c)),
+      )
+      return
+    }
+    const builtIn = CATEGORIES.find((c) => c.id === id && c.kind !== 'transfer')
+    if (!builtIn) throw new Error('دسته پیدا نشد')
+    await persistCategories([...customCategories, { ...builtIn, name: trimmed }])
   }, [customCategories, persistCategories])
 
   const deleteCategory = useCallback(async (id: string) => {
-    if (isProtectedCategory(id)) throw new Error('این دسته قابل حذف نیست')
-    const current = customCategories.find((c) => c.id === id)
-    if (!current || current.kind === 'transfer') throw new Error('دسته پیدا نشد')
+    if (!canDeleteCategory(id)) throw new Error('این دسته قابل حذف نیست')
+    const existing = customCategories.find((c) => c.id === id)
+    const builtIn = CATEGORIES.find((c) => c.id === id && c.kind !== 'transfer')
+    const target = existing ?? builtIn
+    if (!target || target.kind === 'transfer') throw new Error('دسته پیدا نشد')
     const prev = dataRef.current
-    const nextTransactions = transactionsAfterCategoryDelete(prev.transactions, id, current.kind)
+    const nextTransactions = transactionsAfterCategoryDelete(prev.transactions, id, target.kind)
     await persistSnapshot(prev, { ...prev, transactions: nextTransactions })
-    await persistCategories(customCategories.filter((c) => c.id !== id))
+    if (isProtectedCategory(id)) {
+      const hiddenOverride: Category = { ...target, hidden: true }
+      const nextList = existing
+        ? customCategories.map((c) => (c.id === id ? hiddenOverride : c))
+        : [...customCategories, hiddenOverride]
+      await persistCategories(nextList)
+    } else {
+      await persistCategories(customCategories.filter((c) => c.id !== id))
+    }
   }, [customCategories, persistCategories, persistSnapshot])
 
   const attachShare = useCallback(async (accountId: string, shareId: string) => {
