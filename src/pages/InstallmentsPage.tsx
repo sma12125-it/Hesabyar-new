@@ -20,11 +20,9 @@ import { JALALI_MONTHS, isoToJalali } from '../lib/jalaali'
 import { stepJalaliMonth } from '../lib/dashboardChart'
 import { monthKey } from '../lib/reports'
 import {
+  DEFAULT_MONTHLY_OBLIGATION_SOURCES,
   computeMonthlyObligationsSummary,
-  isDefaultObligationSources,
-  useMonthlyObligationSources,
 } from '../lib/monthlyObligations'
-import { MonthlyObligationFilterButton } from '../components/MonthlyObligationFilterButton'
 import { todayIso } from '../lib/iso'
 import { toFaDigits } from '../lib/money'
 import { notifyUser } from '../lib/sync'
@@ -220,7 +218,6 @@ export function InstallmentsPage({
   }, [chequeFilters])
 
   // Swipeable month state for the Installments & Loans overview dashboard card (matches Home balance card)
-  const [obligationSources, setObligationSources] = useMonthlyObligationSources()
   const [planMonthOffset, setPlanMonthOffset] = useState(0)
   const [planSwipeDx, setPlanSwipeDx] = useState(0)
   const [planSlideAnim, setPlanSlideAnim] = useState<{ seq: number; dir: 'left' | 'right' } | null>(null)
@@ -513,13 +510,11 @@ export function InstallmentsPage({
       : `${selectedPlanMonthName} ${toFaDigits(selectedPlanDate.year)}`
   const isShiftedPlanMonth = planMonthOffset !== 0
 
-  // Exact monthly obligations matching Home KPI buying power & monthly widget using the shared filter
-  const isDefaultOblSources = isDefaultObligationSources(obligationSources)
-
+  // Installments page strictly tracks fixed installment plans (no cheques or other debts)
   const computeMonthPlanStats = (flowKey: string) => {
     const summary = computeMonthlyObligationsSummary({
       flowKey,
-      sources: obligationSources,
+      sources: DEFAULT_MONTHLY_OBLIGATION_SOURCES,
       plans,
       items,
       debts,
@@ -561,11 +556,11 @@ export function InstallmentsPage({
 
   const currentMonthPlanStats = useMemo(
     () => computeMonthPlanStats(currentPlanFlowKey),
-    [items, plans, debts, cheques, obligationSources, currentPlanFlowKey],
+    [items, plans, debts, cheques, currentPlanFlowKey],
   )
   const selectedMonthPlanStats = useMemo(
     () => computeMonthPlanStats(selectedPlanFlowKey),
-    [items, plans, debts, cheques, obligationSources, selectedPlanFlowKey],
+    [items, plans, debts, cheques, selectedPlanFlowKey],
   )
   const monthlyPlansTotal = currentMonthPlanStats.dueTotal
 
@@ -1668,9 +1663,7 @@ export function InstallmentsPage({
               </div>
 
               <div className="ins-hub-hero-metric">
-                <span className="ins-hub-metric-label">
-                  {isDefaultOblSources ? 'مجموع قسط ماهانه' : 'مجموع تعهدات ماهانه'}
-                </span>
+                <span className="ins-hub-metric-label">مجموع قسط ماهانه</span>
                 <div className="ins-hub-metric-value">
                   <strong>{monthlyPlansParts.value}</strong>
                   {monthlyPlansParts.unit ? <small>{monthlyPlansParts.unit}</small> : null}
@@ -1827,96 +1820,104 @@ export function InstallmentsPage({
               }
             }}
           >
-            <div className="ins-overview-stage-clip">
-              <div
-                key={`plan-ov-${planSlideAnim?.seq ?? 0}`}
-                className={`ins-overview-stage${
-                  planSwipeDx
-                    ? ' is-dragging'
-                    : planSlideAnim
-                      ? planSlideAnim.dir === 'left'
-                        ? ' is-slide-from-right'
-                        : ' is-slide-from-left'
-                      : ''
-                }`}
-                style={planSwipeDx ? { transform: `translateX(${planSwipeDx}px)` } : undefined}
+            <div className="ins-overview-nav-wrap">
+              <button
+                type="button"
+                className="ins-overview-nav-btn is-prev"
+                aria-label="ماه قبل"
+                title="ماه قبل"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  stepPlanMonth(-1, 'left')
+                }}
               >
-                <div className="ins-kpi-pair">
-                  <div className="ins-kpi-card is-teal">
-                    <div className="ins-kpi-head ins-kpi-head-spread">
-                      <span className="ins-kpi-head-main">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </button>
+
+              <div className="ins-overview-stage-clip">
+                <div
+                  key={`plan-ov-${planSlideAnim?.seq ?? 0}`}
+                  className={`ins-overview-stage${
+                    planSwipeDx
+                      ? ' is-dragging'
+                      : planSlideAnim
+                        ? planSlideAnim.dir === 'left'
+                          ? ' is-slide-from-right'
+                          : ' is-slide-from-left'
+                        : ''
+                  }`}
+                  style={planSwipeDx ? { transform: `translateX(${planSwipeDx}px)` } : undefined}
+                >
+                  <div className="ins-kpi-pair">
+                    <div className="ins-kpi-card is-teal">
+                      <div className="ins-kpi-head ins-kpi-head-spread">
+                        <span className="ins-kpi-head-main">
+                          <span className="ins-kpi-ico" aria-hidden="true">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                              <rect x="3" y="4" width="18" height="18" rx="3" />
+                              <path d="M16 2v4M8 2v4M3 10h18" />
+                            </svg>
+                          </span>
+                          <span>مجموع قسط ماهانه</span>
+                          <em className={`home-kpi-month-inline${isShiftedPlanMonth ? ' is-shifted' : ''}`}>
+                            · {selectedPlanMonthLabel}
+                          </em>
+                        </span>
+                      </div>
+                      <div className="ins-kpi-value">
+                        <strong>{selectedMonthPlansParts.value}</strong>
+                        {selectedMonthPlansParts.unit ? <small>{selectedMonthPlansParts.unit}</small> : null}
+                      </div>
+                      <span className="ins-kpi-sub">
+                        {toFaDigits(selectedMonthPlanStats.duePlanCount)} مورد دارای سررسید
+                      </span>
+                    </div>
+
+                    <div className={`ins-kpi-card${!isShiftedPlanMonth && totalOverduePlansCount > 0 ? ' is-rose' : ' is-emerald'}`}>
+                      <div className="ins-kpi-head">
                         <span className="ins-kpi-ico" aria-hidden="true">
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                            <rect x="3" y="4" width="18" height="18" rx="3" />
-                            <path d="M16 2v4M8 2v4M3 10h18" />
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                            <path d="m9 11 3 3L22 4" />
                           </svg>
                         </span>
-                        <span>{isDefaultOblSources ? 'مجموع قسط ماهانه' : 'مجموع تعهدات ماهانه'}</span>
-                        <em className={`home-kpi-month-inline${isShiftedPlanMonth ? ' is-shifted' : ''}`}>
-                        · {selectedPlanMonthLabel}
-                      </em>
-                    </span>
-                    {isShiftedPlanMonth ? (
-                      <button
-                        type="button"
-                        className="home-kpi-reset-btn"
-                        aria-label="بازگشت به ماه جاری"
-                        title="بازگشت به ماه جاری"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={resetPlanMonth}
-                      >
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.3"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <rect x="3" y="4" width="18" height="17" rx="3" />
-                          <path d="M16 2v4M8 2v4M3 9.5h18" />
-                          <circle cx="12" cy="15" r="1.6" fill="currentColor" stroke="none" />
-                        </svg>
-                      </button>
-                    ) : null}
+                        <span>پیشرفت تسویه {isShiftedPlanMonth ? selectedPlanMonthName : ''}</span>
+                      </div>
+                      <div className="ins-kpi-value">
+                        <strong>{toFaDigits(selectedMonthPlanStats.progressPct)}٪</strong>
+                      </div>
+                      <span className="ins-kpi-sub">
+                        {toFaDigits(selectedMonthPlanStats.paidItemsCount)} از {toFaDigits(selectedMonthPlanStats.totalItemsCount)} قسط
+                      </span>
+                    </div>
                   </div>
-                  <div className="ins-kpi-value">
-                    <strong>{selectedMonthPlansParts.value}</strong>
-                    {selectedMonthPlansParts.unit ? <small>{selectedMonthPlansParts.unit}</small> : null}
-                  </div>
-                  <span className="ins-kpi-sub">
-                    {toFaDigits(selectedMonthPlanStats.duePlanCount)} مورد دارای سررسید
-                  </span>
-                </div>
 
-                <div className={`ins-kpi-card${!isShiftedPlanMonth && totalOverduePlansCount > 0 ? ' is-rose' : ' is-emerald'}`}>
-                  <div className="ins-kpi-head">
-                    <span className="ins-kpi-ico" aria-hidden="true">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                        <path d="m9 11 3 3L22 4" />
-                      </svg>
-                    </span>
-                    <span>پیشرفت تسویه {isShiftedPlanMonth ? selectedPlanMonthName : ''}</span>
+                  <div className="ins-overview-progress">
+                    <div className="ins-progress ins-hub-progress">
+                      <span style={{ width: `${selectedMonthPlanStats.progressPct}%` }} />
+                    </div>
                   </div>
-                  <div className="ins-kpi-value">
-                    <strong>{toFaDigits(selectedMonthPlanStats.progressPct)}٪</strong>
-                  </div>
-                  <span className="ins-kpi-sub">
-                    {toFaDigits(selectedMonthPlanStats.paidItemsCount)} از {toFaDigits(selectedMonthPlanStats.totalItemsCount)} قسط
-                  </span>
                 </div>
               </div>
 
-              <div className="ins-overview-progress">
-                <div className="ins-progress ins-hub-progress">
-                  <span style={{ width: `${selectedMonthPlanStats.progressPct}%` }} />
-                </div>
-              </div>
-              </div>
+              <button
+                type="button"
+                className="ins-overview-nav-btn is-next"
+                aria-label="ماه بعد"
+                title="ماه بعد"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  stepPlanMonth(1, 'right')
+                }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
             </div>
 
             <div className="hy-card-fab-row">
@@ -1930,11 +1931,23 @@ export function InstallmentsPage({
                   ✓ {toFaDigits(selectedMonthPlanStats.settledCount)} تسویه {isShiftedPlanMonth ? selectedPlanMonthName : 'این ماه'}
                 </span>
               </div>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <MonthlyObligationFilterButton
-                  sources={obligationSources}
-                  onChange={setObligationSources}
-                />
+              <div className="ins-overview-actions">
+                {isShiftedPlanMonth ? (
+                  <button
+                    type="button"
+                    className="ins-month-reset-btn"
+                    aria-label="بازگشت به ماه جاری"
+                    title="بازگشت به ماه جاری"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={resetPlanMonth}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                      <path d="M3 3v5h5" />
+                    </svg>
+                    <span>ماه جاری</span>
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="hy-card-fab-btn tone-plans"

@@ -6,7 +6,7 @@ import type { BankCard } from '../types'
 export function formatExpiry(expiry: string): string {
   const [month, year] = expiry.split('/')
   if (!month || !year) return expiry
-  return `${year}   ${month}`
+  return `${year.trim()} / ${month.trim()}`
 }
 
 export function formatSheba(sheba: string): string {
@@ -19,8 +19,8 @@ export function formatSheba(sheba: string): string {
 export function formatPan(pan: string, revealed: boolean): string {
   const digits = pan.replace(/\D/g, '')
   const shown = revealed ? digits : maskPan(digits).replace('•••• ', '')
-  if (!revealed) return `••••  ••••  ••••  ${shown}`
-  return digits.replace(/(\d{4})(?=\d)/g, '$1  ').trim()
+  if (!revealed) return `•••• •••• •••• ${shown}`
+  return digits.replace(/(\d{4})(?=\d)/g, '$1 ').trim()
 }
 
 export function BankCardFace({ card, revealed = false }: { card: BankCard; revealed?: boolean }) {
@@ -28,61 +28,63 @@ export function BankCardFace({ card, revealed = false }: { card: BankCard; revea
     card.classification === 'credit'
       ? 'اعتباری'
       : card.classification === 'investment'
-        ? 'پس‌انداز / سرمایه'
+        ? 'سرمایه'
         : 'نقدی'
   const logoSrc = resolveBankLogoUrl(card.bankName)
 
   return (
-    <article className="plastic-card" style={card.color ? { background: card.color } : undefined} aria-label={`کارت ${card.bankName}`}>
+    <article
+      className="plastic-card"
+      style={card.color ? { background: card.color } : undefined}
+      aria-label={`کارت ${card.bankName}`}
+    >
       <div className="plastic-top">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+        <div className="plastic-bank-id">
           {logoSrc ? (
             <span className="plastic-bank-logo" aria-hidden="true">
               <img src={logoSrc} alt="" className="bank-logo-img" />
             </span>
           ) : null}
-          <span>{card.bankName}</span>
-          <span
-            style={{
-              fontSize: 11.5,
-              padding: '1px 6px',
-              borderRadius: 6,
-              background: 'rgba(255, 255, 255, 0.2)',
-              backdropFilter: 'blur(4px)',
-            }}
-          >
-            {classLabel}
-          </span>
+          <span className="plastic-bank-name">{card.bankName}</span>
+          <span className="plastic-class-pill">{classLabel}</span>
         </div>
         <span className="plastic-brand">حساب‌یار</span>
       </div>
-      <div className="plastic-chip" aria-hidden="true" />
-      <div className="plastic-pan">{formatPan(card.pan, revealed)}</div>
-      {card.accountNumber ? (
-        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.9)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <small style={{ opacity: 0.75 }}>شماره حساب:</small>
-          <span dir="ltr" style={{ fontWeight: 700, letterSpacing: '0.5px' }}>{toFaDigits(card.accountNumber)}</span>
-        </div>
-      ) : null}
-      {card.sheba ? (
-        <div className="plastic-sheba" dir="ltr">
-          <small>شبا</small>
-          {formatSheba(card.sheba)}
-        </div>
-      ) : null}
+
+      <div className="plastic-chip-row" aria-hidden="true">
+        <span className="plastic-chip">
+          <svg viewBox="0 0 44 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M14.5 0V32M29.5 0V32M0 11H14.5M0 21H14.5M29.5 11H44M29.5 21H44M14.5 16H29.5" stroke="rgba(105,64,8,0.45)" strokeWidth="1.1" />
+            <rect x="16.5" y="9" width="11" height="14" rx="2.5" stroke="rgba(105,64,8,0.45)" strokeWidth="1.1" fill="rgba(255,244,196,0.22)" />
+          </svg>
+        </span>
+      </div>
+
+      <div className="plastic-mid" dir="ltr">
+        <div className="plastic-pan">{formatPan(card.pan, revealed)}</div>
+        {card.sheba ? (
+          <div className="plastic-sheba">{formatSheba(card.sheba)}</div>
+        ) : null}
+        {card.accountNumber ? (
+          <div className="plastic-acct-num">
+            {toFaDigits(card.accountNumber)}
+          </div>
+        ) : null}
+      </div>
+
       <div className="plastic-bottom">
-        <span>
+        <div className="plastic-meta is-holder">
           <small>صاحب کارت</small>
-          {card.holder}
-        </span>
-        <span className="plastic-expiry" dir="ltr">
-          <small>انقضا</small>
-          {formatExpiry(card.expiry)}
-        </span>
-        <span>
-          <small>CVV</small>
-          {revealed ? card.cvv : '•••'}
-        </span>
+          <strong>{card.holder || '—'}</strong>
+        </div>
+        <div className="plastic-meta is-expiry">
+          <small>انقضا:</small>
+          <strong dir="ltr">{formatExpiry(card.expiry)}</strong>
+        </div>
+        <div className="plastic-meta is-cvv">
+          <small>CVV2</small>
+          <strong dir="ltr">{revealed ? card.cvv : '•••'}</strong>
+        </div>
       </div>
     </article>
   )

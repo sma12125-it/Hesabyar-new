@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { showConfirm } from '../components/ConfirmModal'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AppPageHeader } from '../components/AppPageHeader'
@@ -141,8 +141,17 @@ export function AccountDetailPage({
     .filter(Boolean)
     .join(' · ')
 
+  const headerThemeStyle = {
+    '--hy-header-bg': visual.bg,
+    '--hy-header-shadow': `0 12px 28px -14px ${visual.shadow}`,
+  } as CSSProperties
+
   return (
-    <div className="app-scroll acd-page" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
+    <div
+      className="app-scroll acd-page"
+      style={headerThemeStyle}
+      onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}
+    >
       {/* Unified Hesabyar Page Header */}
       <AppPageHeader
         title={account.name}
