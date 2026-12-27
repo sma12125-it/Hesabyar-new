@@ -4,6 +4,7 @@ import { PhoneShell } from './components/PhoneShell'
 import { TabBar } from './components/TabBar'
 import { Toast } from './components/Toast'
 import { ConfirmModalHost } from './components/ConfirmModal'
+import { AppUpdatePrompt } from './components/AppUpdatePrompt'
 import { QuickEntrySheet } from './components/QuickEntrySheet'
 import { AccountFormSheet } from './components/AccountFormSheet'
 import { TransferSheet } from './components/TransferSheet'
@@ -717,6 +718,7 @@ function AppRoot() {
         <SplashScreen ready={ready} onDone={() => setSplashVisible(false)} />
       ) : null}
       <ConfirmModalHost />
+      <AppUpdatePrompt />
     </PhoneShell>
   )
 }

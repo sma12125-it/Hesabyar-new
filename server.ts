@@ -59,8 +59,21 @@ async function startServer() {
   } else {
     const distPath = resolve(process.cwd(), 'dist')
     if (existsSync(distPath)) {
-      app.use(express.static(distPath))
+      app.use(
+        express.static(distPath, {
+          setHeaders(res, filePath) {
+            if (
+              filePath.endsWith('version.json') ||
+              filePath.endsWith('sw.js') ||
+              filePath.endsWith('index.html')
+            ) {
+              res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
+            }
+          },
+        }),
+      )
       app.use((_req, res) => {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
         res.sendFile(resolve(distPath, 'index.html'))
       })
     }

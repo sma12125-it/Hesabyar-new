@@ -10,12 +10,14 @@ import './styles/themes.css'
 applyTheme(getCurrentTheme())
 
 import { warmOfflineCache } from './lib/offlineAssets'
+import { isApplyingUserUpdate } from './lib/appUpdate'
 
 if ('serviceWorker' in navigator) {
   const hadController = Boolean(navigator.serviceWorker.controller)
   let refreshing = false
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || refreshing) return
+    if (!isApplyingUserUpdate()) return
     if (sessionStorage.getItem('hy-sw-reloaded') === '1') return
     refreshing = true
     sessionStorage.setItem('hy-sw-reloaded', '1')

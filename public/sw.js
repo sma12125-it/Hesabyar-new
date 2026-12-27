@@ -164,6 +164,20 @@ self.addEventListener('fetch', (event) => {
     return // Let browser fetch directly from Vite dev server without caching
   }
 
+  // 2.5 CRITICAL: Never cache version.json so GitHub Pages updates are detected immediately
+  if (url.pathname === '/version.json' || url.pathname.endsWith('/version.json')) {
+    event.respondWith(
+      fetch(request, { cache: 'no-store' }).catch(
+        () =>
+          new Response(JSON.stringify({ offline: true }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          }),
+      ),
+    )
+    return
+  }
+
   // 3. Navigation / Document requests -> Network first with cached index fallback
   if (isDocumentRequest(request)) {
     event.respondWith(networkFirstDocument(request))
@@ -223,6 +237,15 @@ self.addEventListener('message', (event) => {
           .catch(() => {})
       })
     })
+  }
+  if (event.data && event.data.type === 'CLEAR_CACHES_FOR_UPDATE') {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))),
+    )
+    return
+  }
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting()
   }
 })
 
