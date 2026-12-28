@@ -8,6 +8,7 @@ export const SAVED_FILTER_KEYS = [
   'hy_filter_debts',
   'hy_filter_cheques',
   'hy_filter_monthly_obligations',
+  'hy_filter_kpi_obligations',
   'hy_home_cat_pie_mode',
   'hy_home_kpi_layout_v1',
 ] as const
@@ -92,5 +93,6 @@ export function applyRemoteSavedFilters(raw: unknown): void {
   }
   if (changed && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('hy-filters-updated'))
+    window.dispatchEvent(new CustomEvent('hy-kpi-filters-updated'))
   }
 }

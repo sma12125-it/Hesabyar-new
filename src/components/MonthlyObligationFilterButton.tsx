@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   DEFAULT_MONTHLY_OBLIGATION_SOURCES,
   MONTHLY_OBLIGATION_SOURCE_META,
@@ -14,16 +15,29 @@ const SOURCE_TONE: Record<MonthlyObligationSource, string> = {
   cheques: '#d97706',
 }
 
+interface PopoverPos {
+  top: number
+  left: number
+  width: number
+  maxHeight: number
+  transformOrigin: string
+}
+
 export function MonthlyObligationFilterButton({
   sources,
   onChange,
   align = 'left',
+  title = 'اقلام محاسبه ماهانه',
 }: {
   sources: MonthlyObligationSource[]
   onChange: (next: MonthlyObligationSource[]) => void
   align?: 'left' | 'right'
+  title?: string
 }) {
   const [open, setOpen] = useState(false)
+  const btnRef = useRef<HTMLButtonElement | null>(null)
+  const popRef = useRef<HTMLDivElement | null>(null)
+  const [pos, setPos] = useState<PopoverPos | null>(null)
   const isCustom = !isDefaultObligationSources(sources)
 
   const toggle = (key: MonthlyObligationSource) => {
@@ -32,6 +46,74 @@ export function MonthlyObligationFilterButton({
     onChange(next)
   }
 
+  const updatePosition = useCallback(() => {
+    const btn = btnRef.current
+    if (!btn || typeof window === 'undefined') return
+    const rect = btn.getBoundingClientRect()
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const pad = 12
+    const width = Math.min(252, vw - pad * 2)
+    const estHeight = 250
+
+    // Prefer aligning to button edge, then strictly clamp inside viewport
+    let left = align === 'right' ? rect.right - width : rect.left
+    left = Math.max(pad, Math.min(vw - width - pad, left))
+
+    const spaceBelow = vh - rect.bottom - pad
+    const spaceAbove = rect.top - pad
+    let top: number
+    let maxHeight: number
+    let originY = 'top'
+
+    if (spaceBelow >= estHeight || spaceBelow >= spaceAbove) {
+      top = Math.min(vh - pad - 120, rect.bottom + 8)
+      maxHeight = Math.max(160, vh - top - pad)
+      originY = 'top'
+    } else {
+      const targetH = Math.min(estHeight, spaceAbove - 8)
+      maxHeight = Math.max(160, targetH)
+      top = Math.max(pad, rect.top - maxHeight - 8)
+      originY = 'bottom'
+    }
+
+    const btnCenterX = rect.left + rect.width / 2
+    const originX = btnCenterX - left < width / 2 ? 'left' : 'right'
+
+    setPos({
+      top: Math.round(top),
+      left: Math.round(left),
+      width: Math.round(width),
+      maxHeight: Math.round(maxHeight),
+      transformOrigin: `${originY} ${originX}`,
+    })
+  }, [align])
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null)
+      return
+    }
+    updatePosition()
+  }, [open, updatePosition])
+
+  useEffect(() => {
+    if (!open) return
+    const onResize = () => updatePosition()
+    const onScroll = () => updatePosition()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('resize', onResize)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open, updatePosition])
+
   return (
     <div
       className="home-controls-anchor"
@@ -39,12 +121,13 @@ export function MonthlyObligationFilterButton({
       onClick={(e) => e.stopPropagation()}
     >
       <button
+        ref={btnRef}
         type="button"
         className={`chq-filter-btn is-icon-only is-compact${isCustom || open ? ' is-active' : ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="فیلتر اقلام محاسبه ماهانه"
-        title="انتخاب اقلام محاسبه ماهانه (اقساط، بدهی، چک)"
+        aria-label={`فیلتر ${title}`}
+        title={`انتخاب ${title} (اقساط، بدهی، چک)`}
         onClick={() => setOpen((v) => !v)}
       >
         <svg
@@ -65,59 +148,80 @@ export function MonthlyObligationFilterButton({
         ) : null}
       </button>
 
-      {open ? (
-        <>
-          <div
-            className="home-controls-scrim"
-            onClick={() => setOpen(false)}
-            aria-hidden="true"
-          />
-          <div
-            className={`home-controls-popover chq-filter-popover${align === 'left' ? ' is-left' : ''}`}
-            role="menu"
-            aria-label="انتخاب اقلام محاسبه ماهانه"
-          >
-            <div className="chq-filter-head">
-              <span>اقلام محاسبه ماهانه</span>
-              {isCustom ? (
-                <button
-                  type="button"
-                  className="chq-filter-reset"
-                  onClick={() => onChange([...DEFAULT_MONTHLY_OBLIGATION_SOURCES])}
-                >
-                  پیش‌فرض
-                </button>
-              ) : null}
-            </div>
+      {open && typeof document !== 'undefined'
+        ? createPortal(
+            <>
+              <div
+                className="hy-obl-portal-scrim"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setOpen(false)
+                }}
+                aria-hidden="true"
+              />
+              <div
+                ref={popRef}
+                className="hy-obl-portal-popover chq-filter-popover"
+                role="menu"
+                aria-label={`انتخاب ${title}`}
+                dir="rtl"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                style={
+                  pos
+                    ? {
+                        top: `${pos.top}px`,
+                        left: `${pos.left}px`,
+                        width: `${pos.width}px`,
+                        maxHeight: `${pos.maxHeight}px`,
+                        transformOrigin: pos.transformOrigin,
+                      }
+                    : { visibility: 'hidden' }
+                }
+              >
+                <div className="chq-filter-head">
+                  <span>{title}</span>
+                  {isCustom ? (
+                    <button
+                      type="button"
+                      className="chq-filter-reset"
+                      onClick={() => onChange([...DEFAULT_MONTHLY_OBLIGATION_SOURCES])}
+                    >
+                      پیش‌فرض
+                    </button>
+                  ) : null}
+                </div>
 
-            <div className="chq-filter-group-label">منابع کسر از درآمد ماه</div>
-            <div className="chq-filter-scroll">
-              {MONTHLY_OBLIGATION_SOURCE_META.map((opt) => {
-                const checked = sources.includes(opt.key)
-                return (
-                  <label
-                    key={opt.key}
-                    className={`chq-check-item${checked ? ' is-checked' : ''}`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggle(opt.key)}
-                    />
-                    <span
-                      className="chq-check-dot"
-                      style={{ background: SOURCE_TONE[opt.key] }}
-                      aria-hidden="true"
-                    />
-                    <span className="chq-check-label">{opt.label}</span>
-                  </label>
-                )
-              })}
-            </div>
-          </div>
-        </>
-      ) : null}
+                <div className="chq-filter-group-label">منابع کسر از درآمد ماه</div>
+                <div className="chq-filter-scroll">
+                  {MONTHLY_OBLIGATION_SOURCE_META.map((opt) => {
+                    const checked = sources.includes(opt.key)
+                    return (
+                      <label
+                        key={opt.key}
+                        className={`chq-check-item${checked ? ' is-checked' : ''}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggle(opt.key)}
+                        />
+                        <span
+                          className="chq-check-dot"
+                          style={{ background: SOURCE_TONE[opt.key] }}
+                          aria-hidden="true"
+                        />
+                        <span className="chq-check-label">{opt.label}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+            </>,
+            document.body,
+          )
+        : null}
     </div>
   )
 }
-

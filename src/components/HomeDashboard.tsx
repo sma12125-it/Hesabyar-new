@@ -14,6 +14,7 @@ import {
   computeMonthlyObligationsSummary,
   isDefaultObligationSources,
   monthlyObligationLabel,
+  useKpiObligationSources,
   useMonthlyObligationSources,
 } from '../lib/monthlyObligations'
 import { persistSavedFilter, readLocalSavedFilter } from '../lib/savedFilters'
@@ -117,6 +118,7 @@ export function HomeDashboard({
   const [showCategoriesPie, setShowCategoriesPie] = useState<boolean>(() =>
     readLocalSavedFilter<boolean>('hy_home_cat_pie_mode', false),
   )
+  const [kpiObligationSources, setKpiObligationSources] = useKpiObligationSources()
   const [obligationSources, setObligationSources] = useMonthlyObligationSources()
   const [kpiLayout, setKpiLayout] = useState<KpiLayoutConfig>(() => loadKpiLayout())
   const [kpiLayoutOpen, setKpiLayoutOpen] = useState(false)
@@ -276,7 +278,7 @@ export function HomeDashboard({
       if (hold && hold.pointerId === e.pointerId && !kpiDragRef.current) {
         const dx = e.clientX - hold.startX
         const dy = e.clientY - hold.startY
-        if (Math.hypot(dx, dy) > 9) {
+        if (Math.hypot(dx, dy) > 5) {
           clearKpiHold()
         }
       }
@@ -336,16 +338,16 @@ export function HomeDashboard({
       }
     }
 
-    window.addEventListener('pointermove', onMove, { passive: false })
+    window.addEventListener('pointermove', onMove, { passive: false, capture: true })
     window.addEventListener('touchmove', onTouchMove, { passive: false })
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('pointerup', onUp, { capture: true })
+    window.addEventListener('pointercancel', onCancel, { capture: true })
     window.addEventListener('keydown', onKey)
     return () => {
-      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointermove', onMove, { capture: true })
       window.removeEventListener('touchmove', onTouchMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('pointerup', onUp, { capture: true })
+      window.removeEventListener('pointercancel', onCancel, { capture: true })
       window.removeEventListener('keydown', onKey)
     }
   }, [cancelKpiDrag, clearKpiHold, hitTestKpiDrop, kpiLayout, updateKpiLayout])
@@ -353,13 +355,15 @@ export function HomeDashboard({
   const startKpiCardPointerDown = (e: ReactPointerEvent<HTMLDivElement>, cardId: KpiCardId) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     if (editModeRef.current || kpiDragRef.current) return
+    // Only drag-rearrange KPI cards when already inside KPI edit mode so swipes always switch cards cleanly.
+    if (!kpiEditModeRef.current) return
     const target = e.target as HTMLElement | null
     if (target?.closest('.home-asset-dot') || target?.closest('.home-kpi-reset-btn') || target?.closest('.chq-filter-btn')) {
       return
     }
     e.stopPropagation()
     const { pointerId, clientX, clientY } = e
-    const delay = kpiEditModeRef.current ? 120 : 420
+    const delay = 120
     clearKpiHold()
     kpiHoldRef.current = {
       cardId,
@@ -1278,14 +1282,14 @@ export function HomeDashboard({
         // Exclude transactions already linked to items/debts/cheques included above to prevent double-counting.
         const monthOblSummary = computeMonthlyObligationsSummary({
           flowKey,
-          sources: obligationSources,
+          sources: kpiObligationSources,
           plans,
           items,
           debts,
           cheques,
         })
         const selectedObligationsTotal = monthOblSummary.total
-        const obligationSourceTitle = monthlyObligationLabel(obligationSources)
+        const obligationSourceTitle = monthlyObligationLabel(kpiObligationSources)
         const otherMonthExpenses = transactions.reduce((sum, tx) => {
           if (tx.kind !== 'expense' || monthKey(tx.date) !== flowKey) return sum
           if (monthOblSummary.linkedPaidTxIds.has(tx.id)) return sum
@@ -1319,6 +1323,9 @@ export function HomeDashboard({
           const dx = e.clientX - st.startX
           const dy = e.clientY - st.startY
           if (!st.swiping) {
+            if (Math.hypot(dx, dy) > 5) {
+              clearKpiHold()
+            }
             if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
               flowSwipeRef.current = null
               setFlowSwipeDx(0)
@@ -1326,6 +1333,7 @@ export function HomeDashboard({
             }
             if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
               st.swiping = true
+              clearKpiHold()
               e.stopPropagation()
               if (!st.captured) {
                 try {
@@ -1486,6 +1494,9 @@ export function HomeDashboard({
             const dx = e.clientX - st.startX
             const dy = e.clientY - st.startY
             if (!st.swiping) {
+              if (Math.hypot(dx, dy) > 5) {
+                clearKpiHold()
+              }
               if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
                 slotSwipeRef.current = null
                 setSlotSwipe(null)
@@ -1493,6 +1504,7 @@ export function HomeDashboard({
               }
               if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
                 st.swiping = true
+                clearKpiHold()
                 e.stopPropagation()
                 if (!st.captured) {
                   try {
@@ -1633,51 +1645,65 @@ export function HomeDashboard({
                       </small>
                     </div>
 
-                    <div
-                      className={`home-kpi-buying-power ${isCompactSlot ? 'is-compact-pill' : 'is-wide-pill'}${
-                        !hasBuyingPowerData ? ' is-empty' : isBuyingPowerPositive ? ' is-pos' : ' is-neg'
-                      }`}
-                    >
-                      <span className="home-kpi-bp-label">قدرت خرید</span>
-                      <b className="tabular-nums">
-                        {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
-                        {displayMoneyAbs(buyingPower)}
-                      </b>
-                    </div>
-
-                    {!isCompactSlot ? (
-                      <div className="home-kpi-mini-donut" aria-label={`مصرف درآمد ${toFaDigits(ringPctRaw)} درصد`}>
-                        <svg viewBox="0 0 60 60" width="60" height="60">
-                          <circle
-                            cx="30"
-                            cy="30"
-                            r={ringRadius}
-                            fill="none"
-                            stroke="rgba(148, 163, 184, 0.22)"
-                            strokeWidth="4.4"
-                          />
-                          <circle
-                            cx="30"
-                            cy="30"
-                            r={ringRadius}
-                            fill="none"
-                            stroke={ringColor}
-                            strokeWidth="4.4"
-                            strokeLinecap="round"
-                            strokeDasharray={ringCirc}
-                            strokeDashoffset={ringOffset}
-                            transform="rotate(-90 30 30)"
-                            style={{ transition: 'stroke-dashoffset 0.42s ease, stroke 0.25s ease' }}
-                          />
-                        </svg>
-                        <span
-                          className={`home-kpi-donut-pct${isLongPct ? ' is-long' : ''}`}
-                          style={{ color: ringColor }}
-                        >
-                          {pctLabel}
-                        </span>
+                    {isCompactSlot ? (
+                      <div
+                        className={`home-kpi-buying-power is-compact-pill${
+                          !hasBuyingPowerData ? ' is-empty' : isBuyingPowerPositive ? ' is-pos' : ' is-neg'
+                        }`}
+                      >
+                        <span className="home-kpi-bp-label">قدرت خرید</span>
+                        <b className="tabular-nums">
+                          {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
+                          {displayMoneyAbs(buyingPower)}
+                        </b>
                       </div>
-                    ) : null}
+                    ) : (
+                      <div className="home-kpi-bp-donut-row">
+                        <div
+                          className={`home-kpi-buying-power is-wide-pill${
+                            !hasBuyingPowerData ? ' is-empty' : isBuyingPowerPositive ? ' is-pos' : ' is-neg'
+                          }`}
+                        >
+                          <span className="home-kpi-bp-label">قدرت خرید</span>
+                          <b className="tabular-nums">
+                            {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
+                            {displayMoneyAbs(buyingPower)}
+                          </b>
+                        </div>
+
+                        <div className="home-kpi-mini-donut" aria-label={`مصرف درآمد ${toFaDigits(ringPctRaw)} درصد`}>
+                          <svg viewBox="0 0 60 60" width="52" height="52">
+                            <circle
+                              cx="30"
+                              cy="30"
+                              r={ringRadius}
+                              fill="none"
+                              stroke="rgba(148, 163, 184, 0.22)"
+                              strokeWidth="4.6"
+                            />
+                            <circle
+                              cx="30"
+                              cy="30"
+                              r={ringRadius}
+                              fill="none"
+                              stroke={ringColor}
+                              strokeWidth="4.6"
+                              strokeLinecap="round"
+                              strokeDasharray={ringCirc}
+                              strokeDashoffset={ringOffset}
+                              transform="rotate(-90 30 30)"
+                              style={{ transition: 'stroke-dashoffset 0.42s ease, stroke 0.25s ease' }}
+                            />
+                          </svg>
+                          <span
+                            className={`home-kpi-donut-pct${isLongPct ? ' is-long' : ''}`}
+                            style={{ color: ringColor }}
+                          >
+                            {pctLabel}
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1922,8 +1948,9 @@ export function HomeDashboard({
                   </svg>
                 </button>
                 <MonthlyObligationFilterButton
-                  sources={obligationSources}
-                  onChange={setObligationSources}
+                  sources={kpiObligationSources}
+                  onChange={setKpiObligationSources}
+                  title="فیلتر تراز ماه و قدرت خرید"
                 />
               </div>
             </div>
@@ -2007,6 +2034,7 @@ export function HomeDashboard({
                   <MonthlyObligationFilterButton
                     sources={obligationSources}
                     onChange={setObligationSources}
+                    title="اقلام اقساط ماهانه"
                   />
                   <button
                     type="button"

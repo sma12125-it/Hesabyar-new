@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react'
 import { isDebtInstallmentMode } from './debts'
 import { JALALI_MONTHS } from './jalaali'
 import { monthKey } from './reports'
-import { persistSavedFilter, readLocalSavedFilter } from './savedFilters'
+import { persistSavedFilter, readLocalSavedFilter, type SavedFilterKey } from './savedFilters'
 import type { MonthlyObligationPoint } from './dashboardChart'
 import type { Cheque, DebtLoan, InstallmentItem, InstallmentPlan } from '../types'
 
 export type MonthlyObligationSource = 'installments' | 'datedDebts' | 'undatedDebts' | 'cheques'
 
 export const MONTHLY_OBLIGATION_FILTER_KEY = 'hy_filter_monthly_obligations' as const
+export const KPI_OBLIGATION_FILTER_KEY = 'hy_filter_kpi_obligations' as const
 
 export const DEFAULT_MONTHLY_OBLIGATION_SOURCES: MonthlyObligationSource[] = ['installments']
 
@@ -38,48 +39,76 @@ export function normalizeObligationSources(raw: unknown): MonthlyObligationSourc
   return Array.from(new Set(filtered))
 }
 
-export function readMonthlyObligationSources(): MonthlyObligationSource[] {
+function readSourcesByKey(key: SavedFilterKey): MonthlyObligationSource[] {
   return normalizeObligationSources(
     readLocalSavedFilter<MonthlyObligationSource[]>(
-      MONTHLY_OBLIGATION_FILTER_KEY,
+      key,
       DEFAULT_MONTHLY_OBLIGATION_SOURCES,
     ),
   )
 }
 
-export function saveMonthlyObligationSources(next: MonthlyObligationSource[]): void {
+function saveSourcesByKey(key: SavedFilterKey, eventName: string, next: MonthlyObligationSource[]): void {
   const clean = normalizeObligationSources(next)
-  persistSavedFilter(MONTHLY_OBLIGATION_FILTER_KEY, clean)
+  persistSavedFilter(key, clean)
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('hy-filters-updated'))
+    window.dispatchEvent(new CustomEvent(eventName))
   }
+}
+
+function useSourcesByKey(
+  key: SavedFilterKey,
+  eventName: string,
+): [MonthlyObligationSource[], (next: MonthlyObligationSource[]) => void] {
+  const [sources, setSources] = useState<MonthlyObligationSource[]>(() => readSourcesByKey(key))
+
+  useEffect(() => {
+    const sync = () => setSources(readSourcesByKey(key))
+    window.addEventListener(eventName, sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener(eventName, sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [key, eventName])
+
+  const update = (next: MonthlyObligationSource[]) => {
+    const clean = normalizeObligationSources(next)
+    setSources(clean)
+    saveSourcesByKey(key, eventName, clean)
+  }
+
+  return [sources, update]
+}
+
+export function readMonthlyObligationSources(): MonthlyObligationSource[] {
+  return readSourcesByKey(MONTHLY_OBLIGATION_FILTER_KEY)
+}
+
+export function saveMonthlyObligationSources(next: MonthlyObligationSource[]): void {
+  saveSourcesByKey(MONTHLY_OBLIGATION_FILTER_KEY, 'hy-filters-updated', next)
 }
 
 export function useMonthlyObligationSources(): [
   MonthlyObligationSource[],
   (next: MonthlyObligationSource[]) => void,
 ] {
-  const [sources, setSources] = useState<MonthlyObligationSource[]>(() =>
-    readMonthlyObligationSources(),
-  )
+  return useSourcesByKey(MONTHLY_OBLIGATION_FILTER_KEY, 'hy-filters-updated')
+}
 
-  useEffect(() => {
-    const sync = () => setSources(readMonthlyObligationSources())
-    window.addEventListener('hy-filters-updated', sync)
-    window.addEventListener('storage', sync)
-    return () => {
-      window.removeEventListener('hy-filters-updated', sync)
-      window.removeEventListener('storage', sync)
-    }
-  }, [])
+export function readKpiObligationSources(): MonthlyObligationSource[] {
+  return readSourcesByKey(KPI_OBLIGATION_FILTER_KEY)
+}
 
-  const update = (next: MonthlyObligationSource[]) => {
-    const clean = normalizeObligationSources(next)
-    setSources(clean)
-    saveMonthlyObligationSources(clean)
-  }
+export function saveKpiObligationSources(next: MonthlyObligationSource[]): void {
+  saveSourcesByKey(KPI_OBLIGATION_FILTER_KEY, 'hy-kpi-filters-updated', next)
+}
 
-  return [sources, update]
+export function useKpiObligationSources(): [
+  MonthlyObligationSource[],
+  (next: MonthlyObligationSource[]) => void,
+] {
+  return useSourcesByKey(KPI_OBLIGATION_FILTER_KEY, 'hy-kpi-filters-updated')
 }
 
 export function monthlyObligationLabel(sources: MonthlyObligationSource[]): string {
