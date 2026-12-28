@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   registerUserProfile,
   lookupUserProfile,
@@ -9,6 +12,26 @@ import {
 } from '../server/shareService'
 
 describe('server shareService', () => {
+  let tempDataDir: string
+  let prevDataDir: string | undefined
+
+  beforeAll(() => {
+    prevDataDir = process.env.HESABYAR_DATA_DIR
+    tempDataDir = mkdtempSync(join(tmpdir(), 'hesabyar-share-test-'))
+    process.env.HESABYAR_DATA_DIR = tempDataDir
+  })
+
+  afterAll(() => {
+    if (prevDataDir === undefined) {
+      delete process.env.HESABYAR_DATA_DIR
+    } else {
+      process.env.HESABYAR_DATA_DIR = prevDataDir
+    }
+    if (tempDataDir) {
+      rmSync(tempDataDir, { recursive: true, force: true })
+    }
+  })
+
   it('registers and looks up a real user profile', () => {
     const registered = registerUserProfile({
       userId: 'usr_test_ali',

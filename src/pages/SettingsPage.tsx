@@ -1391,7 +1391,9 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                             setIsDownloadingApk(false)
 
                             const link = document.createElement('a')
-                            link.href = './Hesabyar-Release.apk'
+                            link.href = 'https://github.com/sma12125-it/Hesabyar-new/releases/latest/download/Hesabyar-Release.apk'
+                            link.target = '_blank'
+                            link.rel = 'noopener noreferrer'
                             link.download = 'Hesabyar-Release.apk'
                             document.body.appendChild(link)
                             link.click()

@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import express from 'express'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Server } from 'node:http'
 import { apiRouter } from '../server/apiRouter'
 import { setMemoryData } from '../server/storage'
@@ -58,7 +61,13 @@ describe('Hesabyar API Backend & Security', () => {
   let server: Server
   let baseUrl: string
 
+  let tempDataDir: string
+  let prevDataDir: string | undefined
+
   beforeAll(async () => {
+    prevDataDir = process.env.HESABYAR_DATA_DIR
+    tempDataDir = mkdtempSync(join(tmpdir(), 'hesabyar-api-test-'))
+    process.env.HESABYAR_DATA_DIR = tempDataDir
     await new Promise<void>((resolve) => {
       server = app.listen(0, '127.0.0.1', () => {
         const addr = server.address() as { port: number }
@@ -70,6 +79,14 @@ describe('Hesabyar API Backend & Security', () => {
 
   afterAll(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()))
+    if (prevDataDir === undefined) {
+      delete process.env.HESABYAR_DATA_DIR
+    } else {
+      process.env.HESABYAR_DATA_DIR = prevDataDir
+    }
+    if (tempDataDir) {
+      rmSync(tempDataDir, { recursive: true, force: true })
+    }
   })
 
   beforeEach(() => {

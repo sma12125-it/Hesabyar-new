@@ -40,7 +40,7 @@ if ('serviceWorker' in navigator) {
 
 function getBasename(): string {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '')
-  if (base) return base
+  if (base && base !== '.') return base
   if (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')) {
     const segments = window.location.pathname.split('/').filter(Boolean)
     if (segments.length > 0) {

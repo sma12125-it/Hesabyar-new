@@ -1,4 +1,4 @@
-name: Deploy GitHub Pages
+name: Deploy GitHub Pages & Build APK
 
 on:
   push:
@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -22,6 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Install Dependencies
         run: |
           if [ -f package-lock.json ]; then
@@ -37,17 +38,8 @@ jobs:
         run: npm run build
       - name: Ensure .nojekyll
         run: touch dist/.nojekyll
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Hesabyar-Android-APK
-          if-no-files-found: ignore
-          path: |
-            public/Hesabyar-Release.apk
-            public/Hesabyar-v0.4.0.apk
       - name: Setup Pages
         uses: actions/configure-pages@v5
-        continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -61,3 +53,120 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  build-apk:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci || npm install
+          else
+            npm install
+          fi
+      - name: Build Web Bundle for Android
+        env:
+          VITE_BASE_URL: /
+        run: npm run build
+      - name: Install Capacitor & Generate Android Project
+        run: |
+          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npx cap add android
+          npx cap sync android
+      - name: Configure Android Manifest, Version & Launcher Icons
+        run: |
+          node <<'EOF'
+          const fs = require('fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const version = pkg.version || '0.5.0';
+          const runNum = Number(process.env.GITHUB_RUN_NUMBER || '1');
+          const versionCode = Math.max(1, runNum);
+
+          const gradlePath = 'android/app/build.gradle';
+          let gradle = fs.readFileSync(gradlePath, 'utf8');
+          gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode ' + versionCode);
+          gradle = gradle.replace(/versionName\s+"[^"]+"/, 'versionName "' + version + '"');
+          fs.writeFileSync(gradlePath, gradle, 'utf8');
+
+          const manifestPath = 'android/app/src/main/AndroidManifest.xml';
+          let manifest = fs.readFileSync(manifestPath, 'utf8');
+          if (!manifest.includes('android:supportsRtl=')) {
+            manifest = manifest.replace('<application', '<application android:supportsRtl="true"');
+          }
+          const perms = [
+            '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
+            '<uses-permission android:name="android.permission.VIBRATE" />',
+          ];
+          for (const perm of perms) {
+            if (!manifest.includes(perm)) {
+              manifest = manifest.replace('</manifest>', '    ' + perm + '\n</manifest>');
+            }
+          }
+          fs.writeFileSync(manifestPath, manifest, 'utf8');
+          console.log('Configured Android v' + version + ' (code ' + versionCode + ')');
+          EOF
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p "android/app/src/main/res/$dir"
+            if [ -f public/icons/icon-512.png ]; then
+              cp public/icons/icon-512.png "android/app/src/main/res/$dir/ic_launcher.png"
+              cp public/icons/icon-512.png "android/app/src/main/res/$dir/ic_launcher_round.png"
+              cp public/icons/icon-512.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
+            elif [ -f public/icons/icon-192.png ]; then
+              cp public/icons/icon-192.png "android/app/src/main/res/$dir/ic_launcher.png"
+              cp public/icons/icon-192.png "android/app/src/main/res/$dir/ic_launcher_round.png"
+              cp public/icons/icon-192.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
+            fi
+          done
+      - name: Accept Android SDK Licenses
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+      - name: Build Signed Android APK (Gradle)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Package APK Output
+        run: |
+          VERSION=$(node -p "require('./package.json').version || '0.5.0'")
+          mkdir -p apk-out
+          cp android/app/build/outputs/apk/debug/app-debug.apk apk-out/Hesabyar-Release.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "apk-out/Hesabyar-v${VERSION}.apk"
+          ls -lh apk-out/
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hesabyar-Android-APK
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            apk-out/Hesabyar-Release.apk
+            apk-out/Hesabyar-v*.apk
+      - name: Publish Latest APK to GitHub Releases
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Hesabyar Android APK (Latest)
+          body: |
+            آخرین نسخه نصب‌شدنی اندروید اپلیکیشن **حساب‌یار** به‌صورت خودکار پس از هر push ساخته و منتشر می‌شود.
+            - دانلود مستقیم: `Hesabyar-Release.apk`
+            - Commit: `${{ github.sha }}`
+          make_latest: 'true'
+          files: |
+            apk-out/Hesabyar-Release.apk
+            apk-out/Hesabyar-v*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

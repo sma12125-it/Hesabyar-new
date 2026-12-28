@@ -1,0 +1,8 @@
+{
+  "appId": "ir.hesabyar.app",
+  "appName": "حساب‌یار",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

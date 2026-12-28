@@ -7,9 +7,9 @@
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
     "build:apk": "python3 scripts/build_apk.py",
-    "build": "python3 scripts/build_apk.py && tsc -b && vite build",
+    "build": "tsc -b && vite build",
     "lint": "tsc -b",
-    "build:pages": "python3 scripts/build_apk.py && tsc -b && vite build --base=/Hesabyar-new/",
+    "build:pages": "tsc -b && vite build --base=/Hesabyar-new/",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "test": "vitest run"
   },

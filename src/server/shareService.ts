@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { mergeSharedDong } from '../lib/profile'
 import type { DongEvent, ShareAssetKind } from '../types'
 import { getSupabaseServerConfig } from './auth'
@@ -70,15 +71,27 @@ export interface ServerDongRecord {
   updatedAt: number
 }
 
-const DATA_DIR = join(process.cwd(), 'data')
-const PROFILES_PATH = join(DATA_DIR, 'profiles.json')
-const SHARES_PATH = join(DATA_DIR, 'shared_assets.json')
-const DONG_SHARED_PATH = join(DATA_DIR, 'dong_shared.json')
+function getDataDir(): string {
+  return process.env.HESABYAR_DATA_DIR?.trim() || join(process.cwd(), 'data')
+}
+
+function getProfilesPath(): string {
+  return join(getDataDir(), 'profiles.json')
+}
+
+function getSharesPath(): string {
+  return join(getDataDir(), 'shared_assets.json')
+}
+
+function getDongSharedPath(): string {
+  return join(getDataDir(), 'dong_shared.json')
+}
 
 function ensureDataDir(): void {
   try {
-    if (!existsSync(DATA_DIR)) {
-      mkdirSync(DATA_DIR, { recursive: true })
+    const dir = getDataDir()
+    if (!existsSync(dir)) {
+      mkdirSync(dir, { recursive: true })
     }
   } catch {}
 }
@@ -88,6 +101,7 @@ function readJsonFile<T>(path: string, fallback: T): T {
     ensureDataDir()
     if (!existsSync(path)) return fallback
     const raw = readFileSync(path, 'utf8')
+    if (!raw.trim()) return fallback
     return JSON.parse(raw) as T
   } catch {
     return fallback
@@ -95,10 +109,15 @@ function readJsonFile<T>(path: string, fallback: T): T {
 }
 
 function writeJsonFile<T>(path: string, data: T): void {
+  const tempPath = `${path}.${process.pid}.${randomUUID()}.tmp`
   try {
     ensureDataDir()
-    writeFileSync(path, JSON.stringify(data, null, 2), 'utf8')
+    writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf8')
+    renameSync(tempPath, path)
   } catch (err) {
+    try {
+      if (existsSync(tempPath)) unlinkSync(tempPath)
+    } catch {}
     console.error(`Failed to write JSON file to ${path}:`, err)
   }
 }
@@ -196,7 +215,7 @@ export function registerUserProfile(profile: {
     throw new Error('شناسه کاربری (userId) الزامی است')
   }
 
-  const profiles = readJsonFile<RegisteredProfile[]>(PROFILES_PATH, [])
+  const profiles = readJsonFile<RegisteredProfile[]>(getProfilesPath(), [])
   const cleanUserId = toWesternDigits(profile.userId).trim()
   const cleanFullId = profile.fullUserId ? toWesternDigits(profile.fullUserId).trim() : undefined
   const cleanShortId =
@@ -252,7 +271,7 @@ export function registerUserProfile(profile: {
     profiles.push(updated)
   }
 
-  writeJsonFile(PROFILES_PATH, profiles)
+  writeJsonFile(getProfilesPath(), profiles)
   return updated
 }
 
@@ -265,7 +284,7 @@ export function lookupUserProfile(query: string): RegisteredProfile | null {
   if (!clean) return null
   const cleanLower = clean.toLowerCase()
 
-  const profiles = readJsonFile<RegisteredProfile[]>(PROFILES_PATH, [])
+  const profiles = readJsonFile<RegisteredProfile[]>(getProfilesPath(), [])
 
   const match = profiles.find((p) => {
     const ids = collectProfileIds(p)
@@ -412,7 +431,7 @@ function dedupeAssetShareRecords(records: SharedAssetRecord[]): SharedAssetRecor
  */
 export function getAssetShares(assetKind: ShareAssetKind, assetId: string): SharedAssetRecord[] {
   const cleanId = String(assetId).trim()
-  const shares = readJsonFile<SharedAssetRecord[]>(SHARES_PATH, [])
+  const shares = readJsonFile<SharedAssetRecord[]>(getSharesPath(), [])
   const matches = shares.filter((s) => s.assetKind === assetKind && String(s.assetId).trim() === cleanId)
   return dedupeAssetShareRecords(matches)
 }
@@ -441,7 +460,7 @@ export function shareAssetWithUser(input: {
     throw new Error('نوع دارایی اشتراکی نامعتبر است')
   }
 
-  const shares = readJsonFile<SharedAssetRecord[]>(SHARES_PATH, [])
+  const shares = readJsonFile<SharedAssetRecord[]>(getSharesPath(), [])
   const cleanAssetId = String(input.assetId).trim()
   const currentAssetShares = shares.filter(
     (s) => s.assetKind === input.assetKind && String(s.assetId).trim() === cleanAssetId,
@@ -455,7 +474,7 @@ export function shareAssetWithUser(input: {
     throw new Error('امکان اشتراک‌گذاری حداکثر با ۱۰ کاربر وجود دارد. سقف ظرفیت تکمیل شده است.')
   }
 
-  const profiles = readJsonFile<RegisteredProfile[]>(PROFILES_PATH, [])
+  const profiles = readJsonFile<RegisteredProfile[]>(getProfilesPath(), [])
   const ownerClean = String(input.ownerUserId || '').trim().toLowerCase()
   const ownerProfile = profiles.find((p) => collectProfileIds(p).has(ownerClean))
   const rawOwnerName = (input.ownerDisplayName || '').trim()
@@ -528,7 +547,7 @@ export function shareAssetWithUser(input: {
   )
   nextShares.unshift(newRecord)
 
-  writeJsonFile(SHARES_PATH, nextShares)
+  writeJsonFile(getSharesPath(), nextShares)
 
   const updatedAssetShares = dedupeAssetShareRecords(
     nextShares.filter(
@@ -558,7 +577,7 @@ export function syncAssetShareDetails(input: {
     throw new Error('شناسه دارایی الزامی است')
   }
 
-  const shares = readJsonFile<SharedAssetRecord[]>(SHARES_PATH, [])
+  const shares = readJsonFile<SharedAssetRecord[]>(getSharesPath(), [])
   const cleanOwner = (input.ownerUserId || '').trim().toLowerCase()
   const now = new Date().toISOString()
   let updatedCount = 0
@@ -583,7 +602,7 @@ export function syncAssetShareDetails(input: {
   })
 
   if (updatedCount > 0) {
-    writeJsonFile(SHARES_PATH, nextShares)
+    writeJsonFile(getSharesPath(), nextShares)
   }
 
   return { success: true, updatedCount }
@@ -598,7 +617,7 @@ export function revokeAssetShare(
   granteeUserId: string,
   shareId?: string,
 ): { success: boolean; remaining: number } {
-  const shares = readJsonFile<SharedAssetRecord[]>(SHARES_PATH, [])
+  const shares = readJsonFile<SharedAssetRecord[]>(getSharesPath(), [])
   const cleanGrantee = toWesternDigits(String(granteeUserId)).trim().toLowerCase().replace(/^@+/, '')
   const cleanAssetId = String(assetId).trim()
   const cleanShareId = shareId ? String(shareId).trim() : ''
@@ -618,7 +637,7 @@ export function revokeAssetShare(
     return !isSameAsset
   })
 
-  writeJsonFile(SHARES_PATH, filtered)
+  writeJsonFile(getSharesPath(), filtered)
   const remaining = filtered.filter(
     (s) => s.assetKind === assetKind && String(s.assetId).trim() === cleanAssetId,
   ).length
@@ -632,7 +651,7 @@ export function respondToAssetShare(
   shareId: string,
   action: 'accept' | 'reject',
 ): { success: boolean; share?: SharedAssetRecord } {
-  const shares = readJsonFile<SharedAssetRecord[]>(SHARES_PATH, [])
+  const shares = readJsonFile<SharedAssetRecord[]>(getSharesPath(), [])
   const idx = shares.findIndex((s) => s.id === shareId)
   if (idx === -1) {
     return { success: false }
@@ -640,7 +659,7 @@ export function respondToAssetShare(
 
   if (action === 'reject') {
     shares.splice(idx, 1)
-    writeJsonFile(SHARES_PATH, shares)
+    writeJsonFile(getSharesPath(), shares)
     return { success: true }
   }
 
@@ -651,7 +670,7 @@ export function respondToAssetShare(
   if (shares[idx].granteeUser) {
     shares[idx].granteeUser.status = 'accepted'
   }
-  writeJsonFile(SHARES_PATH, shares)
+  writeJsonFile(getSharesPath(), shares)
   return { success: true, share: shares[idx] }
 }
 
@@ -664,7 +683,7 @@ export function getIncomingSharesForUser(userId?: string, handle?: string): Shar
   const cleanHandle = toWesternDigits(handle || '').trim().replace(/^@+/, '').toLowerCase()
   if (!cleanId && !cleanHandle) return []
 
-  const profiles = readJsonFile<RegisteredProfile[]>(PROFILES_PATH, [])
+  const profiles = readJsonFile<RegisteredProfile[]>(getProfilesPath(), [])
   const matchedProfile = profiles.find((p) => {
     const ids = collectProfileIds(p)
     return (cleanId && ids.has(cleanId)) || (cleanHandle && p.handle.toLowerCase() === cleanHandle)
@@ -680,7 +699,7 @@ export function getIncomingSharesForUser(userId?: string, handle?: string): Shar
   )
   const effectiveHandle = cleanHandle || matchedProfile?.handle.toLowerCase() || ''
 
-  const shares = readJsonFile<SharedAssetRecord[]>(SHARES_PATH, [])
+  const shares = readJsonFile<SharedAssetRecord[]>(getSharesPath(), [])
 
   return shares.filter((s) => {
     const ownerId = (s.ownerUserId || '').trim().toLowerCase()
@@ -715,7 +734,7 @@ export function syncServerDongState(input: {
     throw new Error('شناسه رویداد اشتراکی (remoteId) الزامی است')
   }
 
-  const records = readJsonFile<Record<string, ServerDongRecord>>(DONG_SHARED_PATH, {})
+  const records = readJsonFile<Record<string, ServerDongRecord>>(getDongSharedPath(), {})
   const existing = records[cleanRemoteId]
 
   if (existing) {
@@ -779,7 +798,7 @@ export function syncServerDongState(input: {
   }
 
   records[cleanRemoteId] = record
-  writeJsonFile(DONG_SHARED_PATH, records)
+  writeJsonFile(getDongSharedPath(), records)
 
   return { success: true, event: merged }
 }
@@ -789,7 +808,7 @@ export function pullServerDongStates(input: {
   authUserId: string
   verifiedRemoteIds: Set<string>
 }): DongEvent[] {
-  const records = readJsonFile<Record<string, ServerDongRecord>>(DONG_SHARED_PATH, {})
+  const records = readJsonFile<Record<string, ServerDongRecord>>(getDongSharedPath(), {})
   const out: DongEvent[] = []
   let dirty = false
 
@@ -822,7 +841,7 @@ export function pullServerDongStates(input: {
   }
 
   if (dirty) {
-    writeJsonFile(DONG_SHARED_PATH, records)
+    writeJsonFile(getDongSharedPath(), records)
   }
 
   return out
