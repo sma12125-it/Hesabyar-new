@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  DEFAULT_KPI_INFLOW_SOURCES,
   DEFAULT_MONTHLY_OBLIGATION_SOURCES,
+  KPI_INFLOW_SOURCE_META,
   MONTHLY_OBLIGATION_SOURCE_META,
   isDefaultObligationSources,
+  type KpiIncomeSource,
   type MonthlyObligationSource,
 } from '../lib/monthlyObligations'
 import { toFaDigits } from '../lib/money'
@@ -13,6 +16,12 @@ const SOURCE_TONE: Record<MonthlyObligationSource, string> = {
   datedDebts: '#2563eb',
   undatedDebts: '#7c3aed',
   cheques: '#d97706',
+}
+
+const INCOME_SOURCE_TONE: Record<KpiIncomeSource, string> = {
+  datedReceivables: '#10b981',
+  undatedReceivables: '#059669',
+  receivableCheques: '#0ea5e9',
 }
 
 interface PopoverPos {
@@ -26,11 +35,15 @@ interface PopoverPos {
 export function MonthlyObligationFilterButton({
   sources,
   onChange,
+  incomeSources,
+  onIncomeChange,
   align = 'left',
   title = 'اقلام محاسبه ماهانه',
 }: {
   sources: MonthlyObligationSource[]
   onChange: (next: MonthlyObligationSource[]) => void
+  incomeSources?: KpiIncomeSource[]
+  onIncomeChange?: (next: KpiIncomeSource[]) => void
   align?: 'left' | 'right'
   title?: string
 }) {
@@ -38,12 +51,22 @@ export function MonthlyObligationFilterButton({
   const btnRef = useRef<HTMLButtonElement | null>(null)
   const popRef = useRef<HTMLDivElement | null>(null)
   const [pos, setPos] = useState<PopoverPos | null>(null)
-  const isCustom = !isDefaultObligationSources(sources)
+  const showIncomeGroup = Boolean(incomeSources && onIncomeChange)
+  const activeIncomeSources = incomeSources ?? DEFAULT_KPI_INFLOW_SOURCES
+  const isCustom = !isDefaultObligationSources(sources) || activeIncomeSources.length > 0
+  const badgeCount = sources.length + activeIncomeSources.length
 
   const toggle = (key: MonthlyObligationSource) => {
     const exists = sources.includes(key)
     const next = exists ? sources.filter((s) => s !== key) : [...sources, key]
     onChange(next)
+  }
+
+  const toggleIncome = (key: KpiIncomeSource) => {
+    if (!onIncomeChange || !incomeSources) return
+    const exists = incomeSources.includes(key)
+    const next = exists ? incomeSources.filter((s) => s !== key) : [...incomeSources, key]
+    onIncomeChange(next)
   }
 
   const updatePosition = useCallback(() => {
@@ -53,8 +76,8 @@ export function MonthlyObligationFilterButton({
     const vw = window.innerWidth
     const vh = window.innerHeight
     const pad = 12
-    const width = Math.min(252, vw - pad * 2)
-    const estHeight = 250
+    const width = Math.min(showIncomeGroup ? 270 : 252, vw - pad * 2)
+    const estHeight = showIncomeGroup ? 410 : 250
 
     // Prefer aligning to button edge, then strictly clamp inside viewport
     let left = align === 'right' ? rect.right - width : rect.left
@@ -68,11 +91,11 @@ export function MonthlyObligationFilterButton({
 
     if (spaceBelow >= estHeight || spaceBelow >= spaceAbove) {
       top = Math.min(vh - pad - 120, rect.bottom + 8)
-      maxHeight = Math.max(160, vh - top - pad)
+      maxHeight = Math.max(180, vh - top - pad)
       originY = 'top'
     } else {
       const targetH = Math.min(estHeight, spaceAbove - 8)
-      maxHeight = Math.max(160, targetH)
+      maxHeight = Math.max(180, targetH)
       top = Math.max(pad, rect.top - maxHeight - 8)
       originY = 'bottom'
     }
@@ -87,7 +110,7 @@ export function MonthlyObligationFilterButton({
       maxHeight: Math.round(maxHeight),
       transformOrigin: `${originY} ${originX}`,
     })
-  }, [align])
+  }, [align, showIncomeGroup])
 
   useLayoutEffect(() => {
     if (!open) {
@@ -127,7 +150,7 @@ export function MonthlyObligationFilterButton({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`فیلتر ${title}`}
-        title={`انتخاب ${title} (اقساط، بدهی، چک)`}
+        title={showIncomeGroup ? `انتخاب ${title} (طلب، چک، اقساط، بدهی)` : `انتخاب ${title} (اقساط، بدهی، چک)`}
         onClick={() => setOpen((v) => !v)}
       >
         <svg
@@ -144,7 +167,7 @@ export function MonthlyObligationFilterButton({
           <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
         </svg>
         {isCustom ? (
-          <span className="chq-filter-badge tabular-nums">{toFaDigits(sources.length)}</span>
+          <span className="chq-filter-badge tabular-nums">{toFaDigits(badgeCount)}</span>
         ) : null}
       </button>
 
@@ -186,15 +209,46 @@ export function MonthlyObligationFilterButton({
                     <button
                       type="button"
                       className="chq-filter-reset"
-                      onClick={() => onChange([...DEFAULT_MONTHLY_OBLIGATION_SOURCES])}
+                      onClick={() => {
+                        onChange([...DEFAULT_MONTHLY_OBLIGATION_SOURCES])
+                        onIncomeChange?.([...DEFAULT_KPI_INFLOW_SOURCES])
+                      }}
                     >
                       پیش‌فرض
                     </button>
                   ) : null}
                 </div>
 
-                <div className="chq-filter-group-label">منابع کسر از درآمد ماه</div>
                 <div className="chq-filter-scroll">
+                  {showIncomeGroup ? (
+                    <>
+                      <div className="chq-filter-group-label is-income-group">منابع افزاینده درآمد (دارایی ناخالص)</div>
+                      {KPI_INFLOW_SOURCE_META.map((opt) => {
+                        const checked = activeIncomeSources.includes(opt.key)
+                        return (
+                          <label
+                            key={opt.key}
+                            className={`chq-check-item${checked ? ' is-checked' : ''}`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleIncome(opt.key)}
+                            />
+                            <span
+                              className="chq-check-dot"
+                              style={{ background: INCOME_SOURCE_TONE[opt.key] }}
+                              aria-hidden="true"
+                            />
+                            <span className="chq-check-label">{opt.label}</span>
+                          </label>
+                        )
+                      })}
+                      <div className="chq-filter-divider" />
+                    </>
+                  ) : null}
+
+                  <div className="chq-filter-group-label">منابع کسر از درآمد (تعهدات / خروجی)</div>
                   {MONTHLY_OBLIGATION_SOURCE_META.map((opt) => {
                     const checked = sources.includes(opt.key)
                     return (

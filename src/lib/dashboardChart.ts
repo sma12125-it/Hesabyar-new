@@ -146,13 +146,14 @@ export interface CategoryMonthlyOverview {
 export function buildCategoryMonthlyOverview(
   selectedYear: number,
   selectedMonth: number,
-  categoryId: string,
+  categoryId: string | string[],
   kind: 'expense' | 'income',
   transactions: Transaction[],
 ): CategoryMonthlyOverview {
   const safeMonth = Math.min(12, Math.max(1, Math.floor(selectedMonth) || 1))
   const prev = addJalaliMonths(selectedYear, safeMonth, -1)
   const prevMonthLabel = JALALI_MONTHS[prev.jm - 1] ?? String(prev.jm)
+  const idSet = new Set(Array.isArray(categoryId) ? categoryId : [categoryId])
 
   const points: MonthlyCategoryPoint[] = Array.from({ length: 12 }, (_, idx) => {
     const m = idx + 1
@@ -170,7 +171,7 @@ export function buildCategoryMonthlyOverview(
   let prevMonthAmount = 0
 
   for (const tx of transactions) {
-    if (tx.kind !== kind || tx.categoryId !== categoryId) continue
+    if (tx.kind !== kind || !idSet.has(tx.categoryId)) continue
     const j = isoToJalali(tx.date)
     if (!j) continue
     const amt = Math.max(0, Number(tx.amount) || 0)
@@ -226,14 +227,15 @@ export function buildCategoryMonthlyOverview(
 export function getCategoryMonthTransactions(
   year: number,
   month: number,
-  categoryId: string,
+  categoryId: string | string[],
   kind: 'expense' | 'income',
   transactions: Transaction[],
 ): Transaction[] {
   const safeMonth = Math.min(12, Math.max(1, Math.floor(month) || 1))
+  const idSet = new Set(Array.isArray(categoryId) ? categoryId : [categoryId])
   return transactions
     .filter((tx) => {
-      if (tx.kind !== kind || tx.categoryId !== categoryId) return false
+      if (tx.kind !== kind || !idSet.has(tx.categoryId)) return false
       const j = isoToJalali(tx.date)
       return Boolean(j && j.jy === year && j.jm === safeMonth)
     })

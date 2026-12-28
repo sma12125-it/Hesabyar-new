@@ -9,6 +9,7 @@ export const SAVED_FILTER_KEYS = [
   'hy_filter_cheques',
   'hy_filter_monthly_obligations',
   'hy_filter_kpi_obligations',
+  'hy_filter_kpi_inflows',
   'hy_home_cat_pie_mode',
   'hy_home_kpi_layout_v1',
 ] as const

@@ -11,9 +11,12 @@ import {
 } from '../lib/dashboardChart'
 import {
   buildMonthlyObligationsYearSeries,
+  computeKpiInflowsSummary,
   computeMonthlyObligationsSummary,
   isDefaultObligationSources,
+  kpiInflowLabel,
   monthlyObligationLabel,
+  useKpiInflowSources,
   useKpiObligationSources,
   useMonthlyObligationSources,
 } from '../lib/monthlyObligations'
@@ -122,6 +125,7 @@ export function HomeDashboard({
   const hideAmounts = hideAmountsProp ?? localHideAmounts
   const [showMonthFlowDetail, setShowMonthFlowDetail] = useState(false)
   const [kpiObligationSources, setKpiObligationSources] = useKpiObligationSources()
+  const [kpiInflowSources, setKpiInflowSources] = useKpiInflowSources()
   const [obligationSources, setObligationSources] = useMonthlyObligationSources()
   const [kpiLayout, setKpiLayout] = useState<KpiLayoutConfig>(() => loadKpiLayout())
   const [kpiLayoutOpen, setKpiLayoutOpen] = useState(false)
@@ -430,18 +434,27 @@ export function HomeDashboard({
   const [chartMonth, setChartMonth] = useState<number>(currentJalaliMonth)
   const [chartMode, setChartMode] = useState<ObligationChartMode>('monthly')
 
-  const [catChartId, setCatChartId] = useState<string>(() => {
+  const [catChartIds, setCatChartIds] = useState<string[]>(() => {
     try {
-      return localStorage.getItem('hy_cat_chart_id') || 'food'
+      const multi = localStorage.getItem('hy_cat_chart_ids')
+      if (multi) {
+        const parsed = JSON.parse(multi)
+        if (Array.isArray(parsed)) {
+          const clean = parsed.filter((x): x is string => typeof x === 'string' && x.length > 0)
+          if (clean.length > 0) return Array.from(new Set(clean))
+        }
+      }
+      const legacy = localStorage.getItem('hy_cat_chart_id')
+      return legacy ? [legacy] : ['food']
     } catch {
-      return 'food'
+      return ['food']
     }
   })
   const [catChartYear, setCatChartYear] = useState<number>(currentJalaliYear)
   const [catChartMonth, setCatChartMonth] = useState<number>(currentJalaliMonth)
   const [catDetailOpen, setCatDetailOpen] = useState(false)
   const [catMenuOpen, setCatMenuOpen] = useState(false)
-  const [catOpenGroup, setCatOpenGroup] = useState<'expense' | 'income' | null>(null)
+  const [catOpenGroup, setCatOpenGroup] = useState<'expense' | 'income' | null>('income')
   const catMenuRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -1066,23 +1079,58 @@ export function HomeDashboard({
   const expenseCategories = useMemo(() => categoriesFor('expense', customCategories), [customCategories])
   const incomeCategories = useMemo(() => categoriesFor('income', customCategories), [customCategories])
 
-  const selectedChartCategory = useMemo(() => {
-    const exp = expenseCategories.find((c) => c.id === catChartId)
-    if (exp) return { category: exp, kind: 'expense' as const }
-    const inc = incomeCategories.find((c) => c.id === catChartId)
-    if (inc) return { category: inc, kind: 'income' as const }
-    return {
-      category: expenseCategories[0] ?? { id: 'food', name: 'خوراک و سوپرمارکت', icon: '🛒', kind: 'expense' as const },
+  const selectedChartGroup = useMemo(() => {
+    const incSelected = incomeCategories.filter((c) => catChartIds.includes(c.id))
+    const expSelected = expenseCategories.filter((c) => catChartIds.includes(c.id))
+    if (incSelected.length > 0) {
+      return {
+        categories: incSelected,
+        ids: incSelected.map((c) => c.id),
+        kind: 'income' as const,
+      }
+    }
+    if (expSelected.length > 0) {
+      return {
+        categories: expSelected,
+        ids: expSelected.map((c) => c.id),
+        kind: 'expense' as const,
+      }
+    }
+    const fallback = expenseCategories[0] ?? {
+      id: 'food',
+      name: 'خوراک و سوپرمارکت',
+      icon: '🛒',
       kind: 'expense' as const,
     }
-  }, [catChartId, expenseCategories, incomeCategories])
+    return {
+      categories: [fallback],
+      ids: [fallback.id],
+      kind: 'expense' as const,
+    }
+  }, [catChartIds, expenseCategories, incomeCategories])
 
-  const handleSelectChartCategory = (nextId: string) => {
-    setCatChartId(nextId)
+  const persistCatChartIds = (nextIds: string[]) => {
+    setCatChartIds(nextIds)
     try {
-      localStorage.setItem('hy_cat_chart_id', nextId)
+      localStorage.setItem('hy_cat_chart_ids', JSON.stringify(nextIds))
+      if (nextIds[0]) localStorage.setItem('hy_cat_chart_id', nextIds[0])
     } catch {
       // ignore storage errors
+    }
+  }
+
+  const handleToggleChartCategory = (id: string, kind: 'income' | 'expense') => {
+    // Switching kind resets selection so income and expense comparisons stay cleanly separated
+    if (selectedChartGroup.kind !== kind) {
+      persistCatChartIds([id])
+      return
+    }
+    const current = selectedChartGroup.ids
+    if (current.includes(id)) {
+      if (current.length <= 1) return
+      persistCatChartIds(current.filter((item) => item !== id))
+    } else {
+      persistCatChartIds([...current, id])
     }
   }
 
@@ -1091,11 +1139,11 @@ export function HomeDashboard({
       buildCategoryMonthlyOverview(
         catChartYear,
         catChartMonth,
-        selectedChartCategory.category.id,
-        selectedChartCategory.kind,
+        selectedChartGroup.ids,
+        selectedChartGroup.kind,
         transactions,
       ),
-    [catChartYear, catChartMonth, selectedChartCategory, transactions],
+    [catChartYear, catChartMonth, selectedChartGroup, transactions],
   )
 
   const categoryMonthTxs = useMemo(
@@ -1103,11 +1151,11 @@ export function HomeDashboard({
       getCategoryMonthTransactions(
         catChartYear,
         catChartMonth,
-        selectedChartCategory.category.id,
-        selectedChartCategory.kind,
+        selectedChartGroup.ids,
+        selectedChartGroup.kind,
         transactions,
       ),
-    [catChartYear, catChartMonth, selectedChartCategory, transactions],
+    [catChartYear, catChartMonth, selectedChartGroup, transactions],
   )
 
   const obligationOverview = useMemo(
@@ -1258,29 +1306,8 @@ export function HomeDashboard({
           flowDate.year === currentJalaliYear ? flowMonthName : `${flowMonthName} ${toFaDigits(flowDate.year)}`
         const flowMonthLabel = flowMonthOffset === 0 ? 'این ماه' : flowMonthYearText
 
-        const isSurplus = flowTotals.net >= 0
-        const ringPctRaw =
-          flowTotals.income > 0
-            ? Math.round((flowTotals.expense / flowTotals.income) * 100)
-            : flowTotals.expense > 0
-              ? 100
-              : 0
-        const ringPctClamped = Math.max(0, Math.min(100, ringPctRaw))
-        const ringRadius = 24
-        const ringCirc = 2 * Math.PI * ringRadius
-        const ringOffset = ringCirc * (1 - ringPctClamped / 100)
-        const ringColor =
-          !flowHasActivity
-            ? 'rgba(148, 163, 184, 0.45)'
-            : ringPctRaw >= 100
-              ? 'var(--hy-expense)'
-              : ringPctRaw >= 80
-                ? '#f59e0b'
-                : 'var(--hy-income)'
-        const isLongPct = ringPctRaw > 999
-        const pctLabel = hideAmounts ? '•' : isLongPct ? '۹۹۹+٪' : `${toFaDigits(ringPctRaw)}٪`
-
-        // Monthly buying power: Income − Selected obligation sources (no double-counting of paid expenses)
+        // Gross & Net Assets with selected inflow sources (receivables & receivable cheques)
+        // and selected outflow obligations (without double-counting paid linked transactions).
         const monthOblSummary = computeMonthlyObligationsSummary({
           flowKey,
           sources: kpiObligationSources,
@@ -1289,11 +1316,63 @@ export function HomeDashboard({
           debts,
           cheques,
         })
+        const monthInflowSummary = computeKpiInflowsSummary({
+          flowKey,
+          sources: kpiInflowSources,
+          debts,
+          cheques,
+        })
+
+        let baseIncomeExclLinked = 0
+        let otherExpensesExclLinked = 0
+        for (const tx of transactions) {
+          if (monthKey(tx.date) !== flowKey) continue
+          const amt = Math.max(0, Number(tx.amount) || 0)
+          if (tx.kind === 'income') {
+            if (!monthInflowSummary.linkedReceivedTxIds.has(tx.id)) {
+              baseIncomeExclLinked += amt
+            }
+          } else if (tx.kind === 'expense') {
+            const isLinkedObligation =
+              monthOblSummary.linkedPaidTxIds.has(tx.id) ||
+              (tx.installmentItemId ? monthOblSummary.linkedInstallmentItemIds.has(tx.installmentItemId) : false)
+            if (!isLinkedObligation) {
+              otherExpensesExclLinked += amt
+            }
+          }
+        }
+
         const selectedObligationsTotal = monthOblSummary.total
+        const selectedInflowsTotal = monthInflowSummary.total
         const obligationSourceTitle = monthlyObligationLabel(kpiObligationSources)
-        const buyingPower = flowTotals.income - selectedObligationsTotal
-        const hasBuyingPowerData = flowHasActivity || selectedObligationsTotal > 0
-        const isBuyingPowerPositive = buyingPower >= 0
+        const inflowSourceTitle = kpiInflowLabel(kpiInflowSources)
+        const grossAssets = baseIncomeExclLinked + selectedInflowsTotal
+        const totalDeductions = otherExpensesExclLinked + selectedObligationsTotal
+        const netAssets = grossAssets - totalDeductions
+        const hasAssetsData = flowHasActivity || selectedInflowsTotal > 0 || selectedObligationsTotal > 0
+        const isNetPositive = netAssets >= 0
+
+        const ringPctRaw =
+          grossAssets > 0
+            ? Math.round((totalDeductions / grossAssets) * 100)
+            : totalDeductions > 0
+              ? 100
+              : 0
+        const ringPctClamped = Math.max(0, Math.min(100, ringPctRaw))
+        const ringRadius = 24
+        const ringCirc = 2 * Math.PI * ringRadius
+        const ringOffset = ringCirc * (1 - ringPctClamped / 100)
+        const ringColor =
+          !hasAssetsData
+            ? 'rgba(148, 163, 184, 0.45)'
+            : ringPctRaw >= 100
+              ? 'var(--hy-expense)'
+              : ringPctRaw >= 80
+                ? '#f59e0b'
+                : 'var(--hy-income)'
+        const isLongPct = ringPctRaw > 999
+        const pctLabel = hideAmounts ? '•' : isLongPct ? '۹۹۹+٪' : `${toFaDigits(ringPctRaw)}٪`
+        const isSurplus = hasAssetsData ? isNetPositive : flowTotals.net >= 0
 
         const stepFlowMonth = (delta: number, dir: 'left' | 'right') => {
           setFlowMonthOffset((o) => o + delta)
@@ -1642,30 +1721,38 @@ export function HomeDashboard({
                     </div>
 
                     {isCompactSlot ? (
-                      <div
-                        className={`home-kpi-buying-power is-compact-pill${
-                          !hasBuyingPowerData ? ' is-empty' : isBuyingPowerPositive ? ' is-pos' : ' is-neg'
-                        }`}
-                      >
-                        <span className="home-kpi-bp-label">قدرت خرید</span>
-                        <b className="tabular-nums">
-                          {displayMoney(buyingPower, hasBuyingPowerData)}
-                        </b>
+                      <div className="home-kpi-assets-stack is-compact">
+                        <div className="home-kpi-buying-power is-compact-pill is-gross">
+                          <span className="home-kpi-bp-label">دارایی ناخالص</span>
+                          <b className="tabular-nums">{displayMoney(grossAssets, false)}</b>
+                        </div>
+                        <div
+                          className={`home-kpi-buying-power is-compact-pill${
+                            !hasAssetsData ? ' is-empty' : isNetPositive ? ' is-pos' : ' is-neg'
+                          }`}
+                        >
+                          <span className="home-kpi-bp-label">دارایی خالص</span>
+                          <b className="tabular-nums">{displayMoney(netAssets, hasAssetsData)}</b>
+                        </div>
                       </div>
                     ) : (
                       <div className="home-kpi-bp-donut-row">
-                        <div
-                          className={`home-kpi-buying-power is-wide-pill${
-                            !hasBuyingPowerData ? ' is-empty' : isBuyingPowerPositive ? ' is-pos' : ' is-neg'
-                          }`}
-                        >
-                          <span className="home-kpi-bp-label">قدرت خرید</span>
-                          <b className="tabular-nums">
-                            {displayMoney(buyingPower, hasBuyingPowerData)}
-                          </b>
+                        <div className="home-kpi-assets-stack is-wide">
+                          <div className="home-kpi-buying-power is-wide-pill is-gross">
+                            <span className="home-kpi-bp-label">دارایی ناخالص</span>
+                            <b className="tabular-nums">{displayMoney(grossAssets, false)}</b>
+                          </div>
+                          <div
+                            className={`home-kpi-buying-power is-wide-pill${
+                              !hasAssetsData ? ' is-empty' : isNetPositive ? ' is-pos' : ' is-neg'
+                            }`}
+                          >
+                            <span className="home-kpi-bp-label">دارایی خالص</span>
+                            <b className="tabular-nums">{displayMoney(netAssets, hasAssetsData)}</b>
+                          </div>
                         </div>
 
-                        <div className="home-kpi-mini-donut" aria-label={`مصرف درآمد ${toFaDigits(ringPctRaw)} درصد`}>
+                        <div className="home-kpi-mini-donut" aria-label={`مصرف از دارایی ناخالص ${toFaDigits(ringPctRaw)} درصد`}>
                           <svg viewBox="0 0 60 60" width="52" height="52">
                             <circle
                               cx="30"
@@ -1733,9 +1820,23 @@ export function HomeDashboard({
                     </span>
                   </span>
                   <div className={`home-kpi-split${isCompactSlot ? ' is-compact-list' : ' is-wide-grid is-bp-clean'}`}>
-                    <div className="home-kpi-split-row is-income">
-                      <span>درآمد</span>
-                      <b className="tabular-nums">{displayMoneyAbs(flowTotals.income)}</b>
+                    <div className={`home-kpi-split-row is-income${selectedInflowsTotal <= 0 && !isCompactSlot ? ' is-span-full' : ''}`}>
+                      <span>{selectedInflowsTotal > 0 ? 'درآمد (بدون موارد لینک‌شده)' : 'درآمد ماه'}</span>
+                      <b className="tabular-nums">{displayMoneyAbs(selectedInflowsTotal > 0 ? baseIncomeExclLinked : flowTotals.income)}</b>
+                    </div>
+                    {selectedInflowsTotal > 0 ? (
+                      <div className="home-kpi-split-row is-income">
+                        <span>{inflowSourceTitle}</span>
+                        <b className="tabular-nums">{displayMoneyAbs(selectedInflowsTotal)}</b>
+                      </div>
+                    ) : null}
+                    <div className="home-kpi-split-row is-gross is-span-full">
+                      <span>دارایی ناخالص</span>
+                      <b className="tabular-nums">{displayMoneyAbs(grossAssets)}</b>
+                    </div>
+                    <div className="home-kpi-split-row is-expense">
+                      <span>هزینه‌ها (به‌جز موارد لینک‌شده)</span>
+                      <b className="tabular-nums">{displayMoneyAbs(otherExpensesExclLinked)}</b>
                     </div>
                     <div className="home-kpi-split-row is-installment">
                       <span>{obligationSourceTitle}</span>
@@ -1743,12 +1844,12 @@ export function HomeDashboard({
                     </div>
                     <div
                       className={`home-kpi-split-row is-buying-power is-span-full ${
-                        !hasBuyingPowerData ? 'is-empty' : isBuyingPowerPositive ? 'is-pos' : 'is-neg'
+                        !hasAssetsData ? 'is-empty' : isNetPositive ? 'is-pos' : 'is-neg'
                       }`}
                     >
-                      <span>قدرت خرید (درآمد − تعهدات انتخاب‌شده)</span>
+                      <span>دارایی خالص</span>
                       <b className="tabular-nums">
-                        {displayMoney(buyingPower, hasBuyingPowerData)}
+                        {displayMoney(netAssets, hasAssetsData)}
                       </b>
                     </div>
                   </div>
@@ -1939,7 +2040,9 @@ export function HomeDashboard({
                 <MonthlyObligationFilterButton
                   sources={kpiObligationSources}
                   onChange={setKpiObligationSources}
-                  title="فیلتر تراز ماه و قدرت خرید"
+                  incomeSources={kpiInflowSources}
+                  onIncomeChange={setKpiInflowSources}
+                  title="فیلتر تراز ماه و دارایی"
                 />
               </div>
             </div>
@@ -2179,7 +2282,15 @@ export function HomeDashboard({
 
       case 'categoryMonthlyChart': {
         const sel = categoryOverview.selectedMonthPoint
-        const { category, kind } = selectedChartCategory
+        const { categories, ids, kind } = selectedChartGroup
+        const primaryCategory = categories[0]!
+        const isMulti = categories.length > 1
+        const selectionTitle = isMulti
+          ? `${primaryCategory.name} و ${toFaDigits(categories.length - 1)} دسته دیگر`
+          : primaryCategory.name
+        const headingTitle = isMulti
+          ? `مقایسه ماهانه (${toFaDigits(categories.length)} دسته ${kind === 'income' ? 'درآمد' : 'هزینه'})`
+          : `مقایسه ماهانه ${primaryCategory.name}`
         const isExpense = kind === 'expense'
         const stepCatMonth = (delta: number) => {
           const next = stepJalaliMonth(catChartYear, catChartMonth, delta)
@@ -2204,7 +2315,7 @@ export function HomeDashboard({
           <section className={`home-card lg cat-chart-card${catDetailOpen ? ' is-detail-open' : ''}${catMenuOpen ? ' is-menu-open' : ''}`}>
             <header style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }}>
               <div>
-                <h2>مقایسه ماهانه {category.name}</h2>
+                <h2>{headingTitle}</h2>
                 <p>
                   {sel.label} {toFaDigits(catChartYear)} · {toFaDigits(sel.txCount)} تراکنش
                 </p>
@@ -2279,14 +2390,14 @@ export function HomeDashboard({
                   onClick={() => {
                     setCatMenuOpen((prev) => {
                       const next = !prev
-                      if (next) setCatOpenGroup(null)
+                      if (next) setCatOpenGroup(kind)
                       return next
                     })
                   }}
                 >
                   <span className="cat-tree-trigger-main">
-                    <span className="cat-tree-ico" aria-hidden="true">{category.icon}</span>
-                    <span className="cat-tree-label">{category.name}</span>
+                    <span className="cat-tree-ico" aria-hidden="true">{primaryCategory.icon}</span>
+                    <span className="cat-tree-label">{selectionTitle}</span>
                   </span>
                   <svg
                     className="cat-tree-chev"
@@ -2305,47 +2416,8 @@ export function HomeDashboard({
                 </button>
 
                 {catMenuOpen ? (
-                  <div className="cat-tree-menu" role="listbox" aria-label="انتخاب دسته‌بندی">
-                    {/* Expense Accordion Group */}
-                    <div className="cat-tree-group">
-                      <button
-                        type="button"
-                        className={`cat-tree-group-btn is-expense${catOpenGroup === 'expense' ? ' is-open' : ''}`}
-                        aria-expanded={catOpenGroup === 'expense'}
-                        onClick={() => setCatOpenGroup((g) => (g === 'expense' ? null : 'expense'))}
-                      >
-                        <span className="cat-tree-group-title">
-                          <span className="cat-tree-dot is-expense" aria-hidden="true" />
-                          <span>دسته هزینه</span>
-                          <small>({toFaDigits(expenseCategories.length)})</small>
-                        </span>
-                        <svg className="cat-tree-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="m6 9 6 6 6-6" />
-                        </svg>
-                      </button>
-                      {catOpenGroup === 'expense' ? (
-                        <div className="cat-tree-items">
-                          {expenseCategories.map((c) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              role="option"
-                              aria-selected={c.id === category.id}
-                              className={`cat-tree-item${c.id === category.id ? ' is-selected' : ''}`}
-                              onClick={() => {
-                                handleSelectChartCategory(c.id)
-                                setCatMenuOpen(false)
-                              }}
-                            >
-                              <span className="cat-tree-ico" aria-hidden="true">{c.icon}</span>
-                              <span>{c.name}</span>
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-
-                    {/* Income Accordion Group */}
+                  <div className="cat-tree-menu" role="listbox" aria-multiselectable="true" aria-label="انتخاب چندگانه دسته‌بندی">
+                    {/* Income Accordion Group (FIRST) */}
                     <div className="cat-tree-group">
                       <button
                         type="button"
@@ -2357,6 +2429,9 @@ export function HomeDashboard({
                           <span className="cat-tree-dot is-income" aria-hidden="true" />
                           <span>دسته درآمد</span>
                           <small>({toFaDigits(incomeCategories.length)})</small>
+                          {kind === 'income' && ids.length > 0 ? (
+                            <span className="cat-tree-sel-count is-income">{toFaDigits(ids.length)} انتخاب</span>
+                          ) : null}
                         </span>
                         <svg className="cat-tree-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="m6 9 6 6 6-6" />
@@ -2364,24 +2439,96 @@ export function HomeDashboard({
                       </button>
                       {catOpenGroup === 'income' ? (
                         <div className="cat-tree-items">
-                          {incomeCategories.map((c) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              role="option"
-                              aria-selected={c.id === category.id}
-                              className={`cat-tree-item${c.id === category.id ? ' is-selected' : ''}`}
-                              onClick={() => {
-                                handleSelectChartCategory(c.id)
-                                setCatMenuOpen(false)
-                              }}
-                            >
-                              <span className="cat-tree-ico" aria-hidden="true">{c.icon}</span>
-                              <span>{c.name}</span>
-                            </button>
-                          ))}
+                          {incomeCategories.map((c) => {
+                            const isChecked = kind === 'income' && ids.includes(c.id)
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isChecked}
+                                className={`cat-tree-item is-multi${isChecked ? ' is-selected is-income' : ''}`}
+                                onClick={() => handleToggleChartCategory(c.id, 'income')}
+                              >
+                                <span className={`cat-tree-check${isChecked ? ' is-checked is-income' : ''}`} aria-hidden="true">
+                                  {isChecked ? '✓' : ''}
+                                </span>
+                                <span className="cat-tree-ico" aria-hidden="true">{c.icon}</span>
+                                <span className="cat-tree-item-label">{c.name}</span>
+                              </button>
+                            )
+                          })}
                         </div>
                       ) : null}
+                    </div>
+
+                    {/* Expense Accordion Group (SECOND) */}
+                    <div className="cat-tree-group">
+                      <button
+                        type="button"
+                        className={`cat-tree-group-btn is-expense${catOpenGroup === 'expense' ? ' is-open' : ''}`}
+                        aria-expanded={catOpenGroup === 'expense'}
+                        onClick={() => setCatOpenGroup((g) => (g === 'expense' ? null : 'expense'))}
+                      >
+                        <span className="cat-tree-group-title">
+                          <span className="cat-tree-dot is-expense" aria-hidden="true" />
+                          <span>دسته هزینه</span>
+                          <small>({toFaDigits(expenseCategories.length)})</small>
+                          {kind === 'expense' && ids.length > 0 ? (
+                            <span className="cat-tree-sel-count is-expense">{toFaDigits(ids.length)} انتخاب</span>
+                          ) : null}
+                        </span>
+                        <svg className="cat-tree-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="m6 9 6 6 6-6" />
+                        </svg>
+                      </button>
+                      {catOpenGroup === 'expense' ? (
+                        <div className="cat-tree-items">
+                          {expenseCategories.map((c) => {
+                            const isChecked = kind === 'expense' && ids.includes(c.id)
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isChecked}
+                                className={`cat-tree-item is-multi${isChecked ? ' is-selected is-expense' : ''}`}
+                                onClick={() => handleToggleChartCategory(c.id, 'expense')}
+                              >
+                                <span className={`cat-tree-check${isChecked ? ' is-checked is-expense' : ''}`} aria-hidden="true">
+                                  {isChecked ? '✓' : ''}
+                                </span>
+                                <span className="cat-tree-ico" aria-hidden="true">{c.icon}</span>
+                                <span className="cat-tree-item-label">{c.name}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="cat-tree-footer">
+                      <span className="cat-tree-footer-info">
+                        {toFaDigits(ids.length)} دسته {kind === 'income' ? 'درآمد' : 'هزینه'}
+                      </span>
+                      <div className="cat-tree-footer-actions">
+                        {ids.length > 1 ? (
+                          <button
+                            type="button"
+                            className="cat-tree-clear-btn"
+                            onClick={() => persistCatChartIds([primaryCategory.id])}
+                          >
+                            فقط اولی
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="cat-tree-done-btn"
+                          onClick={() => setCatMenuOpen(false)}
+                        >
+                          تأیید
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ) : null}
@@ -2434,7 +2581,7 @@ export function HomeDashboard({
                   prevMonth={prevMonthInSameYear}
                   average={categoryOverview.monthlyAverage}
                   kind={kind}
-                  categoryName={category.name}
+                  categoryName={selectionTitle}
                   compact={catDetailOpen}
                   onSelectMonth={(m) => setCatChartMonth(m)}
                 />
@@ -2471,11 +2618,11 @@ export function HomeDashboard({
 
                 {categoryMonthTxs.length === 0 ? (
                   <div className="cat-chart-detail-empty">
-                    تراکنشی در «{category.name}» برای {sel.label} {toFaDigits(catChartYear)} ثبت نشده است.
+                    تراکنشی در «{selectionTitle}» برای {sel.label} {toFaDigits(catChartYear)} ثبت نشده است.
                   </div>
                 ) : (
                   <div className="cat-chart-table-scroll">
-                    <table className="cat-chart-ledger-table" aria-label={`جزئیات ${category.name} در ${sel.label}`}>
+                    <table className="cat-chart-ledger-table" aria-label={`جزئیات ${selectionTitle} در ${sel.label}`}>
                       <thead>
                         <tr>
                           <th>شرح</th>

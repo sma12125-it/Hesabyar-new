@@ -45,7 +45,7 @@ export function InstallmentDetailPage({
       <div className="app-scroll">
         <div className="empty-state lg">
           <h2>برنامه پیدا نشد</h2>
-          <button className="cta-confirm" type="button" onClick={() => navigate('/installments')}>
+          <button className="cta-confirm" type="button" onClick={() => navigate('/installments?tab=plans')}>
             بازگشت
           </button>
         </div>
@@ -98,7 +98,7 @@ export function InstallmentDetailPage({
     <div className="app-scroll" onScroll={(e) => onScroll(e.currentTarget.scrollTop > 28)}>
       <AppPageHeader
         title={plan.name}
-        onBack={() => navigate(plan.status === 'active' ? '/installments' : '/installments/archive')}
+        onBack={() => navigate(plan.status === 'active' ? '/installments?tab=plans' : '/installments/archive')}
         actions={
           <button className="hy-app-icon-btn" type="button" onClick={() => setMenu((v) => !v)} aria-label="گزینه‌ها">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

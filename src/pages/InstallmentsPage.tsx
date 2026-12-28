@@ -115,6 +115,7 @@ export function InstallmentsPage({
     upsertSharedDebt,
   } = useExtras()
   const navigate = useNavigate()
+  const actions = useUiActions()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const today = todayIso()
@@ -192,6 +193,7 @@ export function InstallmentsPage({
   const [editingBook, setEditingBook] = useState<ChequeBook | undefined>(undefined)
   const [contextCheque, setContextCheque] = useState<Cheque | null>(null)
   const [contextBook, setContextBook] = useState<ChequeBook | null>(null)
+  const [contextPlan, setContextPlan] = useState<{ plan: InstallmentPlan; items: InstallmentItem[] } | null>(null)
   const [chequeSubView, setChequeSubView] = useState<'cheques' | 'books'>('cheques')
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null)
   const [bookLeafFilter, setBookLeafFilter] = useState<'all' | ChequeStatus>('all')
@@ -245,11 +247,12 @@ export function InstallmentsPage({
   useEffect(() => () => clearLongPress(), [])
 
   useEffect(() => {
-    if (!contextCheque && !contextBook && !bookHeaderMenuOpen && !chequeFilterMenuOpen && !debtFilterMenuOpen && !planFilterMenuOpen) return
+    if (!contextCheque && !contextBook && !contextPlan && !bookHeaderMenuOpen && !chequeFilterMenuOpen && !debtFilterMenuOpen && !planFilterMenuOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setContextCheque(null)
         setContextBook(null)
+        setContextPlan(null)
         setBookHeaderMenuOpen(false)
         setChequeFilterMenuOpen(false)
         setDebtFilterMenuOpen(false)
@@ -258,7 +261,7 @@ export function InstallmentsPage({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [contextCheque, contextBook, bookHeaderMenuOpen, chequeFilterMenuOpen, debtFilterMenuOpen, planFilterMenuOpen])
+  }, [contextCheque, contextBook, contextPlan, bookHeaderMenuOpen, chequeFilterMenuOpen, debtFilterMenuOpen, planFilterMenuOpen])
 
   const makeLongPressHandlers = (onLongPress: () => void) => ({
     onPointerDown: (e: React.PointerEvent) => {
@@ -980,6 +983,165 @@ export function InstallmentsPage({
         <circle cx="12" cy="12" r="10" />
         <path d="m4.9 4.9 14.2 14.2" />
       </svg>
+    )
+  }
+
+  function renderPlanContextOverlay(plan: InstallmentPlan, planItems: InstallmentItem[]) {
+    const isShared = isIncomingSharedAsset(plan, getStableUserId())
+    const paid = paidCount(planItems, today)
+    const overdue = overdueCount(planItems, today)
+    const badge = plan.status === 'completed' ? 'ok' : planBadge(planItems, today)
+    const isOverdueState = badge === 'overdue' && plan.status === 'active'
+    const accentColor = isOverdueState ? '#e11d48' : plan.status === 'completed' ? '#10b981' : '#0d9488'
+    const statusText =
+      plan.status === 'archived'
+        ? 'آرشیو'
+        : plan.status === 'completed'
+          ? 'تمام'
+          : BADGE_LABEL[badge]
+
+    return createPortal(
+      <div
+        className="chb-ctx-overlay"
+        role="presentation"
+        onClick={() => setContextPlan(null)}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div
+          className="chb-ctx-card"
+          role="menu"
+          aria-label="منوی عملیات قسط"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="chb-ctx-head" style={{ borderRightColor: accentColor }}>
+            <div className="chb-ctx-head-top">
+              <span className="chb-ctx-leaf-tag">{plan.kind === 'loan' ? 'وام' : 'قسط ثابت'}</span>
+              <span
+                className="chb-ctx-status-pill"
+                style={{
+                  color: accentColor,
+                  background: isOverdueState ? 'rgba(225, 29, 72, 0.12)' : 'rgba(13, 148, 136, 0.12)',
+                  borderColor: isOverdueState ? 'rgba(225, 29, 72, 0.28)' : 'rgba(13, 148, 136, 0.28)',
+                }}
+              >
+                {statusText}
+              </span>
+              {overdue > 0 && plan.status === 'active' ? (
+                <span className="ins-overdue-chip">{toFaDigits(overdue)} معوق</span>
+              ) : null}
+            </div>
+            <div className="chb-ctx-head-main">
+              <strong className="chb-ctx-party">{plan.name}</strong>
+              <span className="chb-ctx-amount">{formatMoney(plan.installmentAmount)}</span>
+            </div>
+            <div style={{ fontSize: 11, opacity: 0.72, marginTop: 2 }}>
+              {toFaDigits(paid)} از {toFaDigits(plan.totalCount)} قسط پرداخت شده
+            </div>
+          </div>
+
+          <div className="chb-ctx-list">
+            <button
+              type="button"
+              role="menuitem"
+              className="chb-ctx-item is-primary"
+              style={{ animationDelay: '20ms' }}
+              onClick={() => {
+                setContextPlan(null)
+                navigate(`/installments/${plan.id}`)
+              }}
+            >
+              <span className="chb-ctx-ico" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12h14" />
+                  <path d="m12 5-7 7 7 7" />
+                </svg>
+              </span>
+              <span className="chb-ctx-text">
+                <span className="chb-ctx-label">باز کردن قسط</span>
+                <span className="chb-ctx-sub">مشاهده سررسیدها و ثبت پرداخت</span>
+              </span>
+              <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </button>
+
+            {!isShared && actions ? (
+              <button
+                type="button"
+                role="menuitem"
+                className="chb-ctx-item"
+                style={{ animationDelay: '55ms' }}
+                onClick={() => {
+                  setContextPlan(null)
+                  actions.editPlan(plan.id)
+                }}
+              >
+                <span className="chb-ctx-ico" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                </span>
+                <span className="chb-ctx-text">
+                  <span className="chb-ctx-label">ویرایش</span>
+                  <span className="chb-ctx-sub">تغییر مبلغ، عنوان یا تاریخ اقساط</span>
+                </span>
+                <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              role="menuitem"
+              className="chb-ctx-item"
+              style={{ animationDelay: '90ms' }}
+              onClick={() => {
+                setContextPlan(null)
+                if (isShared) {
+                  setSelectedSharedAsset({ kind: 'installment', plan, planItems })
+                } else {
+                  window.dispatchEvent(
+                    new CustomEvent('hy-open-share', {
+                      detail: {
+                        kind: 'installment',
+                        item: {
+                          id: plan.id,
+                          name: plan.name,
+                          installmentAmount: plan.installmentAmount,
+                          totalCount: plan.totalCount,
+                          startDate: plan.startDate,
+                          status: plan.status,
+                          planKind: plan.kind,
+                          principal: plan.principal,
+                          annualRatePercent: plan.annualRatePercent,
+                          items: planItems,
+                          details: serializeInstallmentShareDetails(plan, planItems),
+                        },
+                      },
+                    }),
+                  )
+                }
+              }}
+            >
+              <span className="chb-ctx-ico" aria-hidden="true">
+                {isShared ? <InfoIcon /> : <ShareIcon />}
+              </span>
+              <span className="chb-ctx-text">
+                <span className="chb-ctx-label">اشتراک</span>
+                <span className="chb-ctx-sub">
+                  {isShared ? 'مشاهده جزئیات اشتراک‌گذاری' : 'ارسال یا اشتراک‌گذاری با دیگران'}
+                </span>
+              </span>
+              <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body,
     )
   }
 
@@ -2117,7 +2279,14 @@ export function InstallmentsPage({
                         plan={plan}
                         items={planItems}
                         today={today}
-                        onClick={() => navigate(`/installments/${plan.id}`)}
+                        isMenuOpen={contextPlan?.plan.id === plan.id}
+                        longPressHandlers={makeLongPressHandlers(() =>
+                          setContextPlan({ plan, items: planItems }),
+                        )}
+                        onClick={() => {
+                          if (consumeSuppressedClick()) return
+                          navigate(`/installments/${plan.id}`)
+                        }}
                         onInspectShare={(p, pItems) =>
                           setSelectedSharedAsset({ kind: 'installment', plan: p, planItems: pItems })
                         }
@@ -3398,9 +3567,12 @@ export function InstallmentsPage({
         />
       ) : null}
 
-      {/* Full-screen dimmed vertical context menu overlay for cheques & chequebooks */}
+      {/* Full-screen dimmed vertical context menu overlay for cheques, chequebooks & installment plans */}
       {contextCheque ? renderChequeContextOverlay(contextCheque) : null}
       {contextBook && !contextCheque ? renderBookContextOverlay(contextBook) : null}
+      {contextPlan && !contextCheque && !contextBook
+        ? renderPlanContextOverlay(contextPlan.plan, contextPlan.items)
+        : null}
 
       {debtSheetOpen ? (
         <DebtSheet
@@ -3432,12 +3604,23 @@ export function PlanCard({
   today,
   onClick,
   onInspectShare,
+  longPressHandlers,
+  isMenuOpen,
 }: {
   plan: InstallmentPlan
   items: InstallmentItem[]
   today: string
   onClick: () => void
   onInspectShare?: (plan: InstallmentPlan, items: InstallmentItem[]) => void
+  longPressHandlers?: {
+    onPointerDown: (e: React.PointerEvent) => void
+    onPointerMove: (e: React.PointerEvent) => void
+    onPointerUp: () => void
+    onPointerCancel: () => void
+    onPointerLeave: () => void
+    onContextMenu: (e: React.MouseEvent) => void
+  }
+  isMenuOpen?: boolean
 }) {
   const actions = useUiActions()
   const { formatMoney } = useExtras()
@@ -3469,9 +3652,10 @@ export function PlanCard({
       onDelete={!isShared && actions ? () => actions.deletePlan(plan.id) : undefined}
     >
       <div
-        className={`ins-item-card ins-plan-card ${statusTone}`}
+        className={`ins-item-card ins-plan-card ${statusTone}${isMenuOpen ? ' is-menu-open' : ''}`}
         role="button"
         tabIndex={0}
+        {...longPressHandlers}
         onClick={onClick}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
