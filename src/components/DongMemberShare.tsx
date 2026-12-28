@@ -16,9 +16,14 @@ export function DongMemberShare({ event, participant }: { event: DongEvent; part
   if (guest) {
     if (!link) return null
     return (
-      <div className="dng-helper">
-        متصل به <b>@{link.handle}</b>
-        {link.displayName ? ` · ${link.displayName}` : ''}
+      <div className="dng-share-row is-linked">
+        <span className="dng-share-status">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
+          <span>@{link.handle}{link.displayName ? ` · ${link.displayName}` : ''}</span>
+        </span>
       </div>
     )
   }
@@ -26,8 +31,9 @@ export function DongMemberShare({ event, participant }: { event: DongEvent; part
   const isOwnerUser = !guest && (participant.id === event.participants[0]?.id || participant.name.trim() === 'من')
   if (isOwnerUser) {
     return (
-      <div className="dng-helper" style={{ fontSize: 11.5 }}>
-        شما · سازنده رویداد
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--hy-text-secondary)', paddingRight: 2 }}>
+        <span className="dng-role-badge">شما</span>
+        <span>سازنده رویداد</span>
       </div>
     )
   }
@@ -96,12 +102,14 @@ export function DongMemberShare({ event, participant }: { event: DongEvent; part
   }
 
   return (
-    <div className="share-handle-row">
+    <div className={`dng-share-row${link ? ' is-linked' : ''}`}>
       {link ? (
         <>
-          <span className="dng-helper" style={{ flex: 1, fontSize: 12 }}>
-            @{link.handle}
-            {link.displayName ? ` · ${link.displayName}` : ''}
+          <span className="dng-share-status">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+            <span>متصل به @{link.handle}{link.displayName ? ` · ${link.displayName}` : ''}</span>
           </span>
           <button className="dng-link-btn is-danger" type="button" disabled={busy} onClick={() => void revoke()}>
             قطع دسترسی
@@ -109,10 +117,14 @@ export function DongMemberShare({ event, participant }: { event: DongEvent; part
         </>
       ) : (
         <>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--hy-text-tertiary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
           <input
-            className="field-input"
+            className="dng-share-input"
             value={handle}
-            placeholder="User ID یا شناسه @handle"
+            placeholder="اتصال زنده با User ID یا @handle"
             aria-label={`شناسه حسابیار ${participant.name}`}
             onChange={(e) => setHandle(e.target.value)}
             onKeyDown={(e) => {

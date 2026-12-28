@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DateField } from './DateField'
+import { DongAvatar, DongMoney } from './DongVisuals'
 import { formatPersianDateFull } from '../lib/dates'
 import {
   dongPayerLabel,
@@ -38,9 +39,9 @@ export function MemberPotFigures({
 }) {
   if (deposits <= 0 && deficitCovered <= 0) return null
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>
-      {deposits > 0 ? <span>واریز مادرخرج: <b className="tabular-nums">{formatMoney(deposits)}</b></span> : null}
-      {deficitCovered > 0 ? <span>پوشش کسری: <b className="tabular-nums">{formatMoney(deficitCovered)}</b></span> : null}
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px', fontSize: 11, color: 'var(--hy-text-secondary)' }}>
+      {deposits > 0 ? <span>واریز صندوق: <b className="tabular-nums" style={{ color: 'var(--dng-accent-deep)' }}>{formatMoney(deposits)}</b></span> : null}
+      {deficitCovered > 0 ? <span>پوشش کسری: <b className="tabular-nums" style={{ color: 'var(--dng-warn-text)' }}>{formatMoney(deficitCovered)}</b></span> : null}
     </div>
   )
 }
@@ -56,28 +57,33 @@ export function PotLedgerList({
     return <p className="dng-helper">هنوز گردشی در مادرخرج ثبت نشده است.</p>
   }
   return (
-    <div className="dng-surface-list">
+    <div>
       {ledger.map((row) => {
         const inbound = row.signed >= 0
         const absWithUnit = formatMoney(Math.abs(row.amount))
         const absNum = formatMoney(Math.abs(row.amount), false)
         const unitText = absWithUnit.startsWith(absNum) ? absWithUnit.slice(absNum.length) : ''
         return (
-          <div key={row.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 0' }}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--hy-text)' }}>
-                {row.title}
-              </div>
-              <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                {inbound ? 'واریز' : 'خرج'} · {row.date ? formatPersianDateFull(row.date) : 'بدون تاریخ'} · {row.detail}
+          <div key={row.id} className="dng-ledger-row">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+              <span className={`dng-ledger-icon${inbound ? ' is-in' : ' is-out'}`} aria-hidden="true">
+                {inbound ? '+' : '−'}
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 800, fontSize: 13, color: 'var(--hy-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {row.title}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
+                  {inbound ? 'واریز' : 'خرج'} · {row.date ? formatPersianDateFull(row.date) : 'بدون تاریخ'} · {row.detail}
+                </div>
               </div>
             </div>
             <div style={{ textAlign: 'left', flexShrink: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 13, color: inbound ? 'var(--dng-income-text)' : 'var(--dng-expense-text)' }} className="tabular-nums">
+              <div style={{ fontWeight: 900, fontSize: 13, color: inbound ? 'var(--dng-income-text)' : 'var(--dng-expense-text)' }} className="tabular-nums">
                 <bdi dir="ltr">{inbound ? '+' : '−'}{absNum}</bdi>{unitText}
               </div>
-              <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }} className="tabular-nums">
-                مانده {formatMoney(row.runningBalance)}
+              <div style={{ fontSize: 10.5, color: 'var(--hy-text-secondary)', marginTop: 2 }} className="tabular-nums">
+                مانده <bdi dir="ltr">{row.runningBalance < -5 ? '−' : ''}{formatMoney(Math.abs(row.runningBalance), false)}</bdi>
               </div>
             </div>
           </div>
@@ -91,78 +97,105 @@ export function MadreKharjOverview({
   event,
   summary,
   formatMoney,
+  unitLabel,
   onEdit,
 }: {
   event: DongEvent
   summary: DongCalculationSummary
   formatMoney: (amount: number, withUnit?: boolean) => string
+  unitLabel?: string
   onEdit: () => void
 }) {
   const [expanded, setExpanded] = useState(false)
   if (!summary.potActive && !isMadreKharjEnabled(event)) return null
   const responsible = event.participants.find((p) => p.id === summary.responsibleId)
-  const balanceColor =
-    summary.potBalance < 0 ? 'var(--dng-expense-text)' : summary.potBalance > 0 ? 'var(--dng-income-text)' : 'var(--hy-text)'
+  const depositsByMember = summary.balances.filter((b) => b.deposits > 0)
 
   return (
-    <section className="madre-card">
+    <section className="dng-card lg">
+      <div className="dng-card-head">
+        <div className="dng-card-title-wrap">
+          <h2 className="dng-card-title">
+            صندوق {MADRE_KHARJ_NAME}
+            <span className="dng-count-pill">{responsible?.name ?? 'تعیین‌نشده'}</span>
+          </h2>
+          <p className="dng-card-sub">مدیریت واریزها و مخارج مشترک از صندوق</p>
+        </div>
+        <button className="dng-chip-btn" type="button" onClick={onEdit}>
+          ویرایش
+        </button>
+      </div>
+
+      <div className="dng-pot-stats-3">
+        <div className="dng-pot-stat-box">
+          <span>موجودی فعلی</span>
+          <strong className={summary.potBalance < 0 ? 'is-expense' : summary.potBalance > 0 ? 'is-income' : ''}>
+            <DongMoney amount={summary.potBalance} formatMoney={formatMoney} unitLabel={unitLabel} signed />
+          </strong>
+        </div>
+        <div className="dng-pot-stat-box">
+          <span>کل واریزها</span>
+          <strong>
+            <DongMoney amount={summary.totalDeposits} formatMoney={formatMoney} unitLabel={unitLabel} />
+          </strong>
+        </div>
+        <div className="dng-pot-stat-box">
+          <span>خرج از صندوق</span>
+          <strong className="is-expense">
+            <DongMoney amount={summary.potSpent} formatMoney={formatMoney} unitLabel={unitLabel} />
+          </strong>
+        </div>
+      </div>
+
       <button
         type="button"
-        className="madre-collapsible-head"
+        className="dng-expand-more-btn"
         onClick={() => setExpanded((prev) => !prev)}
         aria-expanded={expanded}
       >
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--hy-text)' }}>صندوق مادرخرج</div>
-          <div style={{ fontSize: 12, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-            مسئول: {responsible?.name ?? 'تعیین‌نشده'} · واریزها {formatMoney(summary.totalDeposits)} · خرج {formatMoney(summary.potSpent)}
-          </div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <strong className="tabular-nums" style={{ fontSize: 14, color: balanceColor }}>
-            {formatMoney(summary.potBalance)}
-          </strong>
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{ color: 'var(--hy-text-secondary)', transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease' }}
-            aria-hidden="true"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </div>
+        <span>{expanded ? 'بستن گردش صندوق' : `مشاهده گردش صندوق (${toFaDigits(summary.ledger.length)})`}</span>
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease' }}
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
       </button>
 
       {expanded && (
-        <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--dng-border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="dng-surface-list">
-            {summary.balances
-              .filter((b) => b.deposits > 0)
-              .map((b) => (
-                <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0', fontSize: 12.5 }}>
-                  <span style={{ color: 'var(--hy-text-secondary)' }}>{b.name}</span>
-                  <b className="tabular-nums" style={{ color: 'var(--hy-text)' }}>{formatMoney(b.deposits)}</b>
+        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {depositsByMember.length > 0 && (
+            <div className="dng-chip-group">
+              {depositsByMember.map((b) => (
+                <div
+                  key={b.id}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '4px 10px 4px 5px',
+                    borderRadius: 999,
+                    background: 'var(--dng-surface-soft)',
+                    border: '1px solid var(--dng-border)',
+                    fontSize: 11.5,
+                  }}
+                >
+                  <DongAvatar name={b.name} seed={b.id} size="sm" round style={{ width: 22, height: 22, minWidth: 22, fontSize: 10 }} />
+                  <span style={{ color: 'var(--hy-text-secondary)', fontWeight: 700 }}>{b.name}:</span>
+                  <strong style={{ color: 'var(--hy-text)' }} className="tabular-nums">{formatMoney(b.deposits)}</strong>
                 </div>
               ))}
-          </div>
-
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--hy-text-secondary)' }}>
-                گردش صندوق ({toFaDigits(summary.ledger.length)})
-              </span>
-              <button className="dng-link-btn" type="button" onClick={onEdit}>
-                تنظیمات صندوق
-              </button>
             </div>
-            <PotLedgerList ledger={summary.ledger} formatMoney={formatMoney} />
-          </div>
+          )}
+          <PotLedgerList ledger={summary.ledger} formatMoney={formatMoney} />
         </div>
       )}
     </section>
@@ -357,24 +390,77 @@ export function MadreKharjSetup({
   }
 
   const deposits = knownDeposits(event)
-  const balanceColor =
-    summary.potBalance < 0 ? 'var(--dng-expense-text)' : summary.potBalance > 0 ? 'var(--dng-income-text)' : 'var(--hy-text)'
+  const formTotalRials = event.participants.reduce(
+    (sum, p) => sum + inputToRials(amounts[p.id] ?? '', currencyUnit),
+    0,
+  )
+  const selectedResponsible = event.participants.find((p) => p.id === responsibleId)
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <p className="dng-helper">
-        اختیاری · اگر شخصی صندوق مشترک را نگه می‌دارد، مسئول و سهم اولیه هر عضو را ثبت کنید.
-      </p>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* Live Hero Pot Banner */}
+      <div className={`dng-pot-hero${summary.potActive && summary.potBalance < 0 ? ' is-negative' : ''}`}>
+        <div className="dng-pot-hero-top">
+          <div>
+            <div className="dng-pot-hero-label">
+              {summary.potActive ? `موجودی صندوق ${MADRE_KHARJ_NAME}` : `صندوق مشترک (${MADRE_KHARJ_NAME})`}
+            </div>
+            <div className="dng-pot-hero-balance">
+              {summary.potActive ? (
+                <DongMoney amount={summary.potBalance} formatMoney={formatMoney} unitLabel={unitLabel} signed />
+              ) : (
+                <span style={{ fontSize: 16, fontWeight: 800 }}>غیرفعال · اختیاری</span>
+              )}
+            </div>
+          </div>
+          <span className={`dng-hero-status-chip${enabled ? ' is-settled' : ''}`}>
+            {enabled ? 'فعال' : 'تنظیم‌نشده'}
+          </span>
+        </div>
 
-      <div className="dng-field">
-        <label className="dng-label">مسئول صندوق مادرخرج</label>
+        <div className="dng-pot-hero-grid">
+          <div className="dng-pot-hero-stat">
+            <span>کل واریزها</span>
+            <strong>
+              <DongMoney amount={summary.potActive ? summary.totalDeposits : formTotalRials} formatMoney={formatMoney} unitLabel={unitLabel} />
+            </strong>
+          </div>
+          <div className="dng-pot-hero-stat">
+            <span>خرج از صندوق</span>
+            <strong>
+              <DongMoney amount={summary.potSpent} formatMoney={formatMoney} unitLabel={unitLabel} />
+            </strong>
+          </div>
+        </div>
+      </div>
+
+      {/* Responsible member selector card */}
+      <div className="dng-modal-card is-accent">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {selectedResponsible ? (
+            <DongAvatar name={selectedResponsible.name} seed={selectedResponsible.id} />
+          ) : (
+            <span className="dng-avatar" style={{ background: 'var(--dng-accent-fill)' }} aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
+                <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
+              </svg>
+            </span>
+          )}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="dng-label">مسئول نگهداری صندوق</div>
+            <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 1 }}>
+              خرج‌های جدید به‌صورت پیش‌فرض از صندوق کسر می‌شوند
+            </div>
+          </div>
+        </div>
         <select
-          className="field-input dng-select"
+          className="dng-select"
           aria-label="مسئول مادرخرج"
           value={event.participants.some((p) => p.id === responsibleId) ? responsibleId : ''}
           onChange={(e) => setResponsibleId(e.target.value)}
         >
-          <option value="">انتخاب مسئول…</option>
+          <option value="">انتخاب مسئول از بین اعضا…</option>
           {event.participants.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -383,46 +469,47 @@ export function MadreKharjSetup({
         </select>
       </div>
 
-      <div className="dng-modal-section">
-        <div className="dng-label">سهم اولیه هر عضو ({unitLabel})</div>
-        <div className="dng-surface-list">
+      {/* Initial contributions card */}
+      <div className="dng-modal-card">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <span className="dng-label">سهم اولیه هر عضو ({unitLabel})</span>
+          <span className="dng-count-pill tabular-nums">{formatMoney(formTotalRials)}</span>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {event.participants.map((p) => (
-            <label
-              key={p.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                padding: '7px 0',
-              }}
-            >
-              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--hy-text)' }}>
-                {p.name}
-                {p.id === responsibleId ? (
-                  <span style={{ fontSize: 11, color: 'var(--dng-accent)', marginRight: 6 }}>· مسئول</span>
-                ) : null}
-              </span>
-              <input
-                className="field-input tabular-nums"
-                inputMode="numeric"
-                style={{ maxWidth: 160, minHeight: 38, height: 38, textAlign: 'left', direction: 'ltr', fontSize: 13 }}
-                aria-label={`مبلغ ${p.name} به حساب مادرخرج`}
-                placeholder="۰"
-                value={amounts[p.id] ?? ''}
-                onChange={(e) => setAmounts((prev) => ({ ...prev, [p.id]: formatSeparatedNumber(e.target.value) }))}
-              />
+            <label key={p.id} className="dng-entity-card" style={{ padding: '9px 11px', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                <DongAvatar name={p.name} seed={p.id} size="sm" />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--hy-text)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <span>{p.name}</span>
+                    {p.id === responsibleId ? <span className="dng-role-badge">مسئول</span> : null}
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                <input
+                  className="dng-input tabular-nums"
+                  inputMode="numeric"
+                  style={{ width: 128, minHeight: 38, height: 38, textAlign: 'left', direction: 'ltr', fontSize: 13, fontWeight: 800, padding: '0 10px' }}
+                  aria-label={`مبلغ ${p.name} به حساب مادرخرج`}
+                  placeholder="۰"
+                  value={amounts[p.id] ?? ''}
+                  onChange={(e) => setAmounts((prev) => ({ ...prev, [p.id]: formatSeparatedNumber(e.target.value) }))}
+                />
+              </div>
             </label>
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+        <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
           <button className="dng-primary-btn" type="button" style={{ flex: 1 }} onClick={saveSetup}>
-            {enabled ? 'ذخیره تنظیمات مادرخرج' : 'فعال‌سازی مادرخرج'}
+            {enabled ? 'ذخیره تنظیمات صندوق' : 'فعال‌سازی مادرخرج'}
           </button>
           {enabled ? (
-            <button className="dng-link-btn is-danger" type="button" onClick={disableSetup}>
-              غیرفعال کردن
+            <button className="dng-link-btn is-danger" type="button" style={{ minHeight: 44, padding: '0 14px', borderRadius: 13 }} onClick={disableSetup}>
+              غیرفعال
             </button>
           ) : (
             <button className="dng-secondary-btn" type="button" onClick={onSkip}>
@@ -435,49 +522,62 @@ export function MadreKharjSetup({
         </button>
       </div>
 
-      {/* Collapsible Additional Deposits */}
-      <div className="dng-modal-section">
+      {/* Collapsible Additional Deposits Card */}
+      <div className="dng-modal-card">
         <button
           type="button"
-          className="madre-collapsible-head"
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--hy-text)' }}
           onClick={() => setShowDeposits((prev) => !prev)}
         >
-          <span style={{ fontSize: 13, fontWeight: 700 }}>
-            واریزهای بعدی ({toFaDigits(deposits.length)})
+          <span style={{ fontSize: 13, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            واریزهای بعدی
+            <span className="dng-count-pill">{toFaDigits(deposits.length)}</span>
           </span>
-          <span style={{ fontSize: 12, color: 'var(--dng-accent)', fontWeight: 700 }}>
-            {showDeposits ? 'بستن' : '+ ثبت واریز'}
-          </span>
+          <span className="dng-chip-btn">{showDeposits ? 'بستن' : '+ ثبت واریز'}</span>
         </button>
 
         {showDeposits && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {deposits.length > 0 && (
-              <div className="dng-surface-list">
-                {deposits.map((deposit) => (
-                  <div key={deposit.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '8px 0' }}>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: 12.5 }}>
-                        {dongPayerLabel(event, deposit.memberId)} · <span className="tabular-nums">{formatMoney(deposit.amount)}</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                {deposits.map((deposit) => {
+                  const pName = dongPayerLabel(event, deposit.memberId)
+                  return (
+                    <div key={deposit.id} className="dng-entity-card" style={{ padding: '10px 12px', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                        <DongAvatar name={pName} seed={deposit.memberId} size="sm" />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 800, fontSize: 12.5, color: 'var(--hy-text)' }}>
+                            {pName} · <span className="tabular-nums">{formatMoney(deposit.amount)}</span>
+                          </div>
+                          <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
+                            {deposit.date ? formatPersianDateFull(deposit.date) : 'بدون تاریخ'}
+                            {deposit.note ? ` · ${deposit.note}` : ''}
+                          </div>
+                        </div>
                       </div>
-                      <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                        {deposit.date ? formatPersianDateFull(deposit.date) : 'بدون تاریخ'}
-                        {deposit.note ? ` · ${deposit.note}` : ''}
+                      <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                        <button className="dng-icon-btn" type="button" title="ویرایش" onClick={() => editDeposit(deposit)}>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                          </svg>
+                        </button>
+                        <button className="dng-icon-btn is-danger" type="button" title="حذف" onClick={() => deleteDeposit(deposit)}>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                          </svg>
+                        </button>
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 4 }}>
-                      <button className="dng-link-btn" type="button" onClick={() => editDeposit(deposit)}>ویرایش</button>
-                      <button className="dng-link-btn is-danger" type="button" onClick={() => deleteDeposit(deposit)}>حذف</button>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
               <select
-                className="field-input dng-select"
+                className="dng-select"
                 aria-label="عضو واریزکننده"
                 value={depositMember}
                 onChange={(e) => setDepositMember(e.target.value)}
@@ -487,7 +587,7 @@ export function MadreKharjSetup({
                 ))}
               </select>
               <input
-                className="field-input tabular-nums"
+                className="dng-input tabular-nums"
                 inputMode="numeric"
                 aria-label="مبلغ واریز"
                 placeholder={`مبلغ (${unitLabel})`}
@@ -497,20 +597,21 @@ export function MadreKharjSetup({
             </div>
             <DateField label="تاریخ واریز" value={depositDate} onChange={setDepositDate} />
             <input
-              className="field-input"
+              className="dng-input"
               aria-label="توضیح واریز"
               placeholder="توضیح (اختیاری)"
               value={depositNote}
               onChange={(e) => setDepositNote(e.target.value)}
             />
             <div style={{ display: 'flex', gap: 8 }}>
-              <button className="dng-secondary-btn" type="button" style={{ flex: 1 }} onClick={saveDeposit}>
+              <button className="dng-primary-btn is-sm" type="button" style={{ flex: 1, minHeight: 40 }} onClick={saveDeposit}>
                 {editingDepositId ? 'ذخیره ویرایش واریز' : 'ثبت واریز'}
               </button>
               {editingDepositId ? (
                 <button
-                  className="dng-link-btn is-muted"
+                  className="dng-secondary-btn"
                   type="button"
+                  style={{ minHeight: 40 }}
                   onClick={() => {
                     setEditingDepositId(null)
                     setDepositAmount('')
@@ -526,30 +627,22 @@ export function MadreKharjSetup({
         )}
       </div>
 
-      {/* Collapsible Ledger */}
+      {/* Collapsible Ledger Timeline */}
       {summary.potActive && (
-        <div className="dng-modal-section">
+        <div className="dng-modal-card">
           <button
             type="button"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--hy-text)' }}
             onClick={() => setShowLedger((prev) => !prev)}
           >
-            <span style={{ fontSize: 13, fontWeight: 700 }}>
-              موجودی {MADRE_KHARJ_NAME} · <strong className="tabular-nums" style={{ color: balanceColor }}>{formatMoney(summary.potBalance)}</strong>
+            <span style={{ fontSize: 13, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              گردش صندوق
+              <span className="dng-count-pill">{toFaDigits(summary.ledger.length)}</span>
             </span>
-            <span style={{ fontSize: 12, color: 'var(--dng-accent)', fontWeight: 700 }}>
-              {showLedger ? 'بستن گردش' : `مشاهده گردش (${toFaDigits(summary.ledger.length)})`}
-            </span>
+            <span className="dng-chip-btn">{showLedger ? 'بستن' : 'مشاهده'}</span>
           </button>
 
-          {showLedger && (
-            <div>
-              <p className="dng-helper" style={{ marginBottom: 8 }}>
-                واریزها {formatMoney(summary.totalDeposits)} · خرج از صندوق {formatMoney(summary.potSpent)}
-              </p>
-              <PotLedgerList ledger={summary.ledger} formatMoney={formatMoney} />
-            </div>
-          )}
+          {showLedger && <PotLedgerList ledger={summary.ledger} formatMoney={formatMoney} />}
         </div>
       )}
     </div>
