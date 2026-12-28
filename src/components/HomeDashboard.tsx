@@ -17,7 +17,6 @@ import {
   useKpiObligationSources,
   useMonthlyObligationSources,
 } from '../lib/monthlyObligations'
-import { persistSavedFilter, readLocalSavedFilter } from '../lib/savedFilters'
 import { MonthlyObligationFilterButton } from './MonthlyObligationFilterButton'
 import { KpiLayoutSheet } from './KpiLayoutSheet'
 import {
@@ -112,12 +111,16 @@ export function HomeDashboard({
 }) {
   const { transactions, accounts, plans, items, customCategories, activeAccounts } = useStore()
   const { budgets, formatMoney, cheques, debts, currencyUnit, unitLabel } = useExtras()
-  const [localHideAmounts] = useState(true)
+  const [localHideAmounts] = useState<boolean>(() => {
+    try {
+      const saved = sessionStorage.getItem('hy_session_hide_amounts')
+      return saved === null ? true : saved === '1'
+    } catch {
+      return true
+    }
+  })
   const hideAmounts = hideAmountsProp ?? localHideAmounts
   const [showMonthFlowDetail, setShowMonthFlowDetail] = useState(false)
-  const [showCategoriesPie, setShowCategoriesPie] = useState<boolean>(() =>
-    readLocalSavedFilter<boolean>('hy_home_cat_pie_mode', false),
-  )
   const [kpiObligationSources, setKpiObligationSources] = useKpiObligationSources()
   const [obligationSources, setObligationSources] = useMonthlyObligationSources()
   const [kpiLayout, setKpiLayout] = useState<KpiLayoutConfig>(() => loadKpiLayout())
@@ -159,10 +162,9 @@ export function HomeDashboard({
   } | null>(null)
   const flowSuppressClickRef = useRef(false)
 
-  // Keep expense chart flip state and KPI layout synced with remote cloud filter updates
+  // Keep KPI layout synced with remote cloud filter updates
   useEffect(() => {
     const syncPrefs = () => {
-      setShowCategoriesPie(readLocalSavedFilter<boolean>('hy_home_cat_pie_mode', false))
       setKpiLayout(loadKpiLayout())
     }
     window.addEventListener('hy-filters-updated', syncPrefs)
@@ -1123,7 +1125,6 @@ export function HomeDashboard({
   )
 
   const bars = expenseByCategory(transactions, month, customCategories).slice(0, 5)
-  const catMax = Math.max(1, ...bars.map((bar) => bar.amount))
   const incomeCount = transactions.filter((tx) => tx.kind === 'income' && monthKey(tx.date) === month).length
   const budgetLimit = budgets.reduce((sum, budget) => sum + budget.monthlyLimit, 0)
   const budgetSpent = budgets.reduce((sum, budget) => sum + spentInCategory(transactions, month, budget.categoryId), 0)
@@ -1225,14 +1226,15 @@ export function HomeDashboard({
   }
   const formatHomeCompactText = (amt: number, withSign = true): string => {
     const { num, unit } = splitHomeCompact(amt, withSign)
-    return `${num} ${unit}`
+    const isolatedNum = num.startsWith('−') ? `\u2066${num}\u2069` : num
+    return `${isolatedNum} ${unit}`
   }
   const displayMoney = (amt: number, withSign = true) => {
     if (hideAmounts) return '••••••'
     const { num, unit } = splitHomeCompact(amt, withSign)
     return (
       <span className="hm-money">
-        <span className="hm-num">{num}</span>
+        <bdi className="hm-num" dir="ltr">{num}</bdi>
         <small className="hm-unit">{unit}</small>
       </span>
     )
@@ -1278,8 +1280,7 @@ export function HomeDashboard({
         const isLongPct = ringPctRaw > 999
         const pctLabel = hideAmounts ? '•' : isLongPct ? '۹۹۹+٪' : `${toFaDigits(ringPctRaw)}٪`
 
-        // Monthly buying power: Income - (selected obligation sources + other expenses so far)
-        // Exclude transactions already linked to items/debts/cheques included above to prevent double-counting.
+        // Monthly buying power: Income − Selected obligation sources (no double-counting of paid expenses)
         const monthOblSummary = computeMonthlyObligationsSummary({
           flowKey,
           sources: kpiObligationSources,
@@ -1290,12 +1291,7 @@ export function HomeDashboard({
         })
         const selectedObligationsTotal = monthOblSummary.total
         const obligationSourceTitle = monthlyObligationLabel(kpiObligationSources)
-        const otherMonthExpenses = transactions.reduce((sum, tx) => {
-          if (tx.kind !== 'expense' || monthKey(tx.date) !== flowKey) return sum
-          if (monthOblSummary.linkedPaidTxIds.has(tx.id)) return sum
-          return sum + tx.amount
-        }, 0)
-        const buyingPower = flowTotals.income - (selectedObligationsTotal + otherMonthExpenses)
+        const buyingPower = flowTotals.income - selectedObligationsTotal
         const hasBuyingPowerData = flowHasActivity || selectedObligationsTotal > 0
         const isBuyingPowerPositive = buyingPower >= 0
 
@@ -1653,8 +1649,7 @@ export function HomeDashboard({
                       >
                         <span className="home-kpi-bp-label">قدرت خرید</span>
                         <b className="tabular-nums">
-                          {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
-                          {displayMoneyAbs(buyingPower)}
+                          {displayMoney(buyingPower, hasBuyingPowerData)}
                         </b>
                       </div>
                     ) : (
@@ -1666,8 +1661,7 @@ export function HomeDashboard({
                         >
                           <span className="home-kpi-bp-label">قدرت خرید</span>
                           <b className="tabular-nums">
-                            {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
-                            {displayMoneyAbs(buyingPower)}
+                            {displayMoney(buyingPower, hasBuyingPowerData)}
                           </b>
                         </div>
 
@@ -1738,7 +1732,7 @@ export function HomeDashboard({
                       </svg>
                     </span>
                   </span>
-                  <div className={`home-kpi-split${isCompactSlot ? ' is-compact-list' : ' is-wide-grid'}`}>
+                  <div className={`home-kpi-split${isCompactSlot ? ' is-compact-list' : ' is-wide-grid is-bp-clean'}`}>
                     <div className="home-kpi-split-row is-income">
                       <span>درآمد</span>
                       <b className="tabular-nums">{displayMoneyAbs(flowTotals.income)}</b>
@@ -1747,19 +1741,14 @@ export function HomeDashboard({
                       <span>{obligationSourceTitle}</span>
                       <b className="tabular-nums">{displayMoneyAbs(selectedObligationsTotal)}</b>
                     </div>
-                    <div className="home-kpi-split-row is-expense">
-                      <span>سایر هزینه‌ها</span>
-                      <b className="tabular-nums">{displayMoneyAbs(otherMonthExpenses)}</b>
-                    </div>
                     <div
-                      className={`home-kpi-split-row is-buying-power ${
+                      className={`home-kpi-split-row is-buying-power is-span-full ${
                         !hasBuyingPowerData ? 'is-empty' : isBuyingPowerPositive ? 'is-pos' : 'is-neg'
                       }`}
                     >
-                      <span>قدرت خرید</span>
+                      <span>قدرت خرید (درآمد − تعهدات انتخاب‌شده)</span>
                       <b className="tabular-nums">
-                        {!isBuyingPowerPositive && !hideAmounts && hasBuyingPowerData ? '−' : ''}
-                        {displayMoneyAbs(buyingPower)}
+                        {displayMoney(buyingPower, hasBuyingPowerData)}
                       </b>
                     </div>
                   </div>
@@ -2205,8 +2194,8 @@ export function HomeDashboard({
           categoryOverview.prevMonthAmount === 0 && sel.amount === 0
             ? 'بدون تغییر'
             : deltaPct !== null
-              ? `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${toFaDigits(Math.abs(deltaPct))}٪`
-              : `+${formatHomeCompactText(sel.amount, false)}`
+              ? `\u2066${delta > 0 ? '+' : delta < 0 ? '−' : ''}${toFaDigits(Math.abs(deltaPct))}٪\u2069`
+              : `\u2066+\u2069${formatHomeCompactText(sel.amount, false)}`
         const prevMonthInSameYear = categoryOverview.prevMonthYear === catChartYear
           ? stepJalaliMonth(catChartYear, catChartMonth, -1).month
           : null
@@ -2719,136 +2708,62 @@ export function HomeDashboard({
           })
         })()
         const monthText = jalali ? JALALI_MONTHS[jalali.jm - 1] : 'این ماه'
-        const togglePie = () =>
-          setShowCategoriesPie((v) => {
-            const next = !v
-            persistSavedFilter('hy_home_cat_pie_mode', next)
-            return next
-          })
         return (
-          <div
-            className="home-cat-flip-wrap"
-            role="button"
-            tabIndex={0}
-            aria-label={showCategoriesPie ? 'نمایش نمودار میله‌ای ترکیب هزینه‌ها' : 'نمایش نمودار دایره‌ای ترکیب هزینه‌ها'}
-            aria-pressed={showCategoriesPie}
-            onClick={togglePie}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                togglePie()
-              }
-            }}
-          >
-            <div className={`home-cat-flip-inner${showCategoriesPie ? ' is-flipped' : ''}`}>
-              {/* Front Face: Horizontal Bar Breakdown */}
-              <section className="home-card lg home-cat-flip-face home-cat-flip-front">
-                <header>
-                  <div>
-                    <h2>ترکیب هزینه‌ها</h2>
-                    <p>{monthText}</p>
-                  </div>
-                  <span className="home-cat-flip-hint" aria-hidden="true" title="نمایش نمودار دایره‌ای">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
-                      <path d="M22 12A10 10 0 0 0 12 2v10z" />
-                    </svg>
-                    <svg className="home-kpi-flip-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                      <path d="M21 3v5h-5" />
-                      <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
-                      <path d="M8 16H3v5" />
-                    </svg>
-                  </span>
-                </header>
-                {bars.length === 0 ? (
-                  <p className="sheet-sub" style={{ margin: '6px 0 0' }}>هزینه‌ای در این ماه ثبت نشده.</p>
-                ) : (
-                  <div className="home-cats">
-                    {bars.map((bar, idx) => (
-                      <div key={bar.id} className="home-cat">
-                        <span>{bar.name}</span>
-                        <span className="track">
-                          <span
-                            style={{
-                              width: `${(bar.amount / catMax) * 100}%`,
-                              background: piePalette[idx % piePalette.length],
-                            }}
-                          />
-                        </span>
-                        <strong>{displayMoney(bar.amount)}</strong>
-                      </div>
+          <section className="home-card lg home-cat-pie-card">
+            <header>
+              <div>
+                <h2>ترکیب هزینه‌ها</h2>
+                <p>{monthText}</p>
+              </div>
+            </header>
+            {catSegments.length === 0 || catTotal <= 0 ? (
+              <p className="sheet-sub" style={{ margin: '6px 0 0' }}>هزینه‌ای در این ماه ثبت نشده.</p>
+            ) : (
+              <div className="home-cat-pie-body">
+                <div className="home-cat-donut">
+                  <svg viewBox="0 0 132 132" width="132" height="132" role="img" aria-label="نمودار دایره‌ای ترکیب هزینه‌ها">
+                    <circle
+                      cx="66"
+                      cy="66"
+                      r={pieRadius}
+                      fill="none"
+                      stroke="rgba(148, 163, 184, 0.18)"
+                      strokeWidth="16"
+                    />
+                    {catSegments.map((seg) => (
+                      <circle
+                        key={seg.id}
+                        cx="66"
+                        cy="66"
+                        r={pieRadius}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth="16"
+                        strokeLinecap="butt"
+                        strokeDasharray={seg.dashArray}
+                        strokeDashoffset={seg.dashOffset}
+                        transform="rotate(-90 66 66)"
+                      />
                     ))}
+                  </svg>
+                  <div className="home-cat-donut-center">
+                    <small>جمع هزینه</small>
+                    <strong>{displayMoney(catTotal)}</strong>
                   </div>
-                )}
-              </section>
-
-              {/* Back Face: Donut / Pie Chart + Legend */}
-              <section className="home-card lg home-cat-flip-face home-cat-flip-back">
-                <header>
-                  <div>
-                    <h2>ترکیب هزینه‌ها (دایره‌ای)</h2>
-                    <p>{monthText}</p>
-                  </div>
-                  <span className="home-cat-flip-hint" aria-hidden="true" title="بازگشت به نمودار میله‌ای">
-                    <svg className="home-kpi-flip-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                      <path d="M21 3v5h-5" />
-                      <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
-                      <path d="M8 16H3v5" />
-                    </svg>
-                  </span>
-                </header>
-                {catSegments.length === 0 || catTotal <= 0 ? (
-                  <p className="sheet-sub" style={{ margin: '6px 0 0' }}>هزینه‌ای در این ماه ثبت نشده.</p>
-                ) : (
-                  <div className="home-cat-pie-body">
-                    <div className="home-cat-donut">
-                      <svg viewBox="0 0 132 132" width="132" height="132" role="img" aria-label="نمودار دایره‌ای ترکیب هزینه‌ها">
-                        <circle
-                          cx="66"
-                          cy="66"
-                          r={pieRadius}
-                          fill="none"
-                          stroke="rgba(148, 163, 184, 0.18)"
-                          strokeWidth="16"
-                        />
-                        {catSegments.map((seg) => (
-                          <circle
-                            key={seg.id}
-                            cx="66"
-                            cy="66"
-                            r={pieRadius}
-                            fill="none"
-                            stroke={seg.color}
-                            strokeWidth="16"
-                            strokeLinecap="butt"
-                            strokeDasharray={seg.dashArray}
-                            strokeDashoffset={seg.dashOffset}
-                            transform="rotate(-90 66 66)"
-                          />
-                        ))}
-                      </svg>
-                      <div className="home-cat-donut-center">
-                        <small>جمع هزینه</small>
-                        <strong>{displayMoney(catTotal)}</strong>
-                      </div>
+                </div>
+                <div className="home-cat-legend">
+                  {catSegments.map((seg) => (
+                    <div key={seg.id} className="home-cat-legend-row">
+                      <span className="home-cat-legend-dot" style={{ background: seg.color }} />
+                      <span className="home-cat-legend-name">{seg.name}</span>
+                      <span className="home-cat-legend-pct">{toFaDigits(seg.pct)}٪</span>
+                      <strong className="home-cat-legend-amt">{displayMoney(seg.amount)}</strong>
                     </div>
-                    <div className="home-cat-legend">
-                      {catSegments.map((seg) => (
-                        <div key={seg.id} className="home-cat-legend-row">
-                          <span className="home-cat-legend-dot" style={{ background: seg.color }} />
-                          <span className="home-cat-legend-name">{seg.name}</span>
-                          <span className="home-cat-legend-pct">{toFaDigits(seg.pct)}٪</span>
-                          <strong className="home-cat-legend-amt">{displayMoney(seg.amount)}</strong>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </section>
-            </div>
-          </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
         )
       }
 

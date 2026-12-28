@@ -27,23 +27,9 @@ export function DongMemberShare({ event, participant }: { event: DongEvent; part
   const isOwnerUser = !guest && (participant.id === event.participants[0]?.id || participant.name.trim() === 'من')
   if (isOwnerUser) {
     return (
-      <div
-        className="share-note"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          padding: '6px 10px',
-          borderRadius: 10,
-          background: 'rgba(15, 118, 110, 0.12)',
-          color: 'var(--hy-teal)',
-          fontSize: 11,
-          fontWeight: 700,
-        }}
-      >
-        <span>👑</span>
+      <div className="dng-owner-pill">
         <span>شما (سازنده رویداد)</span>
-        <span style={{ fontSize: 11.5, opacity: 0.75, fontWeight: 500 }}>· نیازی به اتصال شناسه نیست</span>
+        <span style={{ fontSize: 11, opacity: 0.78, fontWeight: 500 }}>· نیازی به اتصال شناسه نیست</span>
       </div>
     )
   }
@@ -115,11 +101,11 @@ export function DongMemberShare({ event, participant }: { event: DongEvent; part
     <div className="share-handle-row">
       {link ? (
         <>
-          <span>
-            شناسه: <b>{link.handle}</b>
+          <span className="dng-badge is-info" style={{ fontSize: 11.5 }}>
+            @{link.handle}
             {link.displayName ? ` · ${link.displayName}` : ''}
           </span>
-          <button className="cat-mini danger" type="button" disabled={busy} onClick={() => void revoke()}>
+          <button className="dng-ghost-btn is-danger" type="button" disabled={busy} onClick={() => void revoke()}>
             قطع دسترسی
           </button>
         </>
@@ -138,7 +124,7 @@ export function DongMemberShare({ event, participant }: { event: DongEvent; part
               }
             }}
           />
-          <button className="cat-mini" type="button" disabled={busy || !handle.trim()} onClick={() => void connect()}>
+          <button className="dng-ghost-btn is-accent" type="button" disabled={busy || !handle.trim()} onClick={() => void connect()}>
             {busy ? '…' : 'اتصال'}
           </button>
         </>

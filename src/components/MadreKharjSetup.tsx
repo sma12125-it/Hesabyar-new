@@ -60,7 +60,7 @@ export function PotLedgerList({
   formatMoney,
 }: {
   ledger: PotLedgerEntry[]
-  formatMoney: (amount: number) => string
+  formatMoney: (amount: number, withUnit?: boolean) => string
 }) {
   if (ledger.length === 0) {
     return <p className="sheet-sub" style={{ margin: 0 }}>هنوز گردشی در مادرخرج ثبت نشده است.</p>
@@ -69,6 +69,9 @@ export function PotLedgerList({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {ledger.map((row) => {
         const inbound = row.signed >= 0
+        const absWithUnit = formatMoney(Math.abs(row.amount))
+        const absNum = formatMoney(Math.abs(row.amount), false)
+        const unitText = absWithUnit.startsWith(absNum) ? absWithUnit.slice(absNum.length) : ''
         return (
           <div key={row.id} className="madre-ledger-row">
             <div>
@@ -83,8 +86,7 @@ export function PotLedgerList({
             </div>
             <div style={{ textAlign: 'left' }}>
               <div style={{ fontWeight: 800, color: inbound ? 'var(--hy-income)' : 'var(--hy-expense)' }}>
-                {inbound ? '+' : '−'}
-                {formatMoney(row.amount)}
+                <bdi dir="ltr">{inbound ? '+' : '−'}{absNum}</bdi>{unitText}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
                 مانده {formatMoney(row.runningBalance)}
@@ -115,7 +117,7 @@ export function MadreKharjOverview({
     <section className="madre-card">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <h3 style={{ margin: 0, fontSize: 14, fontWeight: 800 }}>صندوق مادرخرج</h3>
-        <button className="cat-mini" type="button" onClick={onEdit}>
+        <button className="dng-ghost-btn" type="button" onClick={onEdit}>
           ویرایش در تنظیمات گروه
         </button>
       </div>
@@ -354,7 +356,7 @@ export function MadreKharjSetup({
           مسئول مادرخرج
         </label>
         <select
-          className="field-input"
+          className="field-input dng-select"
           aria-label="مسئول مادرخرج"
           value={event.participants.some((p) => p.id === responsibleId) ? responsibleId : ''}
           onChange={(e) => setResponsibleId(e.target.value)}
@@ -396,18 +398,18 @@ export function MadreKharjSetup({
           ))}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-          <button className="cta-confirm" type="button" style={{ width: 'auto', padding: '0 16px' }} onClick={saveSetup}>
+          <button className="dng-primary-btn" type="button" onClick={saveSetup}>
             {enabled ? 'ذخیره مسئول و مبالغ' : 'ثبت مادرخرج'}
           </button>
-          <button className="cat-mini" type="button" onClick={onBack}>
+          <button className="dng-secondary-btn" type="button" onClick={onBack}>
             بازگشت به گروه‌ها
           </button>
           {enabled ? (
-            <button className="cat-mini danger" type="button" onClick={disableSetup}>
+            <button className="dng-ghost-btn is-danger" type="button" style={{ minHeight: 40 }} onClick={disableSetup}>
               برداشتن مادرخرج
             </button>
           ) : (
-            <button className="cat-mini" type="button" onClick={onSkip}>
+            <button className="dng-ghost-btn" type="button" style={{ minHeight: 40 }} onClick={onSkip}>
               رد شدن؛ بدون مادرخرج
             </button>
           )}
@@ -435,17 +437,17 @@ export function MadreKharjSetup({
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <button className="cat-mini" type="button" onClick={() => editDeposit(deposit)}>ویرایش</button>
-                  <button className="cat-mini danger" type="button" onClick={() => deleteDeposit(deposit)}>حذف</button>
+                  <button className="dng-ghost-btn" type="button" onClick={() => editDeposit(deposit)}>ویرایش</button>
+                  <button className="dng-ghost-btn is-danger" type="button" onClick={() => deleteDeposit(deposit)}>حذف</button>
                 </div>
               </div>
             ))}
           </div>
         )}
         <div className="field-stack">
-          <label style={{ fontSize: 11, fontWeight: 700 }}>عضو</label>
+          <label style={{ fontSize: 11.5, fontWeight: 700 }}>عضو</label>
           <select
-            className="field-input"
+            className="field-input dng-select"
             aria-label="عضو واریزکننده"
             value={depositMember}
             onChange={(e) => setDepositMember(e.target.value)}
@@ -473,13 +475,14 @@ export function MadreKharjSetup({
             onChange={(e) => setDepositNote(e.target.value)}
           />
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="cat-mini" type="button" onClick={saveDeposit}>
+            <button className="dng-secondary-btn" type="button" onClick={saveDeposit}>
               {editingDepositId ? 'ذخیره ویرایش واریز' : '+ ثبت واریز بعدی'}
             </button>
             {editingDepositId ? (
               <button
-                className="cat-mini"
+                className="dng-ghost-btn"
                 type="button"
+                style={{ minHeight: 40 }}
                 onClick={() => {
                   setEditingDepositId(null)
                   setDepositAmount('')

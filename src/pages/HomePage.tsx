@@ -24,7 +24,22 @@ const PERSIAN_WEEKDAYS = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چ
 export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onAll }: HomePageProps) {
   const { pending } = useSmsDrafts()
   const [unreadNotifs, setUnreadNotifs] = useState(() => unreadHistoryCount(loadNotificationCenter()))
-  const [hideAmounts, setHideAmounts] = useState(true)
+  const [hideAmounts, setHideAmounts] = useState<boolean>(() => {
+    try {
+      const saved = sessionStorage.getItem('hy_session_hide_amounts')
+      return saved === null ? true : saved === '1'
+    } catch {
+      return true
+    }
+  })
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('hy_session_hide_amounts', hideAmounts ? '1' : '0')
+    } catch {
+      // ignore sessionStorage restrictions
+    }
+  }, [hideAmounts])
   const [editMode, setEditMode] = useState(false)
   const [galleryOpen, setGalleryOpen] = useState(false)
 

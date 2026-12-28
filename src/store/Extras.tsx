@@ -761,9 +761,9 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       const isToman = currencyUnit === 'IRT'
       const displayAmount = isToman ? Math.trunc(amountInRials / 10) : Math.trunc(amountInRials)
       const formatted = Math.abs(displayAmount).toLocaleString('fa-IR')
-      const sign = displayAmount < 0 ? '−' : ''
-      if (!withUnit) return `${sign}${formatted}`
-      return `${sign}${formatted} ${isToman ? 'تومان' : 'ریال'}`
+      const numPart = displayAmount < 0 ? `\u2066−${formatted}\u2069` : formatted
+      if (!withUnit) return numPart
+      return `${numPart} ${isToman ? 'تومان' : 'ریال'}`
     },
     [currencyUnit],
   )
@@ -773,12 +773,22 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       const isToman = currencyUnit === 'IRT'
       const value = isToman ? amountInRials / 10 : amountInRials
       const abs = Math.abs(value)
-      const sign = value < 0 ? '−' : ''
+      const isNeg = value < 0
       const unit = isToman ? 'تومان' : 'ریال'
-      if (abs >= 1_000_000_000) return `${sign}${compactDigits(abs / 1_000_000_000)} میلیارد ${unit}`
-      if (abs >= 1_000_000) return `${sign}${compactDigits(abs / 1_000_000)} میلیون ${unit}`
-      if (abs >= 1_000) return `${sign}${compactDigits(abs / 1_000)} هزار ${unit}`
-      return `${sign}${Math.trunc(abs).toLocaleString('fa-IR')} ${unit}`
+      const body =
+        abs >= 1_000_000_000
+          ? `${compactDigits(abs / 1_000_000_000)} میلیارد`
+          : abs >= 1_000_000
+            ? `${compactDigits(abs / 1_000_000)} میلیون`
+            : abs >= 1_000
+              ? `${compactDigits(abs / 1_000)} هزار`
+              : Math.trunc(abs).toLocaleString('fa-IR')
+      if (abs >= 1_000) {
+        const numOnly = body.split(' ')[0]
+        const scale = body.slice(numOnly.length)
+        return `${isNeg ? `\u2066−${numOnly}\u2069` : numOnly}${scale} ${unit}`
+      }
+      return `${isNeg ? `\u2066−${body}\u2069` : body} ${unit}`
     },
     [currencyUnit],
   )
