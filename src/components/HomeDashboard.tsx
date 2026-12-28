@@ -21,6 +21,7 @@ import {
   useMonthlyObligationSources,
 } from '../lib/monthlyObligations'
 import { MonthlyObligationFilterButton } from './MonthlyObligationFilterButton'
+import { LargePickerSheet, OptionGridPickerButton } from './LargePickerSheet'
 import { KpiLayoutSheet } from './KpiLayoutSheet'
 import {
   DEFAULT_KPI_LAYOUT,
@@ -454,26 +455,7 @@ export function HomeDashboard({
   const [catChartMonth, setCatChartMonth] = useState<number>(currentJalaliMonth)
   const [catDetailOpen, setCatDetailOpen] = useState(false)
   const [catMenuOpen, setCatMenuOpen] = useState(false)
-  const [catOpenGroup, setCatOpenGroup] = useState<'expense' | 'income' | null>('income')
-  const catMenuRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (!catMenuOpen) return
-    const onPointerDown = (e: PointerEvent) => {
-      if (catMenuRef.current && !catMenuRef.current.contains(e.target as Node)) {
-        setCatMenuOpen(false)
-      }
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCatMenuOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [catMenuOpen])
+  const [catOpenGroup, setCatOpenGroup] = useState<'expense' | 'income'>('income')
 
   const getScrollContainer = useCallback(() => {
     return (
@@ -2137,30 +2119,24 @@ export function HomeDashboard({
                   >
                     ‹
                   </button>
-                  <select
-                    className="hy-month-select"
-                    aria-label="انتخاب ماه"
+                  <OptionGridPickerButton
                     value={chartMonth}
-                    onChange={(e) => setChartMonth(Number(e.target.value))}
-                  >
-                    {JALALI_MONTHS.map((name, idx) => (
-                      <option key={idx + 1} value={idx + 1}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="hy-month-select is-year"
-                    aria-label="انتخاب سال"
+                    options={JALALI_MONTHS.map((name, idx) => ({ value: idx + 1, label: name }))}
+                    onChange={(m) => setChartMonth(m)}
+                    title="انتخاب ماه اقساط"
+                    ariaLabel="انتخاب ماه"
+                    className="hy-month-select"
+                    columns={3}
+                  />
+                  <OptionGridPickerButton
                     value={chartYear}
-                    onChange={(e) => setChartYear(Number(e.target.value))}
-                  >
-                    {yearOptions.map((y) => (
-                      <option key={y} value={y}>
-                        {toFaDigits(y)}
-                      </option>
-                    ))}
-                  </select>
+                    options={yearOptions.map((y) => ({ value: y, label: toFaDigits(y) }))}
+                    onChange={(y) => setChartYear(y)}
+                    title="انتخاب سال اقساط"
+                    ariaLabel="انتخاب سال"
+                    className="hy-month-select is-year"
+                    columns={3}
+                  />
                   <button
                     type="button"
                     className="hy-month-step"
@@ -2331,30 +2307,24 @@ export function HomeDashboard({
                 >
                   ‹
                 </button>
-                <select
-                  className="hy-month-select"
-                  aria-label="انتخاب ماه دسته‌بندی"
+                <OptionGridPickerButton
                   value={catChartMonth}
-                  onChange={(e) => setCatChartMonth(Number(e.target.value))}
-                >
-                  {JALALI_MONTHS.map((name, idx) => (
-                    <option key={idx + 1} value={idx + 1}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="hy-month-select is-year"
-                  aria-label="انتخاب سال دسته‌بندی"
+                  options={JALALI_MONTHS.map((name, idx) => ({ value: idx + 1, label: name }))}
+                  onChange={(m) => setCatChartMonth(m)}
+                  title="انتخاب ماه مقایسه"
+                  ariaLabel="انتخاب ماه دسته‌بندی"
+                  className="hy-month-select"
+                  columns={3}
+                />
+                <OptionGridPickerButton
                   value={catChartYear}
-                  onChange={(e) => setCatChartYear(Number(e.target.value))}
-                >
-                  {yearOptions.map((y) => (
-                    <option key={y} value={y}>
-                      {toFaDigits(y)}
-                    </option>
-                  ))}
-                </select>
+                  options={yearOptions.map((y) => ({ value: y, label: toFaDigits(y) }))}
+                  onChange={(y) => setCatChartYear(y)}
+                  title="انتخاب سال مقایسه"
+                  ariaLabel="انتخاب سال دسته‌بندی"
+                  className="hy-month-select is-year"
+                  columns={3}
+                />
                 <button
                   type="button"
                   className="hy-month-step"
@@ -2380,19 +2350,16 @@ export function HomeDashboard({
             </header>
 
             <div className="cat-chart-select-row">
-              <div className="cat-tree-wrap" ref={catMenuRef}>
+              <div className="cat-tree-wrap">
                 <button
                   id="cat-monthly-chart-select"
                   type="button"
                   className={`cat-tree-trigger${catMenuOpen ? ' is-open' : ''}`}
-                  aria-haspopup="listbox"
+                  aria-haspopup="dialog"
                   aria-expanded={catMenuOpen}
                   onClick={() => {
-                    setCatMenuOpen((prev) => {
-                      const next = !prev
-                      if (next) setCatOpenGroup(kind)
-                      return next
-                    })
+                    setCatOpenGroup(kind)
+                    setCatMenuOpen(true)
                   }}
                 >
                   <span className="cat-tree-trigger-main">
@@ -2415,123 +2382,113 @@ export function HomeDashboard({
                   </svg>
                 </button>
 
-                {catMenuOpen ? (
-                  <div className="cat-tree-menu" role="listbox" aria-multiselectable="true" aria-label="انتخاب چندگانه دسته‌بندی">
-                    {/* Income Accordion Group (FIRST) */}
-                    <div className="cat-tree-group">
+                <LargePickerSheet
+                  open={catMenuOpen}
+                  title="انتخاب دسته‌بندی مقایسه ماهانه"
+                  subtitle="می‌توانید چند دسته هم‌نوع را همزمان انتخاب کنید"
+                  onClose={() => setCatMenuOpen(false)}
+                  headerExtra={
+                    ids.length > 1 ? (
                       <button
                         type="button"
-                        className={`cat-tree-group-btn is-income${catOpenGroup === 'income' ? ' is-open' : ''}`}
-                        aria-expanded={catOpenGroup === 'income'}
-                        onClick={() => setCatOpenGroup((g) => (g === 'income' ? null : 'income'))}
+                        className="hy-picker-secondary-btn is-sm"
+                        onClick={() => persistCatChartIds([primaryCategory.id])}
                       >
-                        <span className="cat-tree-group-title">
-                          <span className="cat-tree-dot is-income" aria-hidden="true" />
-                          <span>دسته درآمد</span>
-                          <small>({toFaDigits(incomeCategories.length)})</small>
-                          {kind === 'income' && ids.length > 0 ? (
-                            <span className="cat-tree-sel-count is-income">{toFaDigits(ids.length)} انتخاب</span>
-                          ) : null}
-                        </span>
-                        <svg className="cat-tree-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="m6 9 6 6 6-6" />
-                        </svg>
+                        فقط اولی
                       </button>
-                      {catOpenGroup === 'income' ? (
-                        <div className="cat-tree-items">
-                          {incomeCategories.map((c) => {
-                            const isChecked = kind === 'income' && ids.includes(c.id)
-                            return (
-                              <button
-                                key={c.id}
-                                type="button"
-                                role="option"
-                                aria-selected={isChecked}
-                                className={`cat-tree-item is-multi${isChecked ? ' is-selected is-income' : ''}`}
-                                onClick={() => handleToggleChartCategory(c.id, 'income')}
-                              >
-                                <span className={`cat-tree-check${isChecked ? ' is-checked is-income' : ''}`} aria-hidden="true">
-                                  {isChecked ? '✓' : ''}
-                                </span>
-                                <span className="cat-tree-ico" aria-hidden="true">{c.icon}</span>
-                                <span className="cat-tree-item-label">{c.name}</span>
-                              </button>
-                            )
-                          })}
-                        </div>
-                      ) : null}
-                    </div>
-
-                    {/* Expense Accordion Group (SECOND) */}
-                    <div className="cat-tree-group">
-                      <button
-                        type="button"
-                        className={`cat-tree-group-btn is-expense${catOpenGroup === 'expense' ? ' is-open' : ''}`}
-                        aria-expanded={catOpenGroup === 'expense'}
-                        onClick={() => setCatOpenGroup((g) => (g === 'expense' ? null : 'expense'))}
-                      >
-                        <span className="cat-tree-group-title">
-                          <span className="cat-tree-dot is-expense" aria-hidden="true" />
-                          <span>دسته هزینه</span>
-                          <small>({toFaDigits(expenseCategories.length)})</small>
-                          {kind === 'expense' && ids.length > 0 ? (
-                            <span className="cat-tree-sel-count is-expense">{toFaDigits(ids.length)} انتخاب</span>
-                          ) : null}
-                        </span>
-                        <svg className="cat-tree-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="m6 9 6 6 6-6" />
-                        </svg>
-                      </button>
-                      {catOpenGroup === 'expense' ? (
-                        <div className="cat-tree-items">
-                          {expenseCategories.map((c) => {
-                            const isChecked = kind === 'expense' && ids.includes(c.id)
-                            return (
-                              <button
-                                key={c.id}
-                                type="button"
-                                role="option"
-                                aria-selected={isChecked}
-                                className={`cat-tree-item is-multi${isChecked ? ' is-selected is-expense' : ''}`}
-                                onClick={() => handleToggleChartCategory(c.id, 'expense')}
-                              >
-                                <span className={`cat-tree-check${isChecked ? ' is-checked is-expense' : ''}`} aria-hidden="true">
-                                  {isChecked ? '✓' : ''}
-                                </span>
-                                <span className="cat-tree-ico" aria-hidden="true">{c.icon}</span>
-                                <span className="cat-tree-item-label">{c.name}</span>
-                              </button>
-                            )
-                          })}
-                        </div>
-                      ) : null}
-                    </div>
-
-                    <div className="cat-tree-footer">
-                      <span className="cat-tree-footer-info">
-                        {toFaDigits(ids.length)} دسته {kind === 'income' ? 'درآمد' : 'هزینه'}
+                    ) : null
+                  }
+                  footer={
+                    <div className="hy-picker-footer-row">
+                      <span className="hy-picker-footer-meta">
+                        {toFaDigits(ids.length)} دسته {kind === 'income' ? 'درآمد' : 'هزینه'} انتخاب شده
                       </span>
-                      <div className="cat-tree-footer-actions">
-                        {ids.length > 1 ? (
-                          <button
-                            type="button"
-                            className="cat-tree-clear-btn"
-                            onClick={() => persistCatChartIds([primaryCategory.id])}
-                          >
-                            فقط اولی
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="cat-tree-done-btn"
-                          onClick={() => setCatMenuOpen(false)}
-                        >
-                          تأیید
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        className="hy-picker-done-btn"
+                        onClick={() => setCatMenuOpen(false)}
+                      >
+                        تأیید و بستن
+                      </button>
                     </div>
+                  }
+                >
+                  {/* Segmented kind switch: Income FIRST, Expense SECOND */}
+                  <div className="hy-picker-seg" role="tablist" aria-label="نوع دسته‌بندی">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={catOpenGroup === 'income'}
+                      className={`hy-picker-seg-btn is-income${catOpenGroup === 'income' ? ' is-active' : ''}`}
+                      onClick={() => setCatOpenGroup('income')}
+                    >
+                      <span className="cat-tree-dot is-income" aria-hidden="true" />
+                      <span>دسته درآمد ({toFaDigits(incomeCategories.length)})</span>
+                      {kind === 'income' && ids.length > 0 ? (
+                        <span className="hy-picker-seg-badge is-income">{toFaDigits(ids.length)}</span>
+                      ) : null}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={catOpenGroup === 'expense'}
+                      className={`hy-picker-seg-btn is-expense${catOpenGroup === 'expense' ? ' is-active' : ''}`}
+                      onClick={() => setCatOpenGroup('expense')}
+                    >
+                      <span className="cat-tree-dot is-expense" aria-hidden="true" />
+                      <span>دسته هزینه ({toFaDigits(expenseCategories.length)})</span>
+                      {kind === 'expense' && ids.length > 0 ? (
+                        <span className="hy-picker-seg-badge is-expense">{toFaDigits(ids.length)}</span>
+                      ) : null}
+                    </button>
                   </div>
-                ) : null}
+
+                  {catOpenGroup === 'income' ? (
+                    <div className="hy-picker-cat-grid" role="listbox" aria-multiselectable="true" aria-label="دسته‌های درآمد">
+                      {incomeCategories.map((c) => {
+                        const isChecked = kind === 'income' && ids.includes(c.id)
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isChecked}
+                            className={`hy-picker-cat-card is-income${isChecked ? ' is-selected' : ''}`}
+                            onClick={() => handleToggleChartCategory(c.id, 'income')}
+                          >
+                            <span className={`hy-picker-check-box is-income${isChecked ? ' is-checked' : ''}`} aria-hidden="true">
+                              {isChecked ? '✓' : ''}
+                            </span>
+                            <span className="hy-picker-cat-ico" aria-hidden="true">{c.icon}</span>
+                            <span className="hy-picker-cat-name">{c.name}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <div className="hy-picker-cat-grid" role="listbox" aria-multiselectable="true" aria-label="دسته‌های هزینه">
+                      {expenseCategories.map((c) => {
+                        const isChecked = kind === 'expense' && ids.includes(c.id)
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isChecked}
+                            className={`hy-picker-cat-card is-expense${isChecked ? ' is-selected' : ''}`}
+                            onClick={() => handleToggleChartCategory(c.id, 'expense')}
+                          >
+                            <span className={`hy-picker-check-box is-expense${isChecked ? ' is-checked' : ''}`} aria-hidden="true">
+                              {isChecked ? '✓' : ''}
+                            </span>
+                            <span className="hy-picker-cat-ico" aria-hidden="true">{c.icon}</span>
+                            <span className="hy-picker-cat-name">{c.name}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </LargePickerSheet>
               </div>
               <span className={`cat-chart-kind-tag ${kind}`}>
                 {isExpense ? 'هزینه' : 'درآمد'}
@@ -2769,31 +2726,23 @@ export function HomeDashboard({
             {cashflowPeriod === 'custom' ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0', fontSize: 12, flexWrap: 'wrap' }}>
                 <span>از ماه:</span>
-                <select
-                  className="cat-mini"
+                <OptionGridPickerButton
                   value={customStart}
-                  onChange={(e) => setCustomStart(Number(e.target.value))}
-                  style={{ padding: '4px 8px' }}
-                >
-                  {JALALI_MONTHS.map((m, idx) => (
-                    <option key={idx + 1} value={idx + 1}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
+                  options={JALALI_MONTHS.map((m, idx) => ({ value: idx + 1, label: m }))}
+                  onChange={(m) => setCustomStart(m)}
+                  title="شروع بازه (از ماه)"
+                  className="hy-month-select"
+                  columns={3}
+                />
                 <span>تا ماه:</span>
-                <select
-                  className="cat-mini"
+                <OptionGridPickerButton
                   value={customEnd}
-                  onChange={(e) => setCustomEnd(Number(e.target.value))}
-                  style={{ padding: '4px 8px' }}
-                >
-                  {JALALI_MONTHS.map((m, idx) => (
-                    <option key={idx + 1} value={idx + 1}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
+                  options={JALALI_MONTHS.map((m, idx) => ({ value: idx + 1, label: m }))}
+                  onChange={(m) => setCustomEnd(m)}
+                  title="پایان بازه (تا ماه)"
+                  className="hy-month-select"
+                  columns={3}
+                />
               </div>
             ) : null}
 

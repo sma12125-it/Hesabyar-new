@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
 import {
   DEFAULT_KPI_INFLOW_SOURCES,
   DEFAULT_MONTHLY_OBLIGATION_SOURCES,
@@ -10,6 +9,7 @@ import {
   type MonthlyObligationSource,
 } from '../lib/monthlyObligations'
 import { toFaDigits } from '../lib/money'
+import { LargePickerSheet } from './LargePickerSheet'
 
 const SOURCE_TONE: Record<MonthlyObligationSource, string> = {
   installments: '#0d9488',
@@ -24,20 +24,11 @@ const INCOME_SOURCE_TONE: Record<KpiIncomeSource, string> = {
   receivableCheques: '#0ea5e9',
 }
 
-interface PopoverPos {
-  top: number
-  left: number
-  width: number
-  maxHeight: number
-  transformOrigin: string
-}
-
 export function MonthlyObligationFilterButton({
   sources,
   onChange,
   incomeSources,
   onIncomeChange,
-  align = 'left',
   title = 'اقلام محاسبه ماهانه',
 }: {
   sources: MonthlyObligationSource[]
@@ -48,9 +39,6 @@ export function MonthlyObligationFilterButton({
   title?: string
 }) {
   const [open, setOpen] = useState(false)
-  const btnRef = useRef<HTMLButtonElement | null>(null)
-  const popRef = useRef<HTMLDivElement | null>(null)
-  const [pos, setPos] = useState<PopoverPos | null>(null)
   const showIncomeGroup = Boolean(incomeSources && onIncomeChange)
   const activeIncomeSources = incomeSources ?? DEFAULT_KPI_INFLOW_SOURCES
   const isCustom = !isDefaultObligationSources(sources) || activeIncomeSources.length > 0
@@ -69,74 +57,6 @@ export function MonthlyObligationFilterButton({
     onIncomeChange(next)
   }
 
-  const updatePosition = useCallback(() => {
-    const btn = btnRef.current
-    if (!btn || typeof window === 'undefined') return
-    const rect = btn.getBoundingClientRect()
-    const vw = window.innerWidth
-    const vh = window.innerHeight
-    const pad = 12
-    const width = Math.min(showIncomeGroup ? 270 : 252, vw - pad * 2)
-    const estHeight = showIncomeGroup ? 410 : 250
-
-    // Prefer aligning to button edge, then strictly clamp inside viewport
-    let left = align === 'right' ? rect.right - width : rect.left
-    left = Math.max(pad, Math.min(vw - width - pad, left))
-
-    const spaceBelow = vh - rect.bottom - pad
-    const spaceAbove = rect.top - pad
-    let top: number
-    let maxHeight: number
-    let originY = 'top'
-
-    if (spaceBelow >= estHeight || spaceBelow >= spaceAbove) {
-      top = Math.min(vh - pad - 120, rect.bottom + 8)
-      maxHeight = Math.max(180, vh - top - pad)
-      originY = 'top'
-    } else {
-      const targetH = Math.min(estHeight, spaceAbove - 8)
-      maxHeight = Math.max(180, targetH)
-      top = Math.max(pad, rect.top - maxHeight - 8)
-      originY = 'bottom'
-    }
-
-    const btnCenterX = rect.left + rect.width / 2
-    const originX = btnCenterX - left < width / 2 ? 'left' : 'right'
-
-    setPos({
-      top: Math.round(top),
-      left: Math.round(left),
-      width: Math.round(width),
-      maxHeight: Math.round(maxHeight),
-      transformOrigin: `${originY} ${originX}`,
-    })
-  }, [align, showIncomeGroup])
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPos(null)
-      return
-    }
-    updatePosition()
-  }, [open, updatePosition])
-
-  useEffect(() => {
-    if (!open) return
-    const onResize = () => updatePosition()
-    const onScroll = () => updatePosition()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('resize', onResize)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('resize', onResize)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open, updatePosition])
-
   return (
     <div
       className="home-controls-anchor"
@@ -144,14 +64,13 @@ export function MonthlyObligationFilterButton({
       onClick={(e) => e.stopPropagation()}
     >
       <button
-        ref={btnRef}
         type="button"
         className={`chq-filter-btn is-icon-only is-compact${isCustom || open ? ' is-active' : ''}`}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`فیلتر ${title}`}
         title={showIncomeGroup ? `انتخاب ${title} (طلب، چک، اقساط، بدهی)` : `انتخاب ${title} (اقساط، بدهی، چک)`}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpen(true)}
       >
         <svg
           width="15"
@@ -171,111 +90,116 @@ export function MonthlyObligationFilterButton({
         ) : null}
       </button>
 
-      {open && typeof document !== 'undefined'
-        ? createPortal(
-            <>
-              <div
-                className="hy-obl-portal-scrim"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setOpen(false)
-                }}
-                aria-hidden="true"
-              />
-              <div
-                ref={popRef}
-                className="hy-obl-portal-popover chq-filter-popover"
-                role="menu"
-                aria-label={`انتخاب ${title}`}
-                dir="rtl"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => e.stopPropagation()}
-                style={
-                  pos
-                    ? {
-                        top: `${pos.top}px`,
-                        left: `${pos.left}px`,
-                        width: `${pos.width}px`,
-                        maxHeight: `${pos.maxHeight}px`,
-                        transformOrigin: pos.transformOrigin,
-                      }
-                    : { visibility: 'hidden' }
-                }
-              >
-                <div className="chq-filter-head">
-                  <span>{title}</span>
-                  {isCustom ? (
-                    <button
-                      type="button"
-                      className="chq-filter-reset"
-                      onClick={() => {
-                        onChange([...DEFAULT_MONTHLY_OBLIGATION_SOURCES])
-                        onIncomeChange?.([...DEFAULT_KPI_INFLOW_SOURCES])
-                      }}
-                    >
-                      پیش‌فرض
-                    </button>
-                  ) : null}
-                </div>
-
-                <div className="chq-filter-scroll">
-                  {showIncomeGroup ? (
-                    <>
-                      <div className="chq-filter-group-label is-income-group">منابع افزاینده درآمد (دارایی ناخالص)</div>
-                      {KPI_INFLOW_SOURCE_META.map((opt) => {
-                        const checked = activeIncomeSources.includes(opt.key)
-                        return (
-                          <label
-                            key={opt.key}
-                            className={`chq-check-item${checked ? ' is-checked' : ''}`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleIncome(opt.key)}
-                            />
-                            <span
-                              className="chq-check-dot"
-                              style={{ background: INCOME_SOURCE_TONE[opt.key] }}
-                              aria-hidden="true"
-                            />
-                            <span className="chq-check-label">{opt.label}</span>
-                          </label>
-                        )
-                      })}
-                      <div className="chq-filter-divider" />
-                    </>
-                  ) : null}
-
-                  <div className="chq-filter-group-label">منابع کسر از درآمد (تعهدات / خروجی)</div>
-                  {MONTHLY_OBLIGATION_SOURCE_META.map((opt) => {
-                    const checked = sources.includes(opt.key)
-                    return (
-                      <label
-                        key={opt.key}
-                        className={`chq-check-item${checked ? ' is-checked' : ''}`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggle(opt.key)}
-                        />
-                        <span
-                          className="chq-check-dot"
-                          style={{ background: SOURCE_TONE[opt.key] }}
-                          aria-hidden="true"
-                        />
-                        <span className="chq-check-label">{opt.label}</span>
-                      </label>
-                    )
-                  })}
-                </div>
+      <LargePickerSheet
+        open={open}
+        title={title}
+        subtitle={
+          showIncomeGroup
+            ? 'مواردی که در محاسبه دارایی ناخالص و خالص لحاظ می‌شوند را انتخاب کنید'
+            : 'اقلام تعهدات ماهانه را انتخاب کنید'
+        }
+        onClose={() => setOpen(false)}
+        headerExtra={
+          isCustom ? (
+            <button
+              type="button"
+              className="hy-picker-secondary-btn is-sm"
+              onClick={() => {
+                onChange([...DEFAULT_MONTHLY_OBLIGATION_SOURCES])
+                onIncomeChange?.([...DEFAULT_KPI_INFLOW_SOURCES])
+              }}
+            >
+              پیش‌فرض
+            </button>
+          ) : null
+        }
+        footer={
+          <div className="hy-picker-footer-row">
+            <span className="hy-picker-footer-meta">
+              {badgeCount > 0 ? `${toFaDigits(badgeCount)} مورد انتخاب شده` : 'هیچ موردی انتخاب نشده'}
+            </span>
+            <button
+              type="button"
+              className="hy-picker-done-btn"
+              onClick={() => setOpen(false)}
+            >
+              تأیید و بستن
+            </button>
+          </div>
+        }
+      >
+        <div className="hy-picker-filter-sections">
+          {showIncomeGroup ? (
+            <section className="hy-picker-filter-section">
+              <div className="hy-picker-section-head is-income">
+                <span className="hy-picker-section-dot is-income" aria-hidden="true" />
+                <span>منابع افزاینده درآمد (دارایی ناخالص)</span>
               </div>
-            </>,
-            document.body,
-          )
-        : null}
+              <div className="hy-picker-filter-list">
+                {KPI_INFLOW_SOURCE_META.map((opt) => {
+                  const checked = activeIncomeSources.includes(opt.key)
+                  const tone = INCOME_SOURCE_TONE[opt.key]
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={checked}
+                      className={`hy-picker-check-card is-income${checked ? ' is-checked' : ''}`}
+                      onClick={() => toggleIncome(opt.key)}
+                    >
+                      <span
+                        className="hy-picker-check-box"
+                        style={checked ? { background: tone, borderColor: tone } : undefined}
+                        aria-hidden="true"
+                      >
+                        {checked ? '✓' : ''}
+                      </span>
+                      <span className="hy-picker-check-ico" aria-hidden="true">{opt.icon}</span>
+                      <span className="hy-picker-check-label">{opt.label}</span>
+                      <span className="hy-picker-check-dot" style={{ background: tone }} aria-hidden="true" />
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          <section className="hy-picker-filter-section">
+            <div className="hy-picker-section-head is-expense">
+              <span className="hy-picker-section-dot is-expense" aria-hidden="true" />
+              <span>منابع کسر از درآمد (تعهدات / خروجی)</span>
+            </div>
+            <div className="hy-picker-filter-list">
+              {MONTHLY_OBLIGATION_SOURCE_META.map((opt) => {
+                const checked = sources.includes(opt.key)
+                const tone = SOURCE_TONE[opt.key]
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={checked}
+                    className={`hy-picker-check-card is-outflow${checked ? ' is-checked' : ''}`}
+                    onClick={() => toggle(opt.key)}
+                  >
+                    <span
+                      className="hy-picker-check-box"
+                      style={checked ? { background: tone, borderColor: tone } : undefined}
+                      aria-hidden="true"
+                    >
+                      {checked ? '✓' : ''}
+                    </span>
+                    <span className="hy-picker-check-ico" aria-hidden="true">{opt.icon}</span>
+                    <span className="hy-picker-check-label">{opt.label}</span>
+                    <span className="hy-picker-check-dot" style={{ background: tone }} aria-hidden="true" />
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        </div>
+      </LargePickerSheet>
     </div>
   )
 }

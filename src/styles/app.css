@@ -23005,3 +23005,688 @@ html[data-theme="cyber-neon"] .dng-modal-body {
   unicode-bidi: isolate;
   display: inline-block;
 }
+
+/* ═══════════════ Large Touch-Friendly Modal Picker Sheets (Home Menus) ═══════════════ */
+.hy-picker-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.hy-picker-trigger-chev {
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.hy-picker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  animation: hyPickerFadeIn 0.18s ease-out;
+}
+
+@keyframes hyPickerFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes hyPickerSlideUp {
+  from {
+    opacity: 0.6;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hy-picker-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 90dvh;
+  background: var(--hy-surface, #ffffff);
+  color: var(--hy-text, #0f172a);
+  border-radius: 26px 26px 0 0;
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 -16px 48px rgba(15, 23, 42, 0.24);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  animation: hyPickerSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.hy-picker-sheet.is-compact {
+  max-height: 76dvh;
+}
+
+.hy-picker-handle {
+  width: 42px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.45);
+  margin: 10px auto 4px;
+  flex-shrink: 0;
+}
+
+.hy-picker-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  flex-shrink: 0;
+}
+
+.hy-picker-title-wrap {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.hy-picker-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--hy-text, #0f172a);
+  line-height: 1.35;
+}
+
+.hy-picker-subtitle {
+  margin: 3px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--hy-text-secondary, #64748b);
+  line-height: 1.4;
+}
+
+.hy-picker-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.hy-picker-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--hy-text, #334155);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.hy-picker-close:active {
+  transform: scale(0.92);
+}
+
+.hy-picker-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hy-picker-footer {
+  flex-shrink: 0;
+  padding: 12px 16px 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+  background: var(--hy-surface-2, #f8fafc);
+}
+
+.hy-picker-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hy-picker-footer-meta {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--hy-text-secondary, #475569);
+}
+
+.hy-picker-done-btn {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--hy-accent, var(--hy-teal, #0d9488));
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--hy-accent, var(--hy-teal, #0d9488)) 30%, transparent);
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.hy-picker-done-btn:active {
+  transform: scale(0.96);
+}
+
+.hy-picker-secondary-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(148, 163, 184, 0.08);
+  color: var(--hy-text, #334155);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.hy-picker-secondary-btn.is-sm {
+  min-height: 34px;
+  padding: 0 11px;
+}
+
+/* Segmented tabs inside category picker */
+.hy-picker-seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 5px;
+  border-radius: 16px;
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.hy-picker-seg-btn {
+  min-height: 44px;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--hy-text-secondary, #475569);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.hy-picker-seg-btn.is-active {
+  background: var(--hy-surface, #ffffff);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+}
+
+.hy-picker-seg-btn.is-active.is-income {
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.34);
+}
+
+.hy-picker-seg-btn.is-active.is-expense {
+  color: #b91c1c;
+  border-color: rgba(239, 68, 68, 0.32);
+}
+
+.hy-picker-seg-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hy-picker-seg-badge.is-income {
+  background: rgba(16, 185, 129, 0.16);
+  color: #047857;
+}
+
+.hy-picker-seg-badge.is-expense {
+  background: rgba(239, 68, 68, 0.16);
+  color: #b91c1c;
+}
+
+/* Spacious category multi-select grid */
+.hy-picker-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 520px) {
+  .hy-picker-cat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.hy-picker-cat-card {
+  min-height: 54px;
+  padding: 10px 11px;
+  border-radius: 15px;
+  border: 1.5px solid rgba(148, 163, 184, 0.24);
+  background: var(--hy-surface-2, rgba(248, 250, 252, 0.85));
+  color: var(--hy-text, #0f172a);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: right;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.hy-picker-cat-card:active {
+  transform: scale(0.97);
+}
+
+.hy-picker-cat-card.is-selected.is-income {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #065f46;
+}
+
+.hy-picker-cat-card.is-selected.is-expense {
+  background: rgba(239, 68, 68, 0.11);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #991b1b;
+}
+
+.hy-picker-cat-ico {
+  font-size: 19px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.hy-picker-cat-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.hy-picker-check-box {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1.8px solid rgba(148, 163, 184, 0.55);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 22px;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  color: #ffffff;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.hy-picker-check-box.is-checked.is-income {
+  background: var(--hy-income, #10b981);
+  border-color: var(--hy-income, #10b981);
+}
+
+.hy-picker-check-box.is-checked.is-expense {
+  background: var(--hy-expense, #ef4444);
+  border-color: var(--hy-expense, #ef4444);
+}
+
+/* Filter sections & large checkbox cards */
+.hy-picker-filter-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hy-picker-filter-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hy-picker-section-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 0 2px;
+}
+
+.hy-picker-section-head.is-income {
+  color: #059669;
+}
+
+.hy-picker-section-head.is-expense {
+  color: var(--hy-text-secondary, #475569);
+}
+
+.hy-picker-section-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.hy-picker-section-dot.is-income {
+  background: #10b981;
+}
+
+.hy-picker-section-dot.is-expense {
+  background: #f59e0b;
+}
+
+.hy-picker-filter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hy-picker-check-card {
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(148, 163, 184, 0.25);
+  background: var(--hy-surface-2, rgba(248, 250, 252, 0.85));
+  color: var(--hy-text, #0f172a);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: right;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.hy-picker-check-card:active {
+  transform: scale(0.98);
+}
+
+.hy-picker-check-card.is-checked.is-income {
+  background: rgba(16, 185, 129, 0.11);
+  border-color: rgba(16, 185, 129, 0.5);
+}
+
+.hy-picker-check-card.is-checked.is-outflow {
+  background: rgba(13, 148, 136, 0.1);
+  border-color: rgba(13, 148, 136, 0.45);
+}
+
+.hy-picker-check-ico {
+  font-size: 20px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.hy-picker-check-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hy-picker-check-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* Month / Year / Range Option Grid */
+.hy-picker-opt-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.hy-picker-opt-grid.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.hy-picker-opt-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.hy-picker-opt-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.hy-picker-opt-btn {
+  min-height: 52px;
+  padding: 10px 8px;
+  border-radius: 15px;
+  border: 1.5px solid rgba(148, 163, 184, 0.25);
+  background: var(--hy-surface-2, rgba(248, 250, 252, 0.85));
+  color: var(--hy-text, #0f172a);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.hy-picker-opt-btn:active {
+  transform: scale(0.95);
+}
+
+.hy-picker-opt-btn.is-selected {
+  background: var(--hy-accent, var(--hy-teal, #0d9488));
+  border-color: var(--hy-accent, var(--hy-teal, #0d9488));
+  color: #ffffff;
+  font-weight: 800;
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--hy-accent, var(--hy-teal, #0d9488)) 28%, transparent);
+}
+
+.hy-picker-opt-sub {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+@media (min-width: 640px) {
+  .hy-picker-overlay {
+    align-items: center;
+    padding: 20px;
+  }
+  .hy-picker-sheet {
+    border-radius: 24px;
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    max-height: 84vh;
+    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.3);
+  }
+  .hy-picker-handle {
+    display: none;
+  }
+}
+
+/* Dark theme overrides for LargePickerSheet */
+html[data-theme='dark'] .hy-picker-sheet,
+html[data-theme='dark-obsidian'] .hy-picker-sheet,
+html[data-theme='classic-navy'] .hy-picker-sheet,
+html[data-theme='emerald-gold'] .hy-picker-sheet,
+html[data-theme='cyber-neon'] .hy-picker-sheet {
+  background: #131c2e;
+  color: #f1f5f9;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme='dark'] .hy-picker-title,
+html[data-theme='dark-obsidian'] .hy-picker-title,
+html[data-theme='classic-navy'] .hy-picker-title,
+html[data-theme='emerald-gold'] .hy-picker-title,
+html[data-theme='cyber-neon'] .hy-picker-title {
+  color: #f8fafc;
+}
+
+html[data-theme='dark'] .hy-picker-subtitle,
+html[data-theme='dark-obsidian'] .hy-picker-subtitle,
+html[data-theme='classic-navy'] .hy-picker-subtitle,
+html[data-theme='emerald-gold'] .hy-picker-subtitle,
+html[data-theme='cyber-neon'] .hy-picker-subtitle,
+html[data-theme='dark'] .hy-picker-footer-meta,
+html[data-theme='dark-obsidian'] .hy-picker-footer-meta,
+html[data-theme='classic-navy'] .hy-picker-footer-meta,
+html[data-theme='emerald-gold'] .hy-picker-footer-meta,
+html[data-theme='cyber-neon'] .hy-picker-footer-meta {
+  color: #94a3b8;
+}
+
+html[data-theme='dark'] .hy-picker-footer,
+html[data-theme='dark-obsidian'] .hy-picker-footer,
+html[data-theme='classic-navy'] .hy-picker-footer,
+html[data-theme='emerald-gold'] .hy-picker-footer,
+html[data-theme='cyber-neon'] .hy-picker-footer {
+  background: rgba(15, 23, 42, 0.92);
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme='dark'] .hy-picker-close,
+html[data-theme='dark-obsidian'] .hy-picker-close,
+html[data-theme='classic-navy'] .hy-picker-close,
+html[data-theme='emerald-gold'] .hy-picker-close,
+html[data-theme='cyber-neon'] .hy-picker-close,
+html[data-theme='dark'] .hy-picker-secondary-btn,
+html[data-theme='dark-obsidian'] .hy-picker-secondary-btn,
+html[data-theme='classic-navy'] .hy-picker-secondary-btn,
+html[data-theme='emerald-gold'] .hy-picker-secondary-btn,
+html[data-theme='cyber-neon'] .hy-picker-secondary-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .hy-picker-seg,
+html[data-theme='dark-obsidian'] .hy-picker-seg,
+html[data-theme='classic-navy'] .hy-picker-seg,
+html[data-theme='emerald-gold'] .hy-picker-seg,
+html[data-theme='cyber-neon'] .hy-picker-seg {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme='dark'] .hy-picker-seg-btn.is-active,
+html[data-theme='dark-obsidian'] .hy-picker-seg-btn.is-active,
+html[data-theme='classic-navy'] .hy-picker-seg-btn.is-active,
+html[data-theme='emerald-gold'] .hy-picker-seg-btn.is-active,
+html[data-theme='cyber-neon'] .hy-picker-seg-btn.is-active {
+  background: #1e293b;
+}
+
+html[data-theme='dark'] .hy-picker-seg-btn.is-active.is-income,
+html[data-theme='dark-obsidian'] .hy-picker-seg-btn.is-active.is-income,
+html[data-theme='classic-navy'] .hy-picker-seg-btn.is-active.is-income,
+html[data-theme='emerald-gold'] .hy-picker-seg-btn.is-active.is-income,
+html[data-theme='cyber-neon'] .hy-picker-seg-btn.is-active.is-income {
+  color: #6ee7b7;
+}
+
+html[data-theme='dark'] .hy-picker-seg-btn.is-active.is-expense,
+html[data-theme='dark-obsidian'] .hy-picker-seg-btn.is-active.is-expense,
+html[data-theme='classic-navy'] .hy-picker-seg-btn.is-active.is-expense,
+html[data-theme='emerald-gold'] .hy-picker-seg-btn.is-active.is-expense,
+html[data-theme='cyber-neon'] .hy-picker-seg-btn.is-active.is-expense {
+  color: #fca5a5;
+}
+
+html[data-theme='dark'] .hy-picker-cat-card,
+html[data-theme='dark-obsidian'] .hy-picker-cat-card,
+html[data-theme='classic-navy'] .hy-picker-cat-card,
+html[data-theme='emerald-gold'] .hy-picker-cat-card,
+html[data-theme='cyber-neon'] .hy-picker-cat-card,
+html[data-theme='dark'] .hy-picker-check-card,
+html[data-theme='dark-obsidian'] .hy-picker-check-card,
+html[data-theme='classic-navy'] .hy-picker-check-card,
+html[data-theme='emerald-gold'] .hy-picker-check-card,
+html[data-theme='cyber-neon'] .hy-picker-check-card,
+html[data-theme='dark'] .hy-picker-opt-btn,
+html[data-theme='dark-obsidian'] .hy-picker-opt-btn,
+html[data-theme='classic-navy'] .hy-picker-opt-btn,
+html[data-theme='emerald-gold'] .hy-picker-opt-btn,
+html[data-theme='cyber-neon'] .hy-picker-opt-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f1f5f9;
+}
+
+html[data-theme='dark'] .hy-picker-cat-card.is-selected.is-income,
+html[data-theme='dark-obsidian'] .hy-picker-cat-card.is-selected.is-income,
+html[data-theme='classic-navy'] .hy-picker-cat-card.is-selected.is-income,
+html[data-theme='emerald-gold'] .hy-picker-cat-card.is-selected.is-income,
+html[data-theme='cyber-neon'] .hy-picker-cat-card.is-selected.is-income,
+html[data-theme='dark'] .hy-picker-check-card.is-checked.is-income,
+html[data-theme='dark-obsidian'] .hy-picker-check-card.is-checked.is-income,
+html[data-theme='classic-navy'] .hy-picker-check-card.is-checked.is-income,
+html[data-theme='emerald-gold'] .hy-picker-check-card.is-checked.is-income,
+html[data-theme='cyber-neon'] .hy-picker-check-card.is-checked.is-income {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #a7f3d0;
+}
+
+html[data-theme='dark'] .hy-picker-cat-card.is-selected.is-expense,
+html[data-theme='dark-obsidian'] .hy-picker-cat-card.is-selected.is-expense,
+html[data-theme='classic-navy'] .hy-picker-cat-card.is-selected.is-expense,
+html[data-theme='emerald-gold'] .hy-picker-cat-card.is-selected.is-expense,
+html[data-theme='cyber-neon'] .hy-picker-cat-card.is-selected.is-expense {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+html[data-theme='dark'] .hy-picker-check-card.is-checked.is-outflow,
+html[data-theme='dark-obsidian'] .hy-picker-check-card.is-checked.is-outflow,
+html[data-theme='classic-navy'] .hy-picker-check-card.is-checked.is-outflow,
+html[data-theme='emerald-gold'] .hy-picker-check-card.is-checked.is-outflow,
+html[data-theme='cyber-neon'] .hy-picker-check-card.is-checked.is-outflow {
+  background: rgba(20, 184, 166, 0.2);
+  border-color: rgba(45, 212, 191, 0.5);
+  color: #99f6e4;
+}
+
+html[data-theme='dark'] .hy-picker-section-head.is-income,
+html[data-theme='dark-obsidian'] .hy-picker-section-head.is-income,
+html[data-theme='classic-navy'] .hy-picker-section-head.is-income,
+html[data-theme='emerald-gold'] .hy-picker-section-head.is-income,
+html[data-theme='cyber-neon'] .hy-picker-section-head.is-income {
+  color: #6ee7b7;
+}
+
+html[data-theme='dark'] .hy-picker-section-head.is-expense,
+html[data-theme='dark-obsidian'] .hy-picker-section-head.is-expense,
+html[data-theme='classic-navy'] .hy-picker-section-head.is-expense,
+html[data-theme='emerald-gold'] .hy-picker-section-head.is-expense,
+html[data-theme='cyber-neon'] .hy-picker-section-head.is-expense {
+  color: #cbd5e1;
+}
