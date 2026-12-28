@@ -16,20 +16,18 @@ export function DongMemberShare({ event, participant }: { event: DongEvent; part
   if (guest) {
     if (!link) return null
     return (
-      <div className="share-note">
-        متصل به شناسه <b>{link.handle}</b>
+      <div className="dng-helper">
+        متصل به <b>@{link.handle}</b>
         {link.displayName ? ` · ${link.displayName}` : ''}
       </div>
     )
   }
 
-  // Creator / owner does not need to enter a handle
   const isOwnerUser = !guest && (participant.id === event.participants[0]?.id || participant.name.trim() === 'من')
   if (isOwnerUser) {
     return (
-      <div className="dng-owner-pill">
-        <span>شما (سازنده رویداد)</span>
-        <span style={{ fontSize: 11, opacity: 0.78, fontWeight: 500 }}>· نیازی به اتصال شناسه نیست</span>
+      <div className="dng-helper" style={{ fontSize: 11.5 }}>
+        شما · سازنده رویداد
       </div>
     )
   }
@@ -101,11 +99,11 @@ export function DongMemberShare({ event, participant }: { event: DongEvent; part
     <div className="share-handle-row">
       {link ? (
         <>
-          <span className="dng-badge is-info" style={{ fontSize: 11.5 }}>
+          <span className="dng-helper" style={{ flex: 1, fontSize: 12 }}>
             @{link.handle}
             {link.displayName ? ` · ${link.displayName}` : ''}
           </span>
-          <button className="dng-ghost-btn is-danger" type="button" disabled={busy} onClick={() => void revoke()}>
+          <button className="dng-link-btn is-danger" type="button" disabled={busy} onClick={() => void revoke()}>
             قطع دسترسی
           </button>
         </>
@@ -114,7 +112,7 @@ export function DongMemberShare({ event, participant }: { event: DongEvent; part
           <input
             className="field-input"
             value={handle}
-            placeholder="User ID یا شناسه @handle عضو"
+            placeholder="User ID یا شناسه @handle"
             aria-label={`شناسه حسابیار ${participant.name}`}
             onChange={(e) => setHandle(e.target.value)}
             onKeyDown={(e) => {
@@ -124,7 +122,7 @@ export function DongMemberShare({ event, participant }: { event: DongEvent; part
               }
             }}
           />
-          <button className="dng-ghost-btn is-accent" type="button" disabled={busy || !handle.trim()} onClick={() => void connect()}>
+          <button className="dng-link-btn" type="button" disabled={busy || !handle.trim()} onClick={() => void connect()}>
             {busy ? '…' : 'اتصال'}
           </button>
         </>

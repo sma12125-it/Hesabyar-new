@@ -22,6 +22,8 @@ import { todayIso } from '../lib/iso'
 import { useExtras } from '../store/Extras'
 import type { DongEvent, DongExpenseItem, DongPendingApproval } from '../types'
 
+type DetailTab = 'settle' | 'expenses' | 'members'
+
 export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }) {
   const { id: urlDongId } = useParams()
   const {
@@ -42,9 +44,14 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
 
   const [dongFilter, setDongFilter] = useState<'active' | 'settled'>('active')
   const [selectedDongId, setSelectedDongId] = useState<string | null>(null)
+  const [detailTab, setDetailTab] = useState<DetailTab>('settle')
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+
   const [isCreateDongOpen, setIsCreateDongOpen] = useState(false)
-  const [isExpenseListModalOpen, setIsExpenseListModalOpen] = useState(false)
   const [expenseSearchQuery, setExpenseSearchQuery] = useState('')
+  const [expensePayerFilter, setExpensePayerFilter] = useState<string>('all')
+  const [expandedExpenseIds, setExpandedExpenseIds] = useState<Set<string>>(new Set())
+
   const [dongTitle, setDongTitle] = useState('')
   const [dongMemberInput, setDongMemberInput] = useState('')
   const [dongMembers, setDongMembers] = useState<string[]>(['من'])
@@ -70,7 +77,40 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
     return () => window.removeEventListener('hy:open-create-dong', handleOpen)
   }, [])
 
-  // Selected Dong detail view states
+  // Close overflow action menu on outside click / Escape
+  useEffect(() => {
+    if (!openMenuId) return
+    const close = () => setOpenMenuId(null)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuId(null)
+    }
+    document.addEventListener('click', close)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('click', close)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [openMenuId])
+
+  // Sync URL param with selectedDongId
+  useEffect(() => {
+    if (urlDongId && selectedDongId !== urlDongId) {
+      if (dongEvents.some((d) => d.id === urlDongId)) {
+        setSelectedDongId(urlDongId)
+      }
+    }
+  }, [urlDongId, selectedDongId, dongEvents])
+
+  // Reset detail view filters when switching event
+  useEffect(() => {
+    setDetailTab('settle')
+    setExpenseSearchQuery('')
+    setExpensePayerFilter('all')
+    setExpandedExpenseIds(new Set())
+    setExpandedGroupIds(new Set())
+    setOpenMenuId(null)
+  }, [selectedDongId])
+
   const selectedDongEvent = useMemo(
     () => (selectedDongId ? dongEvents.find((d) => d.id === selectedDongId) : null),
     [dongEvents, selectedDongId]
@@ -88,7 +128,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
     return dongSummary.transfers
   }, [dongSummary, settlementViewMode, selectedDongEvent])
 
-  // Dong Modals & Grouping UI State
+  // Modals & Grouping UI State
   const [isDongExpenseModalOpen, setIsDongExpenseModalOpen] = useState(false)
   const [isDongMembersAndGroupsModalOpen, setIsDongMembersAndGroupsModalOpen] = useState(false)
   const [membersModalTab, setMembersModalTab] = useState<'members' | 'groups' | 'madre'>('members')
@@ -132,7 +172,6 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
     }
   }
 
-  // Automatic balanced distribution for "تقسیم دستی"
   const recalculateManualDistribution = (
     totalUnits: number,
     splits: string[],
@@ -170,7 +209,6 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
 
   const canUserEditExpense = (exp: DongExpenseItem): boolean => {
     if (!selectedDongEvent) return false
-    // If current device is trip owner (not a shared member), full admin rights
     if (selectedDongEvent.shareRole !== 'member') return true
 
     const currentUserId = userProfile?.handle ? `@${userProfile.handle}` : 'me'
@@ -188,7 +226,6 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
     return false
   }
 
-  // Handle total amount change in expense form
   const handleExpenseAmountChange = (rawText: string) => {
     const formatted = formatSeparatedNumber(rawText)
     setNewExpAmount(formatted)
@@ -200,7 +237,6 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
     }
   }
 
-  // Reset custom amounts back to equal distribution
   const resetCustomAmountsToEqual = () => {
     if (!selectedDongEvent) return
     const splits = newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((p) => p.id)
@@ -210,7 +246,6 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
     setNewExpCustomAmounts(balanced)
   }
 
-  // Handle individual user manual amount change
   const handleUserCustomAmountChange = (participantId: string, val: string) => {
     const formatted = formatSeparatedNumber(val)
     const splits = selectedDongEvent
@@ -239,15 +274,6 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
     }
   }
 
-
-  // If URL param is set, sync it with selectedDongId
-  if (urlDongId && selectedDongId !== urlDongId) {
-    const exists = dongEvents.some((d) => d.id === urlDongId)
-    if (exists) {
-      setSelectedDongId(urlDongId)
-    }
-  }
-
   const renderSignedMoney = (amount: number, showPlus = false) => {
     const absText = formatMoney(Math.abs(amount), false)
     const sign = amount < -5 ? '−' : showPlus && amount > 5 ? '+' : ''
@@ -261,6 +287,14 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
   const activeCount = dongEvents.filter((d) => !d.settled).length
   const settledCount = dongEvents.filter((d) => d.settled).length
   const filteredDongEvents = dongEvents.filter((d) => (dongFilter === 'active' ? !d.settled : d.settled))
+
+  const openCreateModal = () => {
+    setDongTitle('')
+    setDongMembers(['من'])
+    setDongMemberInput('')
+    setEditingMemberIdx(null)
+    setIsCreateDongOpen(true)
+  }
 
   const openNewExpenseModal = () => {
     if (!selectedDongEvent) return
@@ -277,18 +311,99 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
     setIsDongExpenseModalOpen(true)
   }
 
+  const openEditExpenseModal = (exp: DongExpenseItem) => {
+    setEditingExpId(exp.id)
+    setNewExpTitle(exp.title)
+    const unitMultiplier = currencyUnit === 'IRT' ? 10 : 1
+    setNewExpAmount(formatSeparatedNumber(Math.round(exp.amount / unitMultiplier)))
+    setNewExpPayer(exp.paidById)
+    setNewExpSplits(exp.splitAmongIds)
+    setNewExpSplitMode(exp.splitMode || 'equal')
+    if (exp.customShares) {
+      const formattedMap: Record<string, string> = {}
+      for (const [uid, amt] of Object.entries(exp.customShares)) {
+        formattedMap[uid] = formatSeparatedNumber(Math.round(amt / unitMultiplier))
+      }
+      setNewExpCustomAmounts(formattedMap)
+      setManualEditedIds(new Set())
+    } else {
+      setNewExpCustomAmounts({})
+      setManualEditedIds(new Set())
+    }
+    setNewExpReceipt(isSafeReceiptImageUrl(exp.receiptPhoto) ? exp.receiptPhoto : undefined)
+    setNewExpReceiptError(null)
+    setIsDongExpenseModalOpen(true)
+  }
+
+  const closeExpenseModal = () => {
+    setIsDongExpenseModalOpen(false)
+    setEditingExpId(null)
+    setNewExpTitle('')
+    setNewExpAmount('')
+    setNewExpSplits([])
+    setNewExpCustomAmounts({})
+    setManualEditedIds(new Set())
+    setNewExpSplitMode('equal')
+    setNewExpReceipt(undefined)
+    setNewExpReceiptError(null)
+  }
+
+  // Derived expense filtering for inline ledger
+  const payerOptions = useMemo(() => {
+    if (!selectedDongEvent) return []
+    const ids = Array.from(new Set(selectedDongEvent.expenses.map((e) => e.paidById)))
+    return ids.map((id) => ({ id, label: dongPayerLabel(selectedDongEvent, id) }))
+  }, [selectedDongEvent])
+
+  const filteredExpenses = useMemo(() => {
+    if (!selectedDongEvent) return []
+    const q = expenseSearchQuery.trim()
+    return selectedDongEvent.expenses.filter((exp) => {
+      if (expensePayerFilter !== 'all' && exp.paidById !== expensePayerFilter) return false
+      if (q && !exp.title.includes(q)) return false
+      return true
+    })
+  }, [selectedDongEvent, expenseSearchQuery, expensePayerFilter])
+
+  const settledTransfersCount = activeDongTransfers.filter((t) => t.settled).length
+  const totalTransfersCount = activeDongTransfers.length
+  const settleProgressRatio = totalTransfersCount > 0 ? settledTransfersCount / totalTransfersCount : 1
+
+  const toggleGroupExpand = (id: string) => {
+    setExpandedGroupIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleExpenseExpand = (id: string) => {
+    setExpandedExpenseIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
   return (
-    <div className="app-scroll page-dong" onScroll={(e) => onScroll?.(e.currentTarget.scrollTop > 28)}>
-      {/* Unified Hesabyar Page Header */}
+    <div
+      className="app-scroll page-dong"
+      onScroll={(e) => {
+        onScroll?.(e.currentTarget.scrollTop > 28)
+        if (openMenuId) setOpenMenuId(null)
+      }}
+    >
       <AppPageHeader
         title="محاسبه دونگ و سفر"
-        subtitle="تقسیم هزینه‌های گروهی، تعیین مادرخرج، تراز حساب‌ها و تسویه بدهی‌ها"
+        subtitle="تقسیم هزینه‌های گروهی، تراز حساب‌ها و تسویه"
       />
 
-      <div>
-        {/* If NO event is selected: display sleek list of events and "+ رویداد جدید" button */}
+      <div className="dng-shell">
+        {/* ═══════════════ VIEW 1: CLEAN EVENTS LIST ═══════════════ */}
         {!selectedDongEvent ? (
-          <div>
+          <>
             <div className="dng-toolbar">
               <div className="dng-seg is-inline" role="tablist" aria-label="فیلتر رویدادهای دونگ">
                 <button
@@ -299,7 +414,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                   onClick={() => setDongFilter('active')}
                 >
                   <span>فعال</span>
-                  <span className="dng-seg-count">{toFaDigits(activeCount)}</span>
+                  <span className="dng-seg-num">{toFaDigits(activeCount)}</span>
                 </button>
                 <button
                   className={`dng-seg-btn${dongFilter === 'settled' ? ' is-active' : ''}`}
@@ -309,20 +424,11 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                   onClick={() => setDongFilter('settled')}
                 >
                   <span>تسویه‌شده</span>
-                  <span className="dng-seg-count">{toFaDigits(settledCount)}</span>
+                  <span className="dng-seg-num">{toFaDigits(settledCount)}</span>
                 </button>
               </div>
 
-              <button
-                className="dng-primary-btn"
-                type="button"
-                onClick={() => {
-                  setDongTitle('')
-                  setDongMembers(['من'])
-                  setDongMemberInput('')
-                  setIsCreateDongOpen(true)
-                }}
-              >
+              <button className="dng-primary-btn" type="button" onClick={openCreateModal}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
                   <path d="M12 5v14M5 12h14" />
                 </svg>
@@ -331,9 +437,9 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
             </div>
 
             {filteredDongEvents.length === 0 ? (
-              <div className="dng-empty-card">
+              <div className="dng-empty">
                 <div className="dng-empty-icon" aria-hidden="true">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
                     <circle cx="9" cy="7" r="4" />
                     <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
@@ -342,132 +448,129 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                 </div>
                 <p className="dng-empty-title">
                   {dongFilter === 'active'
-                    ? 'هیچ رویداد فعالی وجود ندارد'
-                    : 'رویداد تسویه‌شده‌ای موجود نیست'}
+                    ? 'هیچ رویداد فعالی ندارید'
+                    : 'رویداد تسویه‌شده‌ای نیست'}
                 </p>
                 <p className="dng-empty-sub">
                   {dongFilter === 'active'
-                    ? 'برای تقسیم هزینه‌های سفر، مهمانی یا خرید مشترک، اولین رویداد دونگ خود را بسازید.'
-                    : 'وقتی رویدادی را تسویه و پایان دهید، آرشیو آن در این بخش نگهداری می‌شود.'}
+                    ? 'برای تقسیم هزینه‌های سفر، مهمانی یا خرید مشترک، یک رویداد جدید بسازید.'
+                    : 'رویدادهایی که تسویه و بایگانی شوند در این بخش قرار می‌گیرند.'}
                 </p>
                 {dongFilter === 'active' ? (
-                  <button
-                    className="dng-primary-btn"
-                    type="button"
-                    style={{ marginTop: 6 }}
-                    onClick={() => {
-                      setDongTitle('')
-                      setDongMembers(['من'])
-                      setDongMemberInput('')
-                      setIsCreateDongOpen(true)
-                    }}
-                  >
-                    + ایجاد اولین رویداد دونگ
+                  <button className="dng-primary-btn" type="button" style={{ marginTop: 6 }} onClick={openCreateModal}>
+                    ایجاد اولین رویداد
                   </button>
                 ) : null}
               </div>
             ) : (
-              <div className="dng-events-grid">
+              <div className="dng-surface-card dng-surface-list">
                 {filteredDongEvents.map((evt) => {
                   const totalCost = evt.expenses.reduce((sum, e) => sum + e.amount, 0)
                   const groupCount = evt.groups?.length ?? 0
+                  const pendingCount = evt.pendingApprovals?.length ?? 0
+                  const isOwner = evt.shareRole !== 'member'
+                  const metaParts = [
+                    `${toFaDigits(evt.participants.length)} نفر`,
+                    groupCount > 0 ? `${toFaDigits(groupCount)} گروه` : null,
+                    evt.expenses.length > 0 ? `${toFaDigits(evt.expenses.length)} خرج` : 'بدون خرج',
+                    isMadreKharjEnabled(evt) ? 'مادرخرج' : null,
+                    !isOwner ? 'اشتراکی' : null,
+                  ].filter(Boolean)
+
                   return (
                     <article
                       key={evt.id}
-                      className={`dng-event-card${evt.settled ? ' is-settled' : ''}`}
+                      className={`dng-event-row${evt.settled ? ' is-settled' : ''}`}
                       onClick={() => setSelectedDongId(evt.id)}
                     >
-                      <div className="dng-event-head">
-                        <div className="dng-event-identity">
-                          <div className="dng-event-avatar" aria-hidden="true">
-                            {evt.settled ? (
-                              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M20 6 9 17l-5-5" />
-                              </svg>
-                            ) : (
-                              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                                <circle cx="9" cy="7" r="4" />
-                                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                              </svg>
-                            )}
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div className="dng-event-title">{evt.title}</div>
-                            <div className="dng-event-meta">
-                              {toFaDigits(evt.participants.length)} نفر
-                              {groupCount > 0 ? ` · ${toFaDigits(groupCount)} گروه` : ''}
-                              {evt.expenses.length > 0 ? ` · ${toFaDigits(evt.expenses.length)} خرج` : ''}
+                      <div className="dng-event-row-main">
+                        <div className="dng-event-icon" aria-hidden="true">
+                          {evt.settled ? (
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M20 6 9 17l-5-5" />
+                            </svg>
+                          ) : (
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                              <circle cx="9" cy="7" r="4" />
+                              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                            </svg>
+                          )}
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="dng-event-title">{evt.title}</div>
+                          <div className="dng-event-meta">{metaParts.join(' · ')}</div>
+                          {pendingCount > 0 ? (
+                            <div className="dng-event-warn">{toFaDigits(pendingCount)} درخواست در انتظار تأیید</div>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <div className="dng-event-row-end">
+                        <div className="dng-event-amount">{formatMoney(totalCost)}</div>
+
+                        <div className="dng-menu-wrap" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="dng-icon-btn"
+                            aria-label="گزینه‌های رویداد"
+                            aria-expanded={openMenuId === evt.id}
+                            onClick={() => setOpenMenuId((prev) => (prev === evt.id ? null : evt.id))}
+                          >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <circle cx="12" cy="5" r="1.8" />
+                              <circle cx="12" cy="12" r="1.8" />
+                              <circle cx="12" cy="19" r="1.8" />
+                            </svg>
+                          </button>
+
+                          {openMenuId === evt.id && (
+                            <div className="dng-menu-dropdown" role="menu">
+                              <button
+                                type="button"
+                                className="dng-menu-item"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuId(null)
+                                  setSelectedDongId(evt.id)
+                                }}
+                              >
+                                مشاهده و تسویه
+                              </button>
+                              {isOwner && (
+                                <button
+                                  type="button"
+                                  className="dng-menu-item"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setOpenMenuId(null)
+                                    void saveDongEvent({ ...evt, settled: !evt.settled, settledUpdatedAt: Date.now() })
+                                    notifyUser(evt.settled ? 'رویداد به حالت فعال برگشت' : 'رویداد پایان یافت و تسویه شد')
+                                  }}
+                                >
+                                  {evt.settled ? 'فعال‌سازی مجدد' : 'پایان و تسویه'}
+                                </button>
+                              )}
+                              {isOwner && (
+                                <button
+                                  type="button"
+                                  className="dng-menu-item is-danger"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setOpenMenuId(null)
+                                    if (confirm(`آیا از حذف رویداد «${evt.title}» اطمینان دارید؟`)) {
+                                      void deleteDongEvent(evt.id)
+                                      notifyUser('رویداد حذف شد')
+                                    }
+                                  }}
+                                >
+                                  حذف رویداد
+                                </button>
+                              )}
                             </div>
-                          </div>
+                          )}
                         </div>
-
-                        <div className="dng-event-total">
-                          <strong className="tabular-nums">{formatMoney(totalCost)}</strong>
-                          <small>جمع مخارج</small>
-                        </div>
-                      </div>
-
-                      <div className="dng-event-chips">
-                        <span className={`dng-badge${evt.settled ? ' is-income' : ' is-teal'}`}>
-                          {evt.settled ? '✓ تسویه‌شده' : 'در جریان'}
-                        </span>
-                        {isMadreKharjEnabled(evt) ? (
-                          <span className="dng-badge is-info">مادرخرج فعال</span>
-                        ) : null}
-                        {evt.shareRole === 'member' ? (
-                          <span className="dng-badge is-info">اشتراکی</span>
-                        ) : null}
-                        {evt.pendingApprovals && evt.pendingApprovals.length > 0 ? (
-                          <span className="dng-badge is-warn">
-                            {toFaDigits(evt.pendingApprovals.length)} در انتظار تأیید
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <div className="dng-event-actions" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          className="dng-secondary-btn"
-                          type="button"
-                          style={{ flex: 1, minHeight: 36, fontSize: 12 }}
-                          onClick={() => setSelectedDongId(evt.id)}
-                        >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                            <circle cx="12" cy="12" r="3" />
-                          </svg>
-                          <span>مشاهده و تسویه</span>
-                        </button>
-                        {evt.shareRole === 'member' ? null : (
-                          <button
-                            className="dng-ghost-btn"
-                            type="button"
-                            style={{ minHeight: 36, padding: '0 11px' }}
-                            title={evt.settled ? 'بازگردانی به رویدادهای فعال' : 'اتمام و انتقال به تسویه شده'}
-                            onClick={() => {
-                              void saveDongEvent({ ...evt, settled: !evt.settled, settledUpdatedAt: Date.now() })
-                              notifyUser(evt.settled ? 'رویداد به حالت فعال برگشت' : 'رویداد پایان یافت و تسویه شد')
-                            }}
-                          >
-                            {evt.settled ? 'فعال‌سازی' : 'تسویه'}
-                          </button>
-                        )}
-                        {evt.shareRole === 'member' ? null : (
-                          <button
-                            className="dng-ghost-btn is-danger"
-                            type="button"
-                            style={{ minHeight: 36, padding: '0 11px' }}
-                            onClick={() => {
-                              if (confirm(`آیا از حذف رویداد «${evt.title}» اطمینان دارید؟`)) {
-                                void deleteDongEvent(evt.id)
-                                notifyUser('رویداد حذف شد')
-                              }
-                            }}
-                          >
-                            حذف
-                          </button>
-                        )}
                       </div>
                     </article>
                   )
@@ -475,42 +578,42 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
               </div>
             )}
 
-            {/* Modal for Creating New Dong Event */}
+            {/* Create Event Modal */}
             {isCreateDongOpen && (
               <WindowPopup
-                title="ایجاد رویداد دونگ جدید"
-                subtitle="سفر، مهمانی، دورهمی یا خریدهای مشترک"
+                title="رویداد دونگ جدید"
+                subtitle="سفر، مهمانی یا خرید مشترک"
                 icon="👥"
                 isOpen={true}
                 onClose={() => setIsCreateDongOpen(false)}
-                defaultWidth={480}
-                defaultHeight={520}
+                defaultWidth={460}
+                defaultHeight={470}
               >
                 <div className="dng-modal-body">
-                  <div className="field-stack">
-                    <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--hy-text)' }}>عنوان رویداد</label>
+                  <div className="dng-field">
+                    <label className="dng-label">عنوان رویداد</label>
                     <input
-                      className="field-input"
-                      placeholder="مثلاً: سفر شمال، کافه جمعه، شام تولد"
+                      className="dng-input"
+                      placeholder="مثلاً: سفر شمال، شام تولد"
                       value={dongTitle}
+                      autoFocus
                       onChange={(e) => setDongTitle(e.target.value)}
                     />
                   </div>
 
-                  <div className="dng-panel">
-                    <div className="dng-panel-title">
-                      <span>افراد حاضر در رویداد</span>
-                      <span className="dng-badge is-teal">{toFaDigits(dongMembers.length)} نفر</span>
+                  <div className="dng-modal-section">
+                    <div className="dng-section-head" style={{ padding: 0 }}>
+                      <span className="dng-label">افراد حاضر ({toFaDigits(dongMembers.length)} نفر)</span>
                     </div>
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <div className="dng-chip-group">
                       {dongMembers.map((m, idx) => (
-                        <span key={idx} className="dng-member-chip">
+                        <span key={idx} className="dng-member-tag">
                           {editingMemberIdx === idx ? (
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                               <input
                                 className="field-input"
-                                style={{ minHeight: 28, height: 28, fontSize: 12, padding: '2px 8px', width: 96 }}
+                                style={{ minHeight: 28, height: 28, fontSize: 12, padding: '2px 8px', width: 92 }}
                                 value={editingMemberName}
                                 autoFocus
                                 onChange={(e) => setEditingMemberName(e.target.value)}
@@ -526,8 +629,8 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                               />
                               <button
                                 type="button"
-                                className="dng-ghost-btn is-success"
-                                style={{ minHeight: 26, padding: '0 8px' }}
+                                className="dng-link-btn"
+                                style={{ padding: '0 4px' }}
                                 onClick={() => {
                                   if (editingMemberName.trim()) {
                                     const updated = [...dongMembers]
@@ -537,7 +640,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                   setEditingMemberIdx(null)
                                 }}
                               >
-                                ✓
+                                ثبت
                               </button>
                             </span>
                           ) : (
@@ -545,7 +648,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                               <span>{m}</span>
                               <button
                                 type="button"
-                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--hy-text-secondary)', padding: '0 2px', display: 'inline-flex' }}
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--hy-text-secondary)', padding: 0, display: 'inline-flex' }}
                                 title="ویرایش نام"
                                 onClick={() => {
                                   setEditingMemberIdx(idx)
@@ -560,11 +663,11 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                               {dongMembers.length > 1 ? (
                                 <button
                                   type="button"
-                                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--dng-expense-text)', padding: '0 2px', fontSize: 12, fontWeight: 700 }}
+                                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--dng-expense-text)', padding: '0 2px', fontSize: 13, lineHeight: 1 }}
                                   title="حذف فرد"
                                   onClick={() => setDongMembers(dongMembers.filter((_, i) => i !== idx))}
                                 >
-                                  ✕
+                                  ×
                                 </button>
                               ) : null}
                             </>
@@ -575,7 +678,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
 
                     <div style={{ display: 'flex', gap: 8 }}>
                       <input
-                        className="field-input"
+                        className="dng-input"
                         style={{ flex: 1 }}
                         placeholder="نام نفر جدید..."
                         value={dongMemberInput}
@@ -600,7 +703,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                           }
                         }}
                       >
-                        + افزودن
+                        افزودن
                       </button>
                     </div>
                   </div>
@@ -608,6 +711,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                   <button
                     className="dng-primary-btn is-block"
                     type="button"
+                    style={{ marginTop: 4 }}
                     onClick={() => {
                       if (!dongTitle.trim() || dongMembers.length === 0) {
                         notifyUser('عنوان رویداد و حداقل یک عضو الزامی است')
@@ -625,426 +729,675 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                         setIsCreateDongOpen(false)
                         setMembersModalTab('groups')
                         setIsDongMembersAndGroupsModalOpen(true)
-                        notifyUser('رویداد ساخته شد. گروه‌ها را مشخص کنید؛ تعیین مادرخرج در مرحله بعد اختیاری است.')
+                        notifyUser('رویداد ساخته شد. در صورت نیاز گروه‌ها یا مادرخرج را تنظیم کنید.')
                       })
                     }}
                   >
-                    ثبت و ایجاد رویداد دونگ
+                    ایجاد رویداد
                   </button>
                 </div>
               </WindowPopup>
             )}
-          </div>
+          </>
         ) : (
-          /* Dedicated Redesigned Event Detail View */
-          <div className="dng-detail">
-            {/* Compact Single-Row Event Topbar */}
-            <div className="dng-detail-topbar">
-              <div className="dng-detail-topbar-right">
-                <button
-                  className="dng-back-btn"
-                  type="button"
-                  onClick={() => setSelectedDongId(null)}
-                  aria-label="بازگشت به لیست رویدادها"
-                  title="بازگشت به لیست رویدادها"
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="m9 18 6-6-6-6" />
-                  </svg>
-                </button>
-                <div className="dng-detail-title-wrap">
-                  <h2 className="dng-detail-title">{selectedDongEvent.title}</h2>
-                  <div className="dng-detail-sub">
-                    <span className={`dng-badge${selectedDongEvent.settled ? ' is-income' : ' is-teal'}`}>
-                      {selectedDongEvent.settled ? '✓ تسویه‌شده' : 'در جریان'}
-                    </span>
-                    {isDongGuest(selectedDongEvent) ? (
-                      <span className="dng-badge is-info">اشتراکی</span>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-
-              {isDongGuest(selectedDongEvent) ? null : (
-                <button
-                  className={`dng-ghost-btn${selectedDongEvent.settled ? '' : ' is-success'}`}
-                  type="button"
-                  style={{ minHeight: 34, padding: '0 12px' }}
-                  onClick={() => {
-                    void saveDongEvent({ ...selectedDongEvent, settled: !selectedDongEvent.settled, settledUpdatedAt: Date.now() })
-                    notifyUser(selectedDongEvent.settled ? 'رویداد به حالت فعال بازگردانده شد' : 'رویداد تسویه اعلام شد')
-                  }}
-                >
-                  {selectedDongEvent.settled ? 'فعال‌سازی' : 'پایان و تسویه'}
-                </button>
-              )}
-            </div>
-
-            {/* Clean 2-Button Primary Action Strip */}
-            <div className="dng-action-pair">
-              <button
-                type="button"
-                className="dng-primary-btn"
-                style={{ minHeight: 44 }}
-                onClick={openNewExpenseModal}
-              >
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-                <span>ثبت خرج جدید</span>
-              </button>
-
-              <button
-                type="button"
-                className="dng-secondary-btn"
-                style={{ minHeight: 44 }}
-                onClick={() => {
-                  setMembersModalTab('members')
-                  setIsDongMembersAndGroupsModalOpen(true)
-                }}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                </svg>
-                <span>مدیریت گروه و اعضا</span>
-              </button>
-            </div>
-
-            {/* Clean 2×2 KPI Grid (Zero Orphan Slot) */}
-            <div className="dng-kpi-grid">
-              <button
-                type="button"
-                className="dng-kpi-card is-clickable"
-                onClick={() => setIsExpenseListModalOpen(true)}
-                title="مشاهده ریز مخارج"
-              >
-                <span className="dng-kpi-label">مجموع مخارج</span>
-                <strong className="dng-kpi-value is-accent tabular-nums">{formatMoney(dongSummary.totalCost)}</strong>
-                <span className="dng-kpi-hint">{toFaDigits(selectedDongEvent.expenses.length)} فاکتور ثبت‌شده</span>
-              </button>
-
-              <button
-                type="button"
-                className="dng-kpi-card is-clickable"
-                onClick={() => {
-                  setMembersModalTab('members')
-                  setIsDongMembersAndGroupsModalOpen(true)
-                }}
-                title="مدیریت اعضا و گروه‌ها"
-              >
-                <span className="dng-kpi-label">اعضا و گروه‌ها</span>
-                <strong className="dng-kpi-value">
-                  {toFaDigits(selectedDongEvent.participants.length)} نفر
-                  {selectedDongEvent.groups && selectedDongEvent.groups.length > 0
-                    ? ` · ${toFaDigits(selectedDongEvent.groups.length)} گروه`
-                    : ''}
-                </strong>
-                <span className="dng-kpi-hint">
-                  {selectedDongEvent.groups && selectedDongEvent.groups.length > 0
-                    ? 'ویرایش ترکیب گروه'
-                    : 'ایجاد گروه جدید'}
-                </span>
-              </button>
-
-              <div className="dng-kpi-card">
-                <span className="dng-kpi-label">تراکنش‌های تسویه</span>
-                <strong className="dng-kpi-value is-income">
-                  {activeDongTransfers.length === 0
-                    ? 'بی‌حساب'
-                    : `${toFaDigits(activeDongTransfers.length)} پرداخت`}
-                </strong>
-                <span className="dng-kpi-hint">
-                  {activeDongTransfers.length > 0 && activeDongTransfers.every((t) => t.settled)
-                    ? 'همه پرداخت شده‌اند'
-                    : 'نیازمند تسویه'}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                className="dng-kpi-card is-clickable"
-                onClick={() => {
-                  setMembersModalTab('madre')
-                  setIsDongMembersAndGroupsModalOpen(true)
-                }}
-                title="تنظیم صندوق مادرخرج"
-              >
-                <span className="dng-kpi-label">
-                  {dongSummary.potActive ? 'موجودی مادرخرج' : 'صندوق مادرخرج'}
-                </span>
-                <strong
-                  className={`dng-kpi-value${
-                    dongSummary.potActive
-                      ? dongSummary.potBalance < 0
-                        ? ' is-expense'
-                        : ' is-income'
-                      : ''
-                  }`}
-                >
-                  {dongSummary.potActive ? renderSignedMoney(dongSummary.potBalance) : 'غیرفعال'}
-                </strong>
-                <span className="dng-kpi-hint">
-                  {dongSummary.potActive ? 'مشاهده گردش صندوق' : 'فعال‌سازی اختیاری'}
-                </span>
-              </button>
-            </div>
-
-            {/* Pending Approvals Banner */}
-            {selectedDongEvent.pendingApprovals && selectedDongEvent.pendingApprovals.length > 0 && (
-              <div className="dng-pending-card">
-                <div className="dng-section-head">
-                  <div className="dng-manager-title">
-                    <span>درخواست‌های در انتظار تأیید مدیر ({toFaDigits(selectedDongEvent.pendingApprovals.length)})</span>
-                  </div>
-                  <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>
-                    {selectedDongEvent.shareRole === 'member'
-                      ? 'در صف بررسی مدیر'
-                      : 'برای اعمال در تراز نهایی بررسی کنید'}
-                  </span>
+          /* ═══════════════ VIEW 2: CALM TABBED EVENT WORKSPACE ═══════════════ */
+          <>
+            {/* Compact Focal Hero */}
+            <section className="dng-hero">
+              <div className="dng-hero-top">
+                <div className="dng-hero-title-group">
+                  <button
+                    className="dng-icon-btn"
+                    type="button"
+                    onClick={() => setSelectedDongId(null)}
+                    aria-label="بازگشت به لیست رویدادها"
+                    title="بازگشت به لیست رویدادها"
+                  >
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="m9 18 6-6-6-6" />
+                    </svg>
+                  </button>
+                  <h2 className="dng-hero-title">{selectedDongEvent.title}</h2>
                 </div>
 
-                {selectedDongEvent.pendingApprovals.map((req) => (
-                  <div key={req.id} className="dng-pending-item">
-                    <div style={{ minWidth: 0, flex: '1 1 200px' }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--hy-text)' }}>
-                        {req.action === 'add-expense' ? 'ثبت خرج جدید: ' : 'حذف خرج: '}
-                        <b>{req.expense.title}</b> · <span className="tabular-nums">{formatMoney(req.expense.amount)}</span>
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                        پیشنهاد از: <b>{req.proposedByName}</b> · پرداخت: {dongPayerLabel(selectedDongEvent, req.expense.paidById)}
-                      </div>
-                      {isSafeReceiptImageUrl(req.expense.receiptPhoto) ? (
-                        <button
-                          type="button"
-                          className="dng-ghost-btn is-accent"
-                          style={{ marginTop: 6, minHeight: 28 }}
-                          onClick={() => setPreviewReceipt({ title: req.expense.title, url: req.expense.receiptPhoto! })}
-                        >
-                          مشاهده فیش پیوست‌شده
-                        </button>
-                      ) : null}
+                <div className="dng-menu-wrap" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    className="dng-icon-btn"
+                    aria-label="تنظیمات رویداد"
+                    aria-expanded={openMenuId === 'detail'}
+                    onClick={() => setOpenMenuId((prev) => (prev === 'detail' ? null : 'detail'))}
+                  >
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <circle cx="12" cy="5" r="1.8" />
+                      <circle cx="12" cy="12" r="1.8" />
+                      <circle cx="12" cy="19" r="1.8" />
+                    </svg>
+                  </button>
+
+                  {openMenuId === 'detail' && (
+                    <div className="dng-menu-dropdown" role="menu">
+                      <button
+                        type="button"
+                        className="dng-menu-item"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenMenuId(null)
+                          setMembersModalTab('members')
+                          setIsDongMembersAndGroupsModalOpen(true)
+                        }}
+                      >
+                        مدیریت اعضا و گروه‌ها
+                      </button>
+                      <button
+                        type="button"
+                        className="dng-menu-item"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenMenuId(null)
+                          setMembersModalTab('madre')
+                          setIsDongMembersAndGroupsModalOpen(true)
+                        }}
+                      >
+                        تنظیم صندوق مادرخرج
+                      </button>
+                      {!isDongGuest(selectedDongEvent) && (
+                        <>
+                          <button
+                            type="button"
+                            className="dng-menu-item"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenMenuId(null)
+                              void saveDongEvent({
+                                ...selectedDongEvent,
+                                settled: !selectedDongEvent.settled,
+                                settledUpdatedAt: Date.now(),
+                              })
+                              notifyUser(
+                                selectedDongEvent.settled
+                                  ? 'رویداد به حالت فعال بازگردانده شد'
+                                  : 'رویداد تسویه اعلام شد'
+                              )
+                            }}
+                          >
+                            {selectedDongEvent.settled ? 'بازگردانی به فعال' : 'پایان و تسویه رویداد'}
+                          </button>
+                          <button
+                            type="button"
+                            className="dng-menu-item is-danger"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenMenuId(null)
+                              if (confirm(`آیا از حذف رویداد «${selectedDongEvent.title}» اطمینان دارید؟`)) {
+                                void deleteDongEvent(selectedDongEvent.id)
+                                setSelectedDongId(null)
+                                notifyUser('رویداد حذف شد')
+                              }
+                            }}
+                          >
+                            حذف رویداد
+                          </button>
+                        </>
+                      )}
                     </div>
+                  )}
+                </div>
+              </div>
 
-                    {selectedDongEvent.shareRole === 'member' ? (
-                      <span className="dng-badge is-warn">در انتظار تأیید</span>
-                    ) : (
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <button
-                          type="button"
-                          className="dng-ghost-btn is-success"
-                          onClick={() => {
-                            let nextExpenses = [...selectedDongEvent.expenses]
-                            if (req.action === 'add-expense') {
-                              const existsIdx = nextExpenses.findIndex((e) => e.id === req.expense.id)
-                              if (existsIdx >= 0) nextExpenses[existsIdx] = req.expense
-                              else nextExpenses.push(req.expense)
-                            } else if (req.action === 'delete-expense') {
-                              nextExpenses = nextExpenses.filter((e) => e.id !== req.expense.id)
-                            }
-                            const nextPending = selectedDongEvent.pendingApprovals?.filter((p) => p.id !== req.id) || []
-                            const nextHandled = Array.from(new Set([...(selectedDongEvent.handledApprovalIds ?? []), req.id]))
-                            void saveDongEvent({
-                              ...selectedDongEvent,
-                              expenses: nextExpenses,
-                              pendingApprovals: nextPending,
-                              handledApprovalIds: nextHandled,
-                              approvalsUpdatedAt: Date.now(),
-                            })
-                            notifyUser('درخواست با موفقیت تأیید و در رویداد اعمال شد')
-                          }}
-                        >
-                          ✓ تأیید و اعمال
-                        </button>
-                        <button
-                          type="button"
-                          className="dng-ghost-btn is-danger"
-                          onClick={() => {
-                            const nextPending = selectedDongEvent.pendingApprovals?.filter((p) => p.id !== req.id) || []
-                            const nextHandled = Array.from(new Set([...(selectedDongEvent.handledApprovalIds ?? []), req.id]))
-                            void saveDongEvent({
-                              ...selectedDongEvent,
-                              pendingApprovals: nextPending,
-                              handledApprovalIds: nextHandled,
-                              approvalsUpdatedAt: Date.now(),
-                            })
-                            notifyUser('درخواست رد شد')
-                          }}
-                        >
-                          ✕ رد
-                        </button>
-                      </div>
+              <div className="dng-hero-body">
+                <div className="dng-hero-metric">
+                  <span className="dng-hero-kicker">مجموع مخارج</span>
+                  <strong className="dng-hero-total">{formatMoney(dongSummary.totalCost)}</strong>
+                  <div className="dng-hero-meta">
+                    <span className={`dng-hero-status${selectedDongEvent.settled ? ' is-settled' : ''}`}>
+                      {selectedDongEvent.settled ? 'تسویه‌شده' : 'در جریان'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{toFaDigits(selectedDongEvent.participants.length)} نفر</span>
+                    {(selectedDongEvent.groups?.length ?? 0) > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{toFaDigits(selectedDongEvent.groups!.length)} گروه</span>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span>{toFaDigits(selectedDongEvent.expenses.length)} خرج</span>
+                    {isMadreKharjEnabled(selectedDongEvent) && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>مادرخرج</span>
+                      </>
                     )}
                   </div>
-                ))}
+                </div>
+
+                <button
+                  type="button"
+                  className="dng-primary-btn"
+                  style={{ minHeight: 44 }}
+                  onClick={openNewExpenseModal}
+                >
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  <span>ثبت خرج</span>
+                </button>
+              </div>
+            </section>
+
+            {/* Clean 3-Tab Underline Navigation */}
+            <nav className="dng-tabs" role="tablist" aria-label="بخش‌های رویداد">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={detailTab === 'settle'}
+                className={`dng-tab${detailTab === 'settle' ? ' is-active' : ''}`}
+                onClick={() => setDetailTab('settle')}
+              >
+                <span>تسویه</span>
+                {totalTransfersCount > 0 && (
+                  <span className="dng-tab-count">
+                    {toFaDigits(settledTransfersCount)}/{toFaDigits(totalTransfersCount)}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={detailTab === 'expenses'}
+                className={`dng-tab${detailTab === 'expenses' ? ' is-active' : ''}`}
+                onClick={() => setDetailTab('expenses')}
+              >
+                <span>مخارج</span>
+                <span className="dng-tab-count">{toFaDigits(selectedDongEvent.expenses.length)}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={detailTab === 'members'}
+                className={`dng-tab${detailTab === 'members' ? ' is-active' : ''}`}
+                onClick={() => setDetailTab('members')}
+              >
+                <span>اعضا</span>
+                <span className="dng-tab-count">{toFaDigits(selectedDongEvent.participants.length)}</span>
+              </button>
+            </nav>
+
+            {/* ── TAB 1: SETTLEMENT (DEFAULT) ── */}
+            {detailTab === 'settle' && (
+              <div className="dng-tab-panel">
+                {/* Pending Approvals (only when present) */}
+                {selectedDongEvent.pendingApprovals && selectedDongEvent.pendingApprovals.length > 0 && (
+                  <div className="dng-pending-strip">
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--dng-warn-text)' }}>
+                      {toFaDigits(selectedDongEvent.pendingApprovals.length)} درخواست در انتظار تأیید مدیر
+                    </div>
+                    {selectedDongEvent.pendingApprovals.map((req) => (
+                      <div key={req.id} className="dng-pending-row">
+                        <div style={{ minWidth: 0, flex: '1 1 180px' }}>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--hy-text)' }}>
+                            {req.action === 'add-expense' ? 'ثبت: ' : 'حذف: '}
+                            {req.expense.title} · <span className="tabular-nums">{formatMoney(req.expense.amount)}</span>
+                          </div>
+                          <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
+                            {req.proposedByName} · پرداخت {dongPayerLabel(selectedDongEvent, req.expense.paidById)}
+                          </div>
+                          {isSafeReceiptImageUrl(req.expense.receiptPhoto) && (
+                            <button
+                              type="button"
+                              className="dng-link-btn"
+                              style={{ padding: '2px 0', marginTop: 2 }}
+                              onClick={() => setPreviewReceipt({ title: req.expense.title, url: req.expense.receiptPhoto! })}
+                            >
+                              مشاهده فیش
+                            </button>
+                          )}
+                        </div>
+                        {selectedDongEvent.shareRole === 'member' ? (
+                          <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--dng-warn-text)' }}>در صف بررسی</span>
+                        ) : (
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              className="dng-primary-btn is-sm"
+                              onClick={() => {
+                                let nextExpenses = [...selectedDongEvent.expenses]
+                                if (req.action === 'add-expense') {
+                                  const existsIdx = nextExpenses.findIndex((e) => e.id === req.expense.id)
+                                  if (existsIdx >= 0) nextExpenses[existsIdx] = req.expense
+                                  else nextExpenses.push(req.expense)
+                                } else if (req.action === 'delete-expense') {
+                                  nextExpenses = nextExpenses.filter((e) => e.id !== req.expense.id)
+                                }
+                                const nextPending = selectedDongEvent.pendingApprovals?.filter((p) => p.id !== req.id) || []
+                                const nextHandled = Array.from(new Set([...(selectedDongEvent.handledApprovalIds ?? []), req.id]))
+                                void saveDongEvent({
+                                  ...selectedDongEvent,
+                                  expenses: nextExpenses,
+                                  pendingApprovals: nextPending,
+                                  handledApprovalIds: nextHandled,
+                                  approvalsUpdatedAt: Date.now(),
+                                })
+                                notifyUser('درخواست تأیید و اعمال شد')
+                              }}
+                            >
+                              تأیید
+                            </button>
+                            <button
+                              type="button"
+                              className="dng-link-btn is-danger"
+                              onClick={() => {
+                                const nextPending = selectedDongEvent.pendingApprovals?.filter((p) => p.id !== req.id) || []
+                                const nextHandled = Array.from(new Set([...(selectedDongEvent.handledApprovalIds ?? []), req.id]))
+                                void saveDongEvent({
+                                  ...selectedDongEvent,
+                                  pendingApprovals: nextPending,
+                                  handledApprovalIds: nextHandled,
+                                  approvalsUpdatedAt: Date.now(),
+                                })
+                                notifyUser('درخواست رد شد')
+                              }}
+                            >
+                              رد
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Mode switch row (only when groups exist) */}
+                {selectedDongEvent.groups && selectedDongEvent.groups.length > 0 && (
+                  <div className="dng-section-head">
+                    <h3 className="dng-section-title">پرداخت‌های نهایی</h3>
+                    <div className="dng-seg is-inline">
+                      <button
+                        type="button"
+                        className={`dng-seg-btn${settlementViewMode === 'group' ? ' is-active' : ''}`}
+                        style={{ minHeight: 32, fontSize: 12, padding: '0 10px' }}
+                        onClick={() => setSettlementViewMode('group')}
+                      >
+                        <span>گروهی</span>
+                        <span className="dng-seg-num">{toFaDigits(dongSummary.groupTransfers.length)}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`dng-seg-btn${settlementViewMode === 'individual' ? ' is-active' : ''}`}
+                        style={{ minHeight: 32, fontSize: 12, padding: '0 10px' }}
+                        onClick={() => setSettlementViewMode('individual')}
+                      >
+                        <span>فردی</span>
+                        <span className="dng-seg-num">{toFaDigits(dongSummary.transfers.length)}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {totalTransfersCount === 0 ? (
+                  <div className="dng-empty" style={{ padding: '32px 16px' }}>
+                    <div className="dng-empty-icon" style={{ background: 'var(--dng-income-soft)', color: 'var(--dng-income-text)' }}>
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    </div>
+                    <p className="dng-empty-title">همه حساب‌ها بی‌حساب است</p>
+                    <p className="dng-empty-sub">در حال حاضر هیچ پرداختی بین اعضا لازم نیست.</p>
+                  </div>
+                ) : (
+                  <div className="dng-surface-card">
+                    <div className="dng-progress-wrap">
+                      <div className="dng-progress-head">
+                        <span>
+                          {settledTransfersCount === totalTransfersCount
+                            ? 'تمام پرداخت‌ها انجام شد'
+                            : `${toFaDigits(totalTransfersCount - settledTransfersCount)} پرداخت باقی‌مانده`}
+                        </span>
+                        <span className="tabular-nums" style={{ fontSize: 12, color: 'var(--hy-text-secondary)' }}>
+                          {toFaDigits(settledTransfersCount)} از {toFaDigits(totalTransfersCount)}
+                        </span>
+                      </div>
+                      <div className="dng-progress-track">
+                        <div
+                          className="dng-progress-fill"
+                          style={{ transform: `scaleX(${settleProgressRatio})` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="dng-surface-list">
+                      {activeDongTransfers.map((tr) => (
+                        <div key={tr.id} className={`dng-transfer-row${tr.settled ? ' is-settled' : ''}`}>
+                          <div className="dng-transfer-main">
+                            <div className="dng-transfer-names">
+                              <span>{tr.fromName}</span>
+                              <span className="dng-transfer-arrow">←</span>
+                              <span>{tr.toName}</span>
+                            </div>
+                            <span className="dng-transfer-amount">{formatMoney(tr.amount)}</span>
+                          </div>
+                          <button
+                            type="button"
+                            className={`dng-settle-btn${tr.settled ? ' is-done' : ''}`}
+                            onClick={() => {
+                              const nextSettled = new Set(selectedDongEvent.settledTransfers || [])
+                              const wasSettled = nextSettled.has(tr.id)
+                              if (wasSettled) {
+                                nextSettled.delete(tr.id)
+                                notifyUser(`پرداخت ${tr.fromName} به حالت تسویه‌نشده برگشت`)
+                              } else {
+                                nextSettled.add(tr.id)
+                                notifyUser(`پرداخت ${tr.fromName} به ${tr.toName} ثبت شد`)
+                              }
+                              const now = Date.now()
+                              void saveDongEvent({
+                                ...selectedDongEvent,
+                                settledTransfers: Array.from(nextSettled),
+                                settledTransferTimestamps: {
+                                  ...(selectedDongEvent.settledTransferTimestamps ?? {}),
+                                  [tr.id]: { settled: !wasSettled, updatedAt: now },
+                                },
+                              })
+                            }}
+                          >
+                            {tr.settled ? (
+                              <>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M20 6 9 17l-5-5" />
+                                </svg>
+                                <span>پرداخت شد</span>
+                              </>
+                            ) : (
+                              <span>ثبت پرداخت</span>
+                            )}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Collapsible MadreKharj summary (only when active) */}
+                <MadreKharjOverview
+                  event={selectedDongEvent}
+                  summary={dongSummary}
+                  formatMoney={formatMoney}
+                  onEdit={() => {
+                    setMembersModalTab('madre')
+                    setIsDongMembersAndGroupsModalOpen(true)
+                  }}
+                />
+
+                {dongSummary.potActive && (
+                  <p className="dng-helper" style={{ padding: '0 4px' }}>
+                    موجودی مادرخرج {renderSignedMoney(dongSummary.potBalance)} در فهرست پرداخت‌های بالا لحاظ شده است.
+                  </p>
+                )}
+
+                {(!selectedDongEvent.groups || selectedDongEvent.groups.length === 0) && selectedDongEvent.participants.length >= 3 && (
+                  <button
+                    type="button"
+                    className="dng-link-btn"
+                    style={{ alignSelf: 'flex-start' }}
+                    onClick={() => {
+                      setMembersModalTab('groups')
+                      setIsDongMembersAndGroupsModalOpen(true)
+                    }}
+                  >
+                    + گروه‌بندی اعضا برای تسویه ساده‌تر
+                  </button>
+                )}
               </div>
             )}
 
-            {/* Compact Expense Ledger Banner (no duplicate giant total!) */}
-            <div
-              className="dng-ledger-banner"
-              role="button"
-              tabIndex={0}
-              onClick={() => setIsExpenseListModalOpen(true)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  setIsExpenseListModalOpen(true)
-                }
-              }}
-            >
-              <div className="dng-ledger-banner-info">
-                <div className="dng-ledger-banner-icon" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
-                    <path d="M8 7h8M8 11h8M8 15h5" />
-                  </svg>
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <div className="dng-ledger-banner-title">ریز مخارج و فاکتورها</div>
-                  <div className="dng-ledger-banner-sub">
-                    {selectedDongEvent.expenses.length > 0
-                      ? 'جستجو، ویرایش، فیش‌ها و سهم دقیق هر نفر'
-                      : 'هنوز خرجی ثبت نشده است'}
+            {/* ── TAB 2: INLINE SEARCHABLE EXPENSES ── */}
+            {detailTab === 'expenses' && (
+              <div className="dng-tab-panel">
+                {selectedDongEvent.expenses.length > 0 && (
+                  <div className="dng-filter-bar">
+                    <input
+                      className="dng-input"
+                      placeholder="جستجو در مخارج..."
+                      value={expenseSearchQuery}
+                      onChange={(e) => setExpenseSearchQuery(e.target.value)}
+                      style={{ flex: 1, minWidth: 0, minHeight: 42 }}
+                    />
+                    {payerOptions.length >= 2 && (
+                      <select
+                        className="dng-select"
+                        aria-label="فیلتر بر اساس پرداخت‌کننده"
+                        value={expensePayerFilter}
+                        onChange={(e) => setExpensePayerFilter(e.target.value)}
+                        style={{ width: 'auto', maxWidth: 150, minHeight: 42 }}
+                      >
+                        <option value="all">همه</option>
+                        {payerOptions.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="dng-primary-btn"
-                style={{ minHeight: 36, fontSize: 12, padding: '0 12px' }}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setIsExpenseListModalOpen(true)
-                }}
-              >
-                <span>مشاهده ({toFaDigits(selectedDongEvent.expenses.length)})</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="m15 18-6-6 6-6" />
-                </svg>
-              </button>
-            </div>
+                )}
 
-            <MadreKharjOverview
-              event={selectedDongEvent}
-              summary={dongSummary}
-              formatMoney={formatMoney}
-              onEdit={() => {
-                setMembersModalTab('madre')
-                setIsDongMembersAndGroupsModalOpen(true)
-              }}
-            />
-
-            {/* Participant & Group Balances Section */}
-            <section className="dng-section-card">
-              <div className="dng-section-head">
-                <h3 className="dng-section-title">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--dng-accent)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M3 3v18h18" />
-                    <path d="M7 16v-4M12 16V8M17 16v-6" />
-                  </svg>
-                  <span>تراز اعضا و گروه‌ها</span>
-                </h3>
-                <button
-                  type="button"
-                  className="dng-ghost-btn"
-                  onClick={() => {
-                    setMembersModalTab('groups')
-                    setIsDongMembersAndGroupsModalOpen(true)
-                  }}
-                >
-                  مدیریت گروه‌ها
-                </button>
-              </div>
-
-              {selectedDongEvent.groups && selectedDongEvent.groups.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div className="dng-section-sublabel">
-                    <span>تراز تجمیعی گروه‌ها</span>
-                    <span style={{ fontSize: 10.5, opacity: 0.85 }}>برای تفکیک اعضا لمس کنید</span>
+                {filteredExpenses.length === 0 ? (
+                  <div className="dng-empty" style={{ padding: '32px 16px' }}>
+                    <p className="dng-empty-title">
+                      {selectedDongEvent.expenses.length === 0
+                        ? 'هنوز خرجی ثبت نشده است'
+                        : 'خرج منطبقی پیدا نشد'}
+                    </p>
+                    <p className="dng-empty-sub">
+                      {selectedDongEvent.expenses.length === 0
+                        ? 'اولین هزینه این رویداد را ثبت کنید تا سهم همه محاسبه شود.'
+                        : 'عبارت جستجو یا فیلتر پرداخت‌کننده را تغییر دهید.'}
+                    </p>
+                    {selectedDongEvent.expenses.length === 0 && (
+                      <button type="button" className="dng-primary-btn" style={{ marginTop: 4 }} onClick={openNewExpenseModal}>
+                        ثبت اولین خرج
+                      </button>
+                    )}
                   </div>
+                ) : (
+                  <div className="dng-surface-card dng-surface-list">
+                    {filteredExpenses.map((exp) => {
+                      const payerName = dongPayerLabel(selectedDongEvent, exp.paidById)
+                      const isExpanded = expandedExpenseIds.has(exp.id)
+                      const hasReceipt = isSafeReceiptImageUrl(exp.receiptPhoto)
+                      return (
+                        <div key={exp.id} className="dng-exp-row">
+                          <div className="dng-exp-head" onClick={() => toggleExpenseExpand(exp.id)}>
+                            <div className="dng-exp-main">
+                              <div className="dng-exp-title">
+                                <span>{exp.title}</span>
+                                {hasReceipt && (
+                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--dng-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="دارای فیش">
+                                    <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+                                    <path d="M8 7h8M8 11h8" />
+                                  </svg>
+                                )}
+                              </div>
+                              <div className="dng-exp-meta">
+                                پرداخت {payerName} · {toFaDigits(exp.splitAmongIds.length)} نفر · {exp.splitMode === 'custom' ? 'دستی' : 'مساوی'}
+                              </div>
+                            </div>
+                            <div className="dng-exp-right">
+                              <span className="dng-exp-amount">{formatMoney(exp.amount)}</span>
+                              <svg
+                                width="15"
+                                height="15"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="var(--hy-text-secondary)"
+                                strokeWidth="2.2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                style={{ transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease' }}
+                                aria-hidden="true"
+                              >
+                                <path d="m6 9 6 6 6-6" />
+                              </svg>
+                            </div>
+                          </div>
 
-                  <div className="dng-group-grid">
+                          {isExpanded && (
+                            <div className="dng-exp-details">
+                              <div className="dng-exp-shares">
+                                <b>سهم اعضا: </b>
+                                {exp.splitAmongIds
+                                  .map((id) => {
+                                    const part = selectedDongEvent.participants.find((p) => p.id === id)
+                                    if (exp.splitMode === 'custom' && exp.customShares && exp.customShares[id] !== undefined) {
+                                      return `${part?.name ?? id} (${formatMoney(exp.customShares[id]!)})`
+                                    }
+                                    return part?.name ?? id
+                                  })
+                                  .join('، ')}
+                                {exp.createdByName ? ` · ثبت توسط ${exp.createdByName}` : ''}
+                              </div>
+
+                              <div className="dng-exp-footer">
+                                {hasReceipt && (
+                                  <button
+                                    type="button"
+                                    className="dng-link-btn"
+                                    onClick={() => setPreviewReceipt({ title: exp.title, url: exp.receiptPhoto! })}
+                                  >
+                                    مشاهده فیش
+                                  </button>
+                                )}
+                                {canUserEditExpense(exp) ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="dng-link-btn is-muted"
+                                      onClick={() => openEditExpenseModal(exp)}
+                                    >
+                                      ویرایش
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="dng-link-btn is-danger"
+                                      onClick={() => {
+                                        if (selectedDongEvent.shareRole === 'member') {
+                                          if (confirm(`آیا می‌خواهید درخواست حذف خرج «${exp.title}» برای مدیر ارسال شود؟`)) {
+                                            const pending: DongPendingApproval = {
+                                              id: createId('papp'),
+                                              action: 'delete-expense',
+                                              expense: exp,
+                                              proposedByName: userProfile?.displayName || (userProfile?.handle ? `@${userProfile.handle}` : 'عضو گروه'),
+                                              proposedAt: Date.now(),
+                                            }
+                                            void saveDongEvent({
+                                              ...selectedDongEvent,
+                                              pendingApprovals: [...(selectedDongEvent.pendingApprovals || []), pending],
+                                            })
+                                            notifyUser('درخواست حذف برای مدیر ارسال شد')
+                                          }
+                                          return
+                                        }
+                                        if (confirm(`آیا از حذف خرج «${exp.title}» اطمینان دارید؟`)) {
+                                          void saveDongEvent({
+                                            ...selectedDongEvent,
+                                            expenses: selectedDongEvent.expenses.filter((e) => e.id !== exp.id),
+                                          })
+                                          notifyUser('خرج حذف شد')
+                                        }
+                                      }}
+                                    >
+                                      حذف
+                                    </button>
+                                  </>
+                                ) : (
+                                  <span className="dng-helper" style={{ fontSize: 11.5 }}>
+                                    قابل ویرایش توسط {exp.createdByName || payerName}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ── TAB 3: MEMBERS & BALANCES ── */}
+            {detailTab === 'members' && (
+              <div className="dng-tab-panel">
+                <div className="dng-section-head">
+                  <h3 className="dng-section-title">تراز حساب‌ها</h3>
+                  <button
+                    type="button"
+                    className="dng-link-btn"
+                    onClick={() => {
+                      setMembersModalTab('members')
+                      setIsDongMembersAndGroupsModalOpen(true)
+                    }}
+                  >
+                    مدیریت اعضا و گروه‌ها
+                  </button>
+                </div>
+
+                {/* Groups (when defined) */}
+                {selectedDongEvent.groups && selectedDongEvent.groups.length > 0 && (
+                  <div className="dng-surface-card dng-surface-list">
                     {dongSummary.groupBalances.map((gb) => {
                       const isCreditor = gb.net > 5
                       const isDebtor = gb.net < -5
                       const isExpanded = expandedGroupIds.has(gb.id)
-
                       return (
-                        <div
-                          key={gb.id}
-                          className={`dng-balance-card is-clickable${isCreditor ? ' is-creditor' : isDebtor ? ' is-debtor' : ''}`}
-                          onClick={() => {
-                            setExpandedGroupIds((prev) => {
-                              const next = new Set(prev)
-                              if (next.has(gb.id)) next.delete(gb.id)
-                              else next.add(gb.id)
-                              return next
-                            })
-                          }}
-                        >
-                          <div className="dng-balance-head">
-                            <div className="dng-balance-name">
-                              <span>گروه {gb.name}</span>
-                              <span className="dng-badge is-info">{toFaDigits(gb.memberIds.length)} عضو</span>
+                        <div key={gb.id} className="dng-bal-row is-clickable">
+                          <div className="dng-bal-head" onClick={() => toggleGroupExpand(gb.id)}>
+                            <div className="dng-bal-identity">
+                              <div className="dng-avatar-dot" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                                  <circle cx="9" cy="7" r="4" />
+                                  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                                </svg>
+                              </div>
+                              <div style={{ minWidth: 0 }}>
+                                <div className="dng-bal-name">گروه {gb.name}</div>
+                                <div className="dng-bal-sub">
+                                  {toFaDigits(gb.memberIds.length)} عضو · پرداخت {formatMoney(gb.paid)} · سهم {formatMoney(gb.share)}
+                                </div>
+                              </div>
                             </div>
-                            <span className={`dng-badge${isCreditor ? ' is-income' : isDebtor ? ' is-expense' : ' is-neutral'}`}>
-                              {isCreditor ? 'طلبکار' : isDebtor ? 'بدهکار' : 'بی‌حساب'}
-                            </span>
+
+                            <div className="dng-bal-figures">
+                              <div className={`dng-bal-net${isCreditor ? ' is-creditor' : isDebtor ? ' is-debtor' : ' is-zero'}`}>
+                                {renderSignedMoney(gb.net, true)}
+                              </div>
+                              <div className="dng-bal-state">
+                                {isCreditor ? 'طلبکار' : isDebtor ? 'بدهکار' : 'بی‌حساب'}
+                              </div>
+                            </div>
                           </div>
 
-                          <div className="dng-balance-row">
-                            <span>پرداختی گروه</span>
-                            <b className="tabular-nums">{formatMoney(gb.paid)}</b>
-                          </div>
                           <MemberPotFigures deposits={gb.deposits} deficitCovered={gb.deficitCovered} formatMoney={formatMoney} />
-                          <div className="dng-balance-row">
-                            <span>سهم مصرفی</span>
-                            <b className="tabular-nums">{formatMoney(gb.share)}</b>
-                          </div>
-                          <div className="dng-balance-net">
-                            <span>تراز نهایی</span>
-                            <span>{renderSignedMoney(gb.net, true)}</span>
-                          </div>
-
-                          <div className="dng-expand-hint">
-                            <span>{isExpanded ? 'بستن تفکیک اعضا' : 'مشاهده تفکیک اعضای گروه'}</span>
-                            <svg
-                              width="15"
-                              height="15"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2.3"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              style={{ transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease' }}
-                              aria-hidden="true"
-                            >
-                              <path d="m6 9 6 6 6-6" />
-                            </svg>
-                          </div>
 
                           {isExpanded && (
-                            <div className="dng-submember-list" onClick={(e) => e.stopPropagation()}>
+                            <div className="dng-bal-submembers">
                               {gb.memberBalances.map((mb) => {
-                                const mCreditor = mb.net > 5
-                                const mDebtor = mb.net < -5
+                                const mCred = mb.net > 5
+                                const mDebt = mb.net < -5
                                 return (
-                                  <div key={mb.id} className="dng-submember-row">
-                                    <div className="dng-submember-top">
-                                      <span>{mb.name}</span>
-                                      <span style={{ color: mCreditor ? 'var(--dng-income-text)' : mDebtor ? 'var(--dng-expense-text)' : 'var(--hy-text-secondary)' }}>
-                                        {renderSignedMoney(mb.net, true)}
-                                      </span>
+                                  <div key={mb.id} className="dng-submember-item">
+                                    <div>
+                                      <div style={{ fontWeight: 700, color: 'var(--hy-text)' }}>{mb.name}</div>
+                                      <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>
+                                        پرداخت {formatMoney(mb.paid)} · سهم {formatMoney(mb.share)}
+                                      </div>
                                     </div>
-                                    <div className="dng-balance-row" style={{ fontSize: 11 }}>
-                                      <span>پرداخت: {formatMoney(mb.paid)}</span>
-                                      <span>سهم: {formatMoney(mb.share)}</span>
-                                    </div>
-                                    <MemberPotFigures deposits={mb.deposits} deficitCovered={mb.deficitCovered} formatMoney={formatMoney} />
+                                    <span className={`dng-bal-net${mCred ? ' is-creditor' : mDebt ? ' is-debtor' : ' is-zero'}`} style={{ fontSize: 12.5 }}>
+                                      {renderSignedMoney(mb.net, true)}
+                                    </span>
                                   </div>
                                 )
                               })}
@@ -1054,261 +1407,129 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                       )
                     })}
                   </div>
+                )}
 
-                  {/* Ungrouped Participants */}
-                  {dongSummary.ungroupedBalances.length > 0 && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      <div className="dng-section-sublabel">
-                        <span>اعضای مستقل (خارج از گروه‌ها)</span>
-                      </div>
-                      <div className="dng-member-grid">
-                        {dongSummary.ungroupedBalances.map((b) => {
+                {/* Independent members or all members */}
+                {(() => {
+                  const list =
+                    selectedDongEvent.groups && selectedDongEvent.groups.length > 0
+                      ? dongSummary.ungroupedBalances
+                      : dongSummary.balances
+                  if (list.length === 0) return null
+                  return (
+                    <>
+                      {selectedDongEvent.groups && selectedDongEvent.groups.length > 0 && (
+                        <div className="dng-section-head">
+                          <h3 className="dng-section-title">اعضای مستقل</h3>
+                        </div>
+                      )}
+                      <div className="dng-surface-card dng-surface-list">
+                        {list.map((b) => {
                           const isCreditor = b.net > 5
                           const isDebtor = b.net < -5
                           return (
-                            <div
-                              key={b.id}
-                              className={`dng-balance-card${isCreditor ? ' is-creditor' : isDebtor ? ' is-debtor' : ''}`}
-                              style={{ padding: '11px 12px' }}
-                            >
-                              <div className="dng-balance-head">
-                                <span className="dng-balance-name" style={{ fontSize: 13 }}>{b.name}</span>
-                                <span className={`dng-badge${isCreditor ? ' is-income' : isDebtor ? ' is-expense' : ' is-neutral'}`} style={{ fontSize: 10.5, padding: '2px 7px' }}>
-                                  {isCreditor ? 'طلبکار' : isDebtor ? 'بدهکار' : 'بی‌حساب'}
-                                </span>
-                              </div>
-                              <div className="dng-balance-row" style={{ fontSize: 11 }}>
-                                <span>پرداخت</span>
-                                <b className="tabular-nums">{formatMoney(b.paid)}</b>
+                            <div key={b.id} className="dng-bal-row">
+                              <div className="dng-bal-head">
+                                <div className="dng-bal-identity">
+                                  <div className="dng-avatar-dot" aria-hidden="true">
+                                    {b.name.trim().slice(0, 1)}
+                                  </div>
+                                  <div style={{ minWidth: 0 }}>
+                                    <div className="dng-bal-name">{b.name}</div>
+                                    <div className="dng-bal-sub">
+                                      پرداخت {formatMoney(b.paid)} · سهم {formatMoney(b.share)}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="dng-bal-figures">
+                                  <div className={`dng-bal-net${isCreditor ? ' is-creditor' : isDebtor ? ' is-debtor' : ' is-zero'}`}>
+                                    {renderSignedMoney(b.net, true)}
+                                  </div>
+                                  <div className="dng-bal-state">
+                                    {isCreditor ? 'طلبکار' : isDebtor ? 'بدهکار' : 'بی‌حساب'}
+                                  </div>
+                                </div>
                               </div>
                               <MemberPotFigures deposits={b.deposits} deficitCovered={b.deficitCovered} formatMoney={formatMoney} />
-                              <div className="dng-balance-row" style={{ fontSize: 11 }}>
-                                <span>سهم</span>
-                                <b className="tabular-nums">{formatMoney(b.share)}</b>
-                              </div>
-                              <div className="dng-balance-net" style={{ fontSize: 12 }}>
-                                <span>تراز</span>
-                                <span>{renderSignedMoney(b.net, true)}</span>
-                              </div>
                             </div>
                           )
                         })}
                       </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div className="dng-member-grid">
-                    {dongSummary.balances.map((b) => {
-                      const isCreditor = b.net > 5
-                      const isDebtor = b.net < -5
-                      return (
-                        <div
-                          key={b.id}
-                          className={`dng-balance-card${isCreditor ? ' is-creditor' : isDebtor ? ' is-debtor' : ''}`}
-                          style={{ padding: '11px 12px' }}
-                        >
-                          <div className="dng-balance-head">
-                            <span className="dng-balance-name" style={{ fontSize: 13 }}>{b.name}</span>
-                            <span className={`dng-badge${isCreditor ? ' is-income' : isDebtor ? ' is-expense' : ' is-neutral'}`} style={{ fontSize: 10.5, padding: '2px 7px' }}>
-                              {isCreditor ? 'طلبکار' : isDebtor ? 'بدهکار' : 'بی‌حساب'}
-                            </span>
-                          </div>
-                          <div className="dng-balance-row" style={{ fontSize: 11 }}>
-                            <span>پرداخت</span>
-                            <b className="tabular-nums">{formatMoney(b.paid)}</b>
-                          </div>
-                          <MemberPotFigures deposits={b.deposits} deficitCovered={b.deficitCovered} formatMoney={formatMoney} />
-                          <div className="dng-balance-row" style={{ fontSize: 11 }}>
-                            <span>سهم</span>
-                            <b className="tabular-nums">{formatMoney(b.share)}</b>
-                          </div>
-                          <div className="dng-balance-net" style={{ fontSize: 12 }}>
-                            <span>تراز</span>
-                            <span>{renderSignedMoney(b.net, true)}</span>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
+                    </>
+                  )
+                })()}
 
-                  <div className="dng-info-box" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                    <span>
-                      <b>گروه‌بندی:</b> اعضای یک خانواده یا هم‌اتاقی‌ها را می‌توانید در یک گروه قرار دهید تا تسویه ساده‌تر شود.
-                    </span>
-                    <button
-                      type="button"
-                      className="dng-ghost-btn is-accent"
-                      onClick={() => {
-                        setMembersModalTab('groups')
-                        setIsDongMembersAndGroupsModalOpen(true)
-                      }}
-                    >
-                      + ایجاد گروه
-                    </button>
-                  </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="dng-secondary-btn"
+                    style={{ flex: 1 }}
+                    onClick={() => {
+                      setMembersModalTab('groups')
+                      setIsDongMembersAndGroupsModalOpen(true)
+                    }}
+                  >
+                    گروه‌بندی اعضا
+                  </button>
+                  <button
+                    type="button"
+                    className="dng-secondary-btn"
+                    style={{ flex: 1 }}
+                    onClick={() => {
+                      setMembersModalTab('madre')
+                      setIsDongMembersAndGroupsModalOpen(true)
+                    }}
+                  >
+                    {isMadreKharjEnabled(selectedDongEvent) ? 'مدیریت مادرخرج' : 'تنظیم مادرخرج'}
+                  </button>
                 </div>
-              )}
-            </section>
-
-            {/* Settlement Calculator Section */}
-            <section className="dng-section-card">
-              <div className="dng-section-head">
-                <h3 className="dng-section-title">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--dng-accent)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="m16 3 4 4-4 4" />
-                    <path d="M20 7H4" />
-                    <path d="m8 21-4-4 4-4" />
-                    <path d="M4 17h16" />
-                  </svg>
-                  <span>تسویه حساب نهایی</span>
-                </h3>
-                {activeDongTransfers.length > 0 && activeDongTransfers.every((t) => t.settled) ? (
-                  <span className="dng-badge is-income">✓ تمام پرداخت‌ها انجام شد</span>
-                ) : null}
               </div>
+            )}
 
-              {dongSummary.potActive ? (
-                <div className="dng-info-box">
-                  موجودی مادرخرج {renderSignedMoney(dongSummary.potBalance)} است. واریز هر عضو جزو آورده اوست و سهمش از خرج‌های مادرخرج جزو مصرف حساب می‌شود.
-                  {dongSummary.potBalance > 5 ? ' مانده صندوق در همین فهرست به طلبکارها برمی‌گردد.' : ''}
-                  {dongSummary.potBalance < -5 ? ' کسری صندوق را مسئول مادرخرج از جیب داده و در طلب او حساب شده است.' : ''}
-                </div>
-              ) : null}
-
-              {selectedDongEvent.groups && selectedDongEvent.groups.length > 0 && (
-                <div className="dng-seg">
-                  <button
-                    type="button"
-                    className={`dng-seg-btn${settlementViewMode === 'group' ? ' is-active' : ''}`}
-                    onClick={() => setSettlementViewMode('group')}
-                  >
-                    <span>تجمیعی گروه‌ها</span>
-                    <span className="dng-seg-count">{toFaDigits(dongSummary.groupTransfers.length)}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`dng-seg-btn${settlementViewMode === 'individual' ? ' is-active' : ''}`}
-                    onClick={() => setSettlementViewMode('individual')}
-                  >
-                    <span>فردی مستقیم</span>
-                    <span className="dng-seg-count">{toFaDigits(dongSummary.transfers.length)}</span>
-                  </button>
-                </div>
-              )}
-
-              {activeDongTransfers.length === 0 ? (
-                <div className="dng-info-box" style={{ background: 'var(--dng-income-bg)', borderColor: 'var(--dng-income-border)', color: 'var(--dng-income-text)', fontWeight: 700, textAlign: 'center' }}>
-                  تمام حساب‌ها کاملاً برابر است و کسی به دیگری بدهکار نیست!
-                </div>
-              ) : (
-                <div className="dng-transfer-list">
-                  {activeDongTransfers.map((tr) => (
-                    <div key={tr.id} className={`dng-transfer-row${tr.settled ? ' is-settled' : ''}`}>
-                      <div className="dng-transfer-top">
-                        <div className="dng-transfer-flow">
-                          <span className="dng-transfer-from">{tr.fromName}</span>
-                          <span className="dng-transfer-arrow">← به ←</span>
-                          <span className="dng-transfer-to">{tr.toName}</span>
-                        </div>
-                        <span className={`dng-badge${tr.settled ? ' is-income' : ' is-expense'}`}>
-                          {tr.settled ? 'پرداخت‌شده' : 'در انتظار پرداخت'}
-                        </span>
-                      </div>
-
-                      <div className="dng-transfer-bottom">
-                        <span className="dng-transfer-amount tabular-nums">{formatMoney(tr.amount)}</span>
-                        <button
-                          type="button"
-                          className={tr.settled ? 'dng-ghost-btn is-success' : 'dng-primary-btn'}
-                          style={{ minHeight: 34, fontSize: 11.5, padding: '0 12px' }}
-                          onClick={() => {
-                            const nextSettled = new Set(selectedDongEvent.settledTransfers || [])
-                            const wasSettled = nextSettled.has(tr.id)
-                            if (wasSettled) {
-                              nextSettled.delete(tr.id)
-                              notifyUser(`وضعیت پرداخت ${tr.fromName} به حالت تسویه نشده بازگشت`)
-                            } else {
-                              nextSettled.add(tr.id)
-                              notifyUser(`تسویه پرداخت ${tr.fromName} به ${tr.toName} ثبت شد`)
-                            }
-                            const now = Date.now()
-                            void saveDongEvent({
-                              ...selectedDongEvent,
-                              settledTransfers: Array.from(nextSettled),
-                              settledTransferTimestamps: {
-                                ...(selectedDongEvent.settledTransferTimestamps ?? {}),
-                                [tr.id]: { settled: !wasSettled, updatedAt: now },
-                              },
-                            })
-                          }}
-                        >
-                          {tr.settled ? '✓ تسویه‌شده (لغو)' : 'ثبت تسویه'}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {/* ────────────────── Modal 1: Add / Edit Dong Expense Modal ────────────────── */}
+            {/* ────────────────── Modal 1: Streamlined Add / Edit Expense ────────────────── */}
             {isDongExpenseModalOpen && (
               <WindowPopup
-                title={editingExpId ? 'ویرایش خرج رویداد' : 'ثبت خرج جدید در رویداد'}
+                title={editingExpId ? 'ویرایش خرج' : 'ثبت خرج جدید'}
                 subtitle={selectedDongEvent.title}
                 icon="💸"
                 isOpen={true}
-                onClose={() => {
-                  setIsDongExpenseModalOpen(false)
-                  setEditingExpId(null)
-                  setNewExpTitle('')
-                  setNewExpAmount('')
-                  setNewExpSplits([])
-                  setNewExpCustomAmounts({})
-                  setManualEditedIds(new Set())
-                  setNewExpSplitMode('equal')
-                  setNewExpReceipt(undefined)
-                  setNewExpReceiptError(null)
-                }}
-                defaultWidth={540}
-                defaultHeight={640}
+                onClose={closeExpenseModal}
+                defaultWidth={520}
+                defaultHeight={620}
               >
                 <div className="dng-modal-body">
-                  <div>
-                    <label style={{ fontSize: 12, fontWeight: 700, marginBottom: 5, display: 'block' }}>
-                      عنوان خرج
-                    </label>
-                    <input
-                      className="field-input"
-                      placeholder="مثلاً: بنزین، ناهار رستوران، خرید سوپرمارکت"
-                      value={newExpTitle}
-                      autoFocus
-                      onChange={(e) => setNewExpTitle(e.target.value)}
-                    />
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
-                    <div>
-                      <label style={{ fontSize: 12, fontWeight: 700, marginBottom: 5, display: 'block' }}>
-                        مبلغ کل ({unitLabel})
-                      </label>
+                  {/* Focal Amount */}
+                  <div className="dng-field">
+                    <label className="dng-label">مبلغ خرج</label>
+                    <div className="dng-amount-field">
                       <input
-                        className="field-input"
+                        className="dng-amount-input"
                         inputMode="numeric"
-                        placeholder={`مبلغ (${unitLabel})`}
+                        placeholder="۰"
+                        autoFocus
                         value={newExpAmount}
                         onChange={(e) => handleExpenseAmountChange(e.target.value)}
                       />
+                      <span className="dng-amount-unit">{unitLabel}</span>
+                    </div>
+                  </div>
+
+                  {/* Title & Payer */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+                    <div className="dng-field" style={{ gridColumn: 'span 2' }}>
+                      <label className="dng-label">عنوان</label>
+                      <input
+                        className="dng-input"
+                        placeholder="مثلاً: بنزین، شام رستوران، خرید سوپرمارکت"
+                        value={newExpTitle}
+                        onChange={(e) => setNewExpTitle(e.target.value)}
+                      />
                     </div>
 
-                    <div>
-                      <label style={{ fontSize: 12, fontWeight: 700, marginBottom: 5, display: 'block' }}>
-                        پرداخت‌کننده
-                      </label>
+                    <div className="dng-field" style={{ gridColumn: 'span 2' }}>
+                      <label className="dng-label">پرداخت‌کننده</label>
                       <select
-                        className="field-input dng-select"
+                        className="dng-select"
                         value={newExpPayer || defaultDongPayerId(selectedDongEvent)}
                         onChange={(e) => setNewExpPayer(e.target.value)}
                         aria-label="پرداخت‌کننده"
@@ -1325,14 +1546,13 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                     </div>
                   </div>
 
-                  {/* Participant Selection & Split Mode */}
-                  <div className="dng-panel">
-                    <div className="dng-section-head">
-                      <span className="dng-panel-title">این هزینه مربوط به چه کسانی است؟</span>
+                  {/* Split Participants */}
+                  <div className="dng-modal-section">
+                    <div className="dng-section-head" style={{ padding: 0 }}>
+                      <span className="dng-label">تقسیم بین چه کسانی؟</span>
                       <button
                         type="button"
-                        className="dng-ghost-btn"
-                        style={{ minHeight: 28, fontSize: 11 }}
+                        className="dng-link-btn"
                         onClick={() => {
                           const allIds = selectedDongEvent.participants.map((p) => p.id)
                           const current = newExpSplits.length > 0 ? newExpSplits : allIds
@@ -1346,43 +1566,38 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                     </div>
 
                     {selectedDongEvent.groups && selectedDongEvent.groups.length > 0 && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)', fontWeight: 700 }}>
-                          انتخاب سریع گروه:
-                        </span>
+                      <div className="dng-chip-group">
                         {selectedDongEvent.groups.map((g) => {
-                          const allGroupInSplits = g.memberIds.every((mid) =>
-                            (newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((x) => x.id)).includes(mid)
-                          )
+                          const effective =
+                            newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((x) => x.id)
+                          const allIn = g.memberIds.every((mid) => effective.includes(mid))
                           return (
                             <button
                               key={g.id}
                               type="button"
-                              className={`dng-ghost-btn${allGroupInSplits ? ' is-accent' : ''}`}
-                              style={{ minHeight: 28, fontSize: 11 }}
+                              className={`dng-quick-group-btn${allIn ? ' is-active' : ''}`}
                               onClick={() => {
-                                const effective = newExpSplits.length > 0 ? [...newExpSplits] : selectedDongEvent.participants.map((x) => x.id)
-                                if (allGroupInSplits) {
+                                if (allIn) {
                                   setNewExpSplits(effective.filter((id) => !g.memberIds.includes(id)))
                                 } else {
                                   setNewExpSplits(Array.from(new Set([...effective, ...g.memberIds])))
                                 }
                               }}
                             >
-                              {allGroupInSplits ? `✓ ${g.name}` : `+ ${g.name}`}
+                              {allIn ? `✓ ${g.name}` : `+ ${g.name}`}
                             </button>
                           )
                         })}
                       </div>
                     )}
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <div className="dng-chip-group">
                       {selectedDongEvent.participants.map((p) => {
                         const effectiveSplits =
                           newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((x) => x.id)
                         const isChecked = effectiveSplits.includes(p.id)
                         return (
-                          <label key={p.id} className={`dng-check-chip${isChecked ? ' is-checked' : ''}`}>
+                          <label key={p.id} className={`dng-toggle-chip${isChecked ? ' is-active' : ''}`}>
                             <input
                               type="checkbox"
                               checked={isChecked}
@@ -1407,151 +1622,111 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                       })}
                     </div>
 
-                    <div style={{ paddingTop: 10, borderTop: '1px solid var(--dng-border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      <div className="dng-section-head">
-                        <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--hy-text-secondary)' }}>
-                          نحوه تقسیم سهم
-                        </span>
-                        <div className="dng-seg is-inline">
-                          <button
-                            type="button"
-                            className={`dng-seg-btn${newExpSplitMode === 'equal' ? ' is-active' : ''}`}
-                            style={{ padding: '5px 12px', fontSize: 11.5 }}
-                            onClick={() => setNewExpSplitMode('equal')}
-                          >
-                            مساوی
-                          </button>
-                          <button
-                            type="button"
-                            className={`dng-seg-btn${newExpSplitMode === 'custom' ? ' is-active' : ''}`}
-                            style={{ padding: '5px 12px', fontSize: 11.5 }}
-                            onClick={() => {
-                              setNewExpSplitMode('custom')
-                              const splits =
-                                newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((p) => p.id)
-                              const totalUnits = Number(digitsOnly(newExpAmount)) || 0
-                              setNewExpCustomAmounts(
-                                recalculateManualDistribution(totalUnits, splits, manualEditedIds, newExpCustomAmounts)
-                              )
-                            }}
-                          >
-                            دستی
-                          </button>
-                        </div>
-                      </div>
-
-                      {newExpSplitMode === 'equal' ? (
-                        <div
-                          style={{
-                            fontSize: 11.5,
-                            fontWeight: 700,
-                            color: 'var(--dng-accent)',
-                            background: 'var(--dng-accent-soft)',
-                            border: '1px solid var(--dng-accent-border)',
-                            padding: '8px 11px',
-                            borderRadius: 10,
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 4 }}>
+                      <span className="dng-label">نحوه تقسیم</span>
+                      <div className="dng-seg is-inline">
+                        <button
+                          type="button"
+                          className={`dng-seg-btn${newExpSplitMode === 'equal' ? ' is-active' : ''}`}
+                          style={{ minHeight: 32, fontSize: 12, padding: '0 14px' }}
+                          onClick={() => setNewExpSplitMode('equal')}
+                        >
+                          مساوی
+                        </button>
+                        <button
+                          type="button"
+                          className={`dng-seg-btn${newExpSplitMode === 'custom' ? ' is-active' : ''}`}
+                          style={{ minHeight: 32, fontSize: 12, padding: '0 14px' }}
+                          onClick={() => {
+                            setNewExpSplitMode('custom')
+                            const splits =
+                              newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((p) => p.id)
+                            const totalUnits = Number(digitsOnly(newExpAmount)) || 0
+                            setNewExpCustomAmounts(
+                              recalculateManualDistribution(totalUnits, splits, manualEditedIds, newExpCustomAmounts)
+                            )
                           }}
                         >
-                          {(() => {
-                            const effectiveSplits =
-                              newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((p) => p.id)
-                            const totalRials = parseAmountToRials(newExpAmount)
-                            if (effectiveSplits.length === 0) return 'هیچ فردی انتخاب نشده است.'
-                            if (totalRials <= 0)
-                              return `هزینه به صورت برابر بین ${toFaDigits(effectiveSplits.length)} نفر تقسیم می‌شود.`
-                            const perShare = Math.round(totalRials / effectiveSplits.length)
-                            return `سهم مساوی هر نفر: ${formatMoney(perShare)} (${toFaDigits(effectiveSplits.length)} نفر)`
-                          })()}
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          <div className="dng-section-head">
-                            <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>
-                              باقیمانده بین سایر اعضا به‌طور مساوی توزیع می‌شود
-                            </span>
-                            <button
-                              type="button"
-                              className="dng-ghost-btn"
-                              style={{ minHeight: 26, fontSize: 11 }}
-                              onClick={resetCustomAmountsToEqual}
-                            >
-                              توزیع مساوی
-                            </button>
-                          </div>
-                          {selectedDongEvent.participants.map((p) => {
-                            const effectiveSplits =
-                              newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((x) => x.id)
-                            if (!effectiveSplits.includes(p.id)) return null
-                            const isManuallySet = manualEditedIds.has(p.id)
-                            return (
-                              <div key={p.id} className={`dng-manual-row${isManuallySet ? ' is-manual' : ''}`}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                  <span style={{ fontSize: 12.5, fontWeight: 700 }}>{p.name}</span>
-                                  <span style={{ fontSize: 10.5, color: isManuallySet ? 'var(--dng-info-text)' : 'var(--hy-text-secondary)' }}>
-                                    {isManuallySet ? 'دستی' : 'خودکار'}
-                                  </span>
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, maxWidth: 185 }}>
-                                  <input
-                                    className="field-input"
-                                    inputMode="numeric"
-                                    style={{ minHeight: 34, height: 34, fontSize: 12, textAlign: 'left', direction: 'ltr' }}
-                                    placeholder="مبلغ"
-                                    value={newExpCustomAmounts[p.id] ?? ''}
-                                    onChange={(e) => handleUserCustomAmountChange(p.id, e.target.value)}
-                                  />
-                                  <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)', whiteSpace: 'nowrap' }}>{unitLabel}</span>
-                                </div>
-                              </div>
-                            )
-                          })}
-
-                          {(() => {
-                            const effectiveSplits =
-                              newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((p) => p.id)
-                            const sumCustomRials = effectiveSplits.reduce(
-                              (acc, id) => acc + parseAmountToRials(newExpCustomAmounts[id] ?? '0'),
-                              0
-                            )
-                            const totalRials = parseAmountToRials(newExpAmount)
-                            const diff = totalRials - sumCustomRials
-                            const balanced = Math.abs(diff) < 100
-                            return (
-                              <div
-                                style={{
-                                  fontSize: 11.5,
-                                  padding: '8px 11px',
-                                  borderRadius: 10,
-                                  background: balanced ? 'var(--dng-income-bg)' : 'var(--dng-expense-bg)',
-                                  border: `1px solid ${balanced ? 'var(--dng-income-border)' : 'var(--dng-expense-border)'}`,
-                                  color: balanced ? 'var(--dng-income-text)' : 'var(--dng-expense-text)',
-                                  display: 'flex',
-                                  justifyContent: 'space-between',
-                                  fontWeight: 700,
-                                }}
-                              >
-                                <span>جمع سهم‌ها: {formatMoney(sumCustomRials)}</span>
-                                {diff !== 0 && totalRials > 0 ? (
-                                  <span>
-                                    {diff > 0 ? `باقیمانده: ${formatMoney(diff)}` : `اضافه: ${formatMoney(-diff)}`}
-                                  </span>
-                                ) : (
-                                  <span>✓ تراز دقیق</span>
-                                )}
-                              </div>
-                            )
-                          })()}
-                        </div>
-                      )}
+                          دستی
+                        </button>
+                      </div>
                     </div>
+
+                    {newExpSplitMode === 'equal' ? (
+                      <div className="dng-summary-line">
+                        {(() => {
+                          const effectiveSplits =
+                            newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((p) => p.id)
+                          const totalRials = parseAmountToRials(newExpAmount)
+                          if (effectiveSplits.length === 0) return 'هیچ فردی انتخاب نشده است.'
+                          if (totalRials <= 0) return `تقسیم مساوی بین ${toFaDigits(effectiveSplits.length)} نفر`
+                          return `سهم هر نفر: ${formatMoney(Math.round(totalRials / effectiveSplits.length))}`
+                        })()}
+                      </div>
+                    ) : (
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                          <span className="dng-helper" style={{ fontSize: 11.5 }}>باقیمانده خودکار تقسیم می‌شود</span>
+                          <button type="button" className="dng-link-btn" onClick={resetCustomAmountsToEqual}>
+                            توزیع مساوی
+                          </button>
+                        </div>
+
+                        {selectedDongEvent.participants.map((p) => {
+                          const effectiveSplits =
+                            newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((x) => x.id)
+                          if (!effectiveSplits.includes(p.id)) return null
+                          return (
+                            <div key={p.id} className="dng-manual-row">
+                              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--hy-text)' }}>{p.name}</span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, maxWidth: 180 }}>
+                                <input
+                                  className="field-input tabular-nums"
+                                  inputMode="numeric"
+                                  style={{ minHeight: 36, height: 36, fontSize: 12.5, textAlign: 'left', direction: 'ltr' }}
+                                  placeholder="۰"
+                                  value={newExpCustomAmounts[p.id] ?? ''}
+                                  onChange={(e) => handleUserCustomAmountChange(p.id, e.target.value)}
+                                />
+                                <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)', whiteSpace: 'nowrap' }}>{unitLabel}</span>
+                              </div>
+                            </div>
+                          )
+                        })}
+
+                        {(() => {
+                          const effectiveSplits =
+                            newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((p) => p.id)
+                          const sumCustomRials = effectiveSplits.reduce(
+                            (acc, id) => acc + parseAmountToRials(newExpCustomAmounts[id] ?? '0'),
+                            0
+                          )
+                          const totalRials = parseAmountToRials(newExpAmount)
+                          const diff = totalRials - sumCustomRials
+                          const balanced = Math.abs(diff) < 100
+                          return (
+                            <div className={`dng-summary-line${balanced ? ' is-ok' : ' is-error'}`} style={{ marginTop: 8 }}>
+                              <span>جمع: {formatMoney(sumCustomRials)}</span>
+                              <span>
+                                {diff !== 0 && totalRials > 0
+                                  ? diff > 0
+                                    ? `باقیمانده ${formatMoney(diff)}`
+                                    : `اضافه ${formatMoney(-diff)}`
+                                  : 'تراز دقیق'}
+                              </span>
+                            </div>
+                          )
+                        })()}
+                      </div>
+                    )}
                   </div>
 
-                  {/* Receipt Upload Zone */}
-                  <div className="dng-receipt-zone">
-                    <div className="dng-section-head">
-                      <span className="dng-panel-title">پیوست فیش یا رسید (اختیاری)</span>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        <label className="dng-ghost-btn" style={{ cursor: newExpReceiptBusy ? 'wait' : 'pointer', margin: 0 }}>
+                  {/* Compact Receipt Row */}
+                  <div className="dng-modal-section">
+                    <div className="dng-receipt-row">
+                      <span className="dng-label">پیوست فیش (اختیاری)</span>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <label className="dng-link-btn is-muted" style={{ cursor: newExpReceiptBusy ? 'wait' : 'pointer', margin: 0 }}>
                           دوربین
                           <input
                             type="file"
@@ -1562,7 +1737,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             style={{ display: 'none' }}
                           />
                         </label>
-                        <label className="dng-ghost-btn is-accent" style={{ cursor: newExpReceiptBusy ? 'wait' : 'pointer', margin: 0 }}>
+                        <label className="dng-link-btn" style={{ cursor: newExpReceiptBusy ? 'wait' : 'pointer', margin: 0 }}>
                           گالری / فایل
                           <input
                             type="file"
@@ -1575,54 +1750,45 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                       </div>
                     </div>
 
-                    {newExpReceiptBusy ? (
-                      <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>در حال پردازش و فشرده‌سازی تصویر…</div>
-                    ) : null}
+                    {newExpReceiptBusy && <div className="dng-helper">در حال پردازش تصویر…</div>}
+                    {newExpReceiptError && (
+                      <div style={{ fontSize: 12, color: 'var(--dng-expense-text)', fontWeight: 600 }}>{newExpReceiptError}</div>
+                    )}
 
-                    {newExpReceiptError ? (
-                      <div style={{ fontSize: 11.5, color: 'var(--dng-expense-text)', fontWeight: 700 }}>{newExpReceiptError}</div>
-                    ) : null}
-
-                    {isSafeReceiptImageUrl(newExpReceipt) ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    {isSafeReceiptImageUrl(newExpReceipt) && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <button
                           type="button"
                           onClick={() => setPreviewReceipt({ title: newExpTitle || 'فیش هزینه', url: newExpReceipt })}
                           style={{ padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', lineHeight: 0 }}
-                          title="بزرگ‌نمایی فیش"
                         >
                           <img
                             src={newExpReceipt}
                             alt="پیش‌نمایش فیش"
-                            style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--dng-border-strong)' }}
+                            style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--dng-border-strong)' }}
                           />
                         </button>
-                        <div style={{ flex: 1, minWidth: 120, fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>
-                          فیش پیوست شد. برای مشاهده کامل روی تصویر بزنید.
-                        </div>
+                        <span className="dng-helper" style={{ flex: 1 }}>فیش پیوست شد</span>
                         <button
                           type="button"
-                          className="dng-ghost-btn is-danger"
+                          className="dng-link-btn is-danger"
                           onClick={() => {
                             setNewExpReceipt(undefined)
                             setNewExpReceiptError(null)
                           }}
                         >
-                          حذف فیش
+                          حذف
                         </button>
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>
-                        فرمت‌های مجاز: JPG، PNG یا WebP (حداکثر ۱۰ مگابایت، فشرده‌سازی خودکار)
                       </div>
                     )}
                   </div>
 
+                  {/* Primary Action Footer */}
                   <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
                     <button
                       className="dng-primary-btn"
                       type="button"
-                      style={{ flex: 1, minHeight: 44 }}
+                      style={{ flex: 1, minHeight: 46 }}
                       onClick={() => {
                         const amount = parseAmountToRials(newExpAmount)
                         if (!newExpTitle.trim() || !amount) {
@@ -1634,7 +1800,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                           newExpSplits.length > 0 ? newExpSplits : selectedDongEvent.participants.map((p) => p.id)
 
                         if (targetSplits.length === 0) {
-                          notifyUser('حداقل یک نفر را برای پرداخت دونگ انتخاب کنید')
+                          notifyUser('حداقل یک نفر را برای تقسیم انتخاب کنید')
                           return
                         }
 
@@ -1691,17 +1857,8 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             ...selectedDongEvent,
                             pendingApprovals: [...(selectedDongEvent.pendingApprovals || []), pending],
                           })
-                          notifyUser('خرج جدید برای بررسی و تأیید مدیر رویداد ارسال شد')
-                          setIsDongExpenseModalOpen(false)
-                          setEditingExpId(null)
-                          setNewExpTitle('')
-                          setNewExpAmount('')
-                          setNewExpSplits([])
-                          setNewExpCustomAmounts({})
-                          setManualEditedIds(new Set())
-                          setNewExpSplitMode('equal')
-                          setNewExpReceipt(undefined)
-                          setNewExpReceiptError(null)
+                          notifyUser('خرج جدید برای تأیید مدیر رویداد ارسال شد')
+                          closeExpenseModal()
                           return
                         }
 
@@ -1725,7 +1882,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                               receiptPhoto: isSafeReceiptImageUrl(newExpReceipt) ? newExpReceipt : undefined,
                             }
                           }
-                          notifyUser('خرج ویرایش و اصلاح شد')
+                          notifyUser('خرج ویرایش شد')
                         } else {
                           updatedExpenses.push({
                             id: createId('dexp'),
@@ -1740,36 +1897,20 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             createdByName: currentUserName,
                             receiptPhoto: isSafeReceiptImageUrl(newExpReceipt) ? newExpReceipt : undefined,
                           })
-                          notifyUser('خرج ثبت شد و دونگ‌ها محاسبه شدند')
+                          notifyUser('خرج ثبت شد')
                         }
 
                         void saveDongEvent({ ...selectedDongEvent, expenses: updatedExpenses })
-                        setIsDongExpenseModalOpen(false)
-                        setEditingExpId(null)
-                        setNewExpTitle('')
-                        setNewExpAmount('')
-                        setNewExpSplits([])
-                        setNewExpCustomAmounts({})
-                        setManualEditedIds(new Set())
-                        setNewExpSplitMode('equal')
-                        setNewExpReceipt(undefined)
-                        setNewExpReceiptError(null)
+                        closeExpenseModal()
                       }}
                     >
-                      {editingExpId ? 'ذخیره تغییرات خرج' : 'ثبت خرج در رویداد'}
+                      {editingExpId ? 'ذخیره تغییرات' : 'ثبت خرج'}
                     </button>
                     <button
                       type="button"
                       className="dng-secondary-btn"
-                      style={{ minHeight: 44 }}
-                      onClick={() => {
-                        setIsDongExpenseModalOpen(false)
-                        setEditingExpId(null)
-                        setNewExpTitle('')
-                        setNewExpAmount('')
-                        setNewExpReceipt(undefined)
-                        setNewExpReceiptError(null)
-                      }}
+                      style={{ minHeight: 46 }}
+                      onClick={closeExpenseModal}
                     >
                       انصراف
                     </button>
@@ -1778,10 +1919,10 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
               </WindowPopup>
             )}
 
-            {/* ────────────────── Modal 2: Manage Participants & Groups Modal ────────────────── */}
+            {/* ────────────────── Modal 2: Streamlined Manage Members / Groups / MadreKharj ────────────────── */}
             {isDongMembersAndGroupsModalOpen && (
               <WindowPopup
-                title="تنظیم گروه، اعضا و مادرخرج"
+                title="مدیریت رویداد"
                 subtitle={selectedDongEvent.title}
                 icon="👥"
                 isOpen={true}
@@ -1793,53 +1934,47 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                   setEditingParticipantId(null)
                   setEventNewMemberInput('')
                 }}
-                defaultWidth={600}
-                defaultHeight={680}
+                defaultWidth={560}
+                defaultHeight={640}
               >
-                <div className="dng-modal-body">
-                  <div className="dng-seg">
+                <div className="dng-modal-body" style={{ gap: 14 }}>
+                  <div className="dng-tabs" role="tablist">
                     <button
                       type="button"
-                      className={`dng-seg-btn${membersModalTab === 'members' ? ' is-active' : ''}`}
+                      role="tab"
+                      aria-selected={membersModalTab === 'members'}
+                      className={`dng-tab${membersModalTab === 'members' ? ' is-active' : ''}`}
                       onClick={() => setMembersModalTab('members')}
                     >
-                      ۱. افراد
+                      اعضا
                     </button>
                     <button
                       type="button"
-                      className={`dng-seg-btn${membersModalTab === 'groups' ? ' is-active' : ''}`}
+                      role="tab"
+                      aria-selected={membersModalTab === 'groups'}
+                      className={`dng-tab${membersModalTab === 'groups' ? ' is-active' : ''}`}
                       onClick={() => setMembersModalTab('groups')}
                     >
-                      ۲. گروه‌ها
+                      گروه‌ها
                     </button>
                     <button
                       type="button"
-                      className={`dng-seg-btn${membersModalTab === 'madre' ? ' is-active' : ''}`}
+                      role="tab"
+                      aria-selected={membersModalTab === 'madre'}
+                      className={`dng-tab${membersModalTab === 'madre' ? ' is-active' : ''}`}
                       onClick={() => setMembersModalTab('madre')}
                     >
-                      ۳. مادرخرج{isMadreKharjEnabled(selectedDongEvent) ? ' ✓' : ''}
+                      مادرخرج{isMadreKharjEnabled(selectedDongEvent) ? ' ✓' : ''}
                     </button>
                   </div>
 
-                  {/* TAB 1: MEMBERS */}
+                  {/* TAB: MEMBERS */}
                   {membersModalTab === 'members' && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      {isDongGuest(selectedDongEvent) ? (
-                        <div className="dng-info-box">
-                          این سفر با شما به اشتراک گذاشته شده است. ثبت خرج‌های جدید به‌عنوان پیشنهاد برای تأیید مدیر ارسال می‌شود.
-                        </div>
-                      ) : null}
-
-                      {/* Event Manager Card with FIXED non-clipped <select> */}
-                      <div className="dng-manager-card">
-                        <div className="dng-manager-head">
-                          <span className="dng-manager-title">مدیر و تصمیم‌گیرنده رویداد</span>
-                          <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>
-                            مسئول تأیید هزینه‌های اشتراکی
-                          </span>
-                        </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                      <div className="dng-field">
+                        <label className="dng-label">مدیر رویداد</label>
                         <select
-                          className="field-input dng-select"
+                          className="dng-select"
                           aria-label="مدیر و تصمیم‌گیرنده رویداد"
                           value={selectedDongEvent.managerParticipantId || selectedDongEvent.participants[0]?.id || ''}
                           disabled={selectedDongEvent.shareRole === 'member'}
@@ -1847,42 +1982,34 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             const newMgrId = e.target.value
                             void saveDongEvent({ ...selectedDongEvent, managerParticipantId: newMgrId })
                             const name = selectedDongEvent.participants.find((p) => p.id === newMgrId)?.name
-                            notifyUser(`مدیریت رویداد به «${name}» واگذار گردید`)
+                            notifyUser(`مدیریت رویداد به «${name}» واگذار شد`)
                           }}
                         >
                           {selectedDongEvent.participants.map((p) => (
                             <option key={p.id} value={p.id}>
-                              {p.name}{p.id === (selectedDongEvent.managerParticipantId || selectedDongEvent.participants[0]?.id) ? ' (مدیر فعلی)' : ''}
+                              {p.name}
                             </option>
                           ))}
                         </select>
-                        {selectedDongEvent.shareRole === 'member' && (
-                          <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>
-                            تنها مدیر رویداد اجازه واگذاری مدیریت و تغییر ساختار گروه را دارد.
-                          </div>
-                        )}
                       </div>
 
-                      {isDongGuest(selectedDongEvent) ? null : (
-                        <div className="dng-panel">
-                          <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--hy-text)' }}>
-                            افزودن فرد جدید
-                          </label>
+                      {!isDongGuest(selectedDongEvent) && (
+                        <div className="dng-modal-section">
+                          <label className="dng-label">افزودن عضو جدید</label>
                           <div style={{ display: 'flex', gap: 8 }}>
                             <input
-                              className="field-input"
+                              className="dng-input"
                               style={{ flex: 1 }}
-                              placeholder="نام فرد جدید (مثلاً: علی رضایی)"
+                              placeholder="نام فرد جدید..."
                               value={eventNewMemberInput}
                               onChange={(e) => setEventNewMemberInput(e.target.value)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' && eventNewMemberInput.trim()) {
                                   e.preventDefault()
                                   const newName = eventNewMemberInput.trim()
-                                  const newId = `p_${Date.now()}`
                                   void saveDongEvent({
                                     ...selectedDongEvent,
-                                    participants: [...selectedDongEvent.participants, { id: newId, name: newName }],
+                                    participants: [...selectedDongEvent.participants, { id: `p_${Date.now()}`, name: newName }],
                                   })
                                   setEventNewMemberInput('')
                                   notifyUser(`${newName} اضافه شد`)
@@ -1895,361 +2022,333 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                               onClick={() => {
                                 if (eventNewMemberInput.trim()) {
                                   const newName = eventNewMemberInput.trim()
-                                  const newId = `p_${Date.now()}`
                                   void saveDongEvent({
                                     ...selectedDongEvent,
-                                    participants: [...selectedDongEvent.participants, { id: newId, name: newName }],
+                                    participants: [...selectedDongEvent.participants, { id: `p_${Date.now()}`, name: newName }],
                                   })
                                   setEventNewMemberInput('')
                                   notifyUser(`${newName} اضافه شد`)
                                 }
                               }}
                             >
-                              + افزودن
+                              افزودن
                             </button>
                           </div>
                         </div>
                       )}
 
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div className="dng-section-sublabel">
-                          <span>لیست اعضای رویداد ({toFaDigits(selectedDongEvent.participants.length)} نفر)</span>
-                        </div>
-                        {selectedDongEvent.participants.map((p) => {
-                          const userGroups = (selectedDongEvent.groups || []).filter((g) => g.memberIds.includes(p.id))
-                          const lockedByPot = memberHasPotRole(selectedDongEvent, p.id)
-                          const isReferencedInExpenses =
-                            lockedByPot ||
-                            selectedDongEvent.expenses.some((e) => e.paidById === p.id || e.splitAmongIds.includes(p.id))
+                      <div className="dng-modal-section">
+                        <span className="dng-label">لیست اعضا ({toFaDigits(selectedDongEvent.participants.length)})</span>
+                        <div>
+                          {selectedDongEvent.participants.map((p) => {
+                            const userGroups = (selectedDongEvent.groups || []).filter((g) => g.memberIds.includes(p.id))
+                            const lockedByPot = memberHasPotRole(selectedDongEvent, p.id)
+                            const isReferenced =
+                              lockedByPot ||
+                              selectedDongEvent.expenses.some((e) => e.paidById === p.id || e.splitAmongIds.includes(p.id))
+                            const subText = [
+                              ...userGroups.map((g) => g.name),
+                              lockedByPot ? 'مادرخرج' : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')
 
-                          return (
-                            <div key={p.id} className="dng-row-card">
-                              {editingParticipantId === p.id ? (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                  <input
-                                    className="field-input"
-                                    style={{ minHeight: 36, height: 36, fontSize: 12.5, flex: 1 }}
-                                    value={editingParticipantName}
-                                    autoFocus
-                                    onChange={(e) => setEditingParticipantName(e.target.value)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter' && editingParticipantName.trim()) {
-                                        e.preventDefault()
-                                        void saveDongEvent({
-                                          ...selectedDongEvent,
-                                          participants: selectedDongEvent.participants.map((item) =>
-                                            item.id === p.id ? { ...item, name: editingParticipantName.trim() } : item
-                                          ),
-                                        })
+                            return (
+                              <div key={p.id} className="dng-list-item">
+                                {editingParticipantId === p.id ? (
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    <input
+                                      className="dng-input"
+                                      style={{ flex: 1, minHeight: 38, height: 38 }}
+                                      value={editingParticipantName}
+                                      autoFocus
+                                      onChange={(e) => setEditingParticipantName(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' && editingParticipantName.trim()) {
+                                          e.preventDefault()
+                                          void saveDongEvent({
+                                            ...selectedDongEvent,
+                                            participants: selectedDongEvent.participants.map((item) =>
+                                              item.id === p.id ? { ...item, name: editingParticipantName.trim() } : item
+                                            ),
+                                          })
+                                          setEditingParticipantId(null)
+                                          notifyUser('نام عضو ویرایش شد')
+                                        } else if (e.key === 'Escape') {
+                                          setEditingParticipantId(null)
+                                        }
+                                      }}
+                                    />
+                                    <button
+                                      type="button"
+                                      className="dng-link-btn"
+                                      onClick={() => {
+                                        if (editingParticipantName.trim()) {
+                                          void saveDongEvent({
+                                            ...selectedDongEvent,
+                                            participants: selectedDongEvent.participants.map((item) =>
+                                              item.id === p.id ? { ...item, name: editingParticipantName.trim() } : item
+                                            ),
+                                          })
+                                          notifyUser('نام عضو ویرایش شد')
+                                        }
                                         setEditingParticipantId(null)
-                                        notifyUser('نام فرد ویرایش شد')
-                                      } else if (e.key === 'Escape') {
-                                        setEditingParticipantId(null)
-                                      }
-                                    }}
-                                  />
-                                  <button
-                                    type="button"
-                                    className="dng-ghost-btn is-success"
-                                    onClick={() => {
-                                      if (editingParticipantName.trim()) {
-                                        void saveDongEvent({
-                                          ...selectedDongEvent,
-                                          participants: selectedDongEvent.participants.map((item) =>
-                                            item.id === p.id ? { ...item, name: editingParticipantName.trim() } : item
-                                          ),
-                                        })
-                                        notifyUser('نام فرد ویرایش شد')
-                                      }
-                                      setEditingParticipantId(null)
-                                    }}
-                                  >
-                                    ذخیره
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="dng-ghost-btn"
-                                    onClick={() => setEditingParticipantId(null)}
-                                  >
-                                    انصراف
-                                  </button>
-                                </div>
-                              ) : (
-                                <div className="dng-row-card-head">
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-                                    <span style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--hy-text)' }}>{p.name}</span>
-                                    {userGroups.map((g) => (
-                                      <span key={g.id} className="dng-badge is-info">
-                                        {g.name}
-                                      </span>
-                                    ))}
-                                    {lockedByPot ? (
-                                      <span className="dng-badge is-neutral">مادرخرج</span>
-                                    ) : null}
+                                      }}
+                                    >
+                                      ذخیره
+                                    </button>
+                                    <button type="button" className="dng-link-btn is-muted" onClick={() => setEditingParticipantId(null)}>
+                                      لغو
+                                    </button>
                                   </div>
-
-                                  {isDongGuest(selectedDongEvent) ? null : (
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                      <button
-                                        type="button"
-                                        className="dng-ghost-btn"
-                                        onClick={() => {
-                                          setEditingParticipantId(p.id)
-                                          setEditingParticipantName(p.name)
-                                        }}
-                                      >
-                                        ویرایش
-                                      </button>
-                                      {selectedDongEvent.participants.length > 1 && !isReferencedInExpenses ? (
-                                        <button
-                                          type="button"
-                                          className="dng-ghost-btn is-danger"
-                                          onClick={() => {
-                                            if (confirm(`آیا از حذف «${p.name}» اطمینان دارید؟`)) {
-                                              const updatedParticipants = selectedDongEvent.participants.filter((x) => x.id !== p.id)
-                                              const updatedGroups = (selectedDongEvent.groups || []).map((g) => ({
-                                                ...g,
-                                                memberIds: g.memberIds.filter((mid) => mid !== p.id),
-                                              }))
-                                              const mk = selectedDongEvent.madreKharj
-                                              const contributions = { ...(mk?.contributions ?? {}) }
-                                              delete contributions[p.id]
-                                              const removingResponsible = mk?.responsibleId === p.id
-                                              void saveDongEvent({
-                                                ...selectedDongEvent,
-                                                participants: updatedParticipants,
-                                                groups: updatedGroups,
-                                                madreKharj: mk
-                                                  ? {
-                                                      ...mk,
-                                                      responsibleId: removingResponsible ? undefined : mk.responsibleId,
-                                                      enabled: removingResponsible ? false : mk.enabled,
-                                                      contributions,
-                                                      deposits: (mk.deposits ?? []).filter((d) => d.memberId !== p.id),
-                                                    }
-                                                  : undefined,
-                                              })
-                                              notifyUser(`${p.name} از رویداد حذف شد`)
-                                            }
-                                          }}
-                                        >
-                                          حذف
-                                        </button>
+                                ) : (
+                                  <div className="dng-list-item-head">
+                                    <div style={{ minWidth: 0 }}>
+                                      <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--hy-text)' }}>{p.name}</div>
+                                      {subText ? (
+                                        <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 1 }}>{subText}</div>
                                       ) : null}
                                     </div>
-                                  )}
-                                </div>
-                              )}
-                              <DongMemberShare event={selectedDongEvent} participant={p} />
-                            </div>
-                          )
-                        })}
+                                    {!isDongGuest(selectedDongEvent) && (
+                                      <div style={{ display: 'flex', gap: 2 }}>
+                                        <button
+                                          type="button"
+                                          className="dng-link-btn is-muted"
+                                          onClick={() => {
+                                            setEditingParticipantId(p.id)
+                                            setEditingParticipantName(p.name)
+                                          }}
+                                        >
+                                          ویرایش
+                                        </button>
+                                        {selectedDongEvent.participants.length > 1 && !isReferenced && (
+                                          <button
+                                            type="button"
+                                            className="dng-link-btn is-danger"
+                                            onClick={() => {
+                                              if (confirm(`آیا از حذف «${p.name}» اطمینان دارید؟`)) {
+                                                const updatedParticipants = selectedDongEvent.participants.filter((x) => x.id !== p.id)
+                                                const updatedGroups = (selectedDongEvent.groups || []).map((g) => ({
+                                                  ...g,
+                                                  memberIds: g.memberIds.filter((mid) => mid !== p.id),
+                                                }))
+                                                const mk = selectedDongEvent.madreKharj
+                                                const contributions = { ...(mk?.contributions ?? {}) }
+                                                delete contributions[p.id]
+                                                const removingResponsible = mk?.responsibleId === p.id
+                                                void saveDongEvent({
+                                                  ...selectedDongEvent,
+                                                  participants: updatedParticipants,
+                                                  groups: updatedGroups,
+                                                  madreKharj: mk
+                                                    ? {
+                                                        ...mk,
+                                                        responsibleId: removingResponsible ? undefined : mk.responsibleId,
+                                                        enabled: removingResponsible ? false : mk.enabled,
+                                                        contributions,
+                                                        deposits: (mk.deposits ?? []).filter((d) => d.memberId !== p.id),
+                                                      }
+                                                    : undefined,
+                                                })
+                                                notifyUser(`${p.name} حذف شد`)
+                                              }
+                                            }}
+                                          >
+                                            حذف
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                                <DongMemberShare event={selectedDongEvent} participant={p} />
+                              </div>
+                            )
+                          })}
+                        </div>
                       </div>
-
-                      <div className="dng-info-box">
-                        بعد از ثبت اعضا، گروه‌ها را مشخص کنید. تعیین مادرخرج در مرحله سوم اختیاری است.
-                      </div>
-                      <button className="dng-primary-btn is-block" type="button" onClick={() => setMembersModalTab('groups')}>
-                        مرحله بعد: گروه‌بندی
-                      </button>
                     </div>
                   )}
 
-                  {/* TAB 2: GROUPS */}
+                  {/* TAB: GROUPS */}
                   {membersModalTab === 'groups' && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <div className="dng-info-box">
-                        اعضای یک خانواده یا هم‌اتاقی‌ها را در یک گروه قرار دهید تا سهم و پرداخت‌هایشان تجمیع و تسویه نهایی ساده‌تر شود.
-                      </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                      <p className="dng-helper">
+                        اعضای یک خانواده یا هم‌اتاقی‌ها را در یک گروه قرار دهید تا تسویه ساده‌تر شود.
+                      </p>
 
-                      <div className="dng-panel">
-                        <div className="dng-section-head">
-                          <span className="dng-panel-title">
-                            {editingGroupId ? 'ویرایش مشخصات گروه' : 'تعریف گروه جدید'}
-                          </span>
-                          {editingGroupId ? (
+                      <div className="dng-field">
+                        <div className="dng-section-head" style={{ padding: 0 }}>
+                          <label className="dng-label">{editingGroupId ? 'ویرایش گروه' : 'نام گروه جدید'}</label>
+                          {editingGroupId && (
                             <button
                               type="button"
-                              className="dng-ghost-btn"
+                              className="dng-link-btn is-muted"
                               onClick={() => {
                                 setEditingGroupId(null)
                                 setGroupNameInput('')
                                 setGroupSelectedMemberIds([])
                               }}
                             >
-                              انصراف از ویرایش
+                              انصراف
                             </button>
-                          ) : null}
+                          )}
+                        </div>
+                        <input
+                          className="dng-input"
+                          placeholder="مثلاً: خانواده احمدی، اتاق ۱۰۲"
+                          value={groupNameInput}
+                          onChange={(e) => setGroupNameInput(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="dng-field">
+                        <div className="dng-section-head" style={{ padding: 0 }}>
+                          <span className="dng-label">اعضای گروه</span>
+                          <button
+                            type="button"
+                            className="dng-link-btn"
+                            onClick={() => {
+                              if (groupSelectedMemberIds.length === selectedDongEvent.participants.length) {
+                                setGroupSelectedMemberIds([])
+                              } else {
+                                setGroupSelectedMemberIds(selectedDongEvent.participants.map((p) => p.id))
+                              }
+                            }}
+                          >
+                            {groupSelectedMemberIds.length === selectedDongEvent.participants.length ? 'لغو همه' : 'انتخاب همه'}
+                          </button>
                         </div>
 
-                        <div>
-                          <label style={{ fontSize: 12, fontWeight: 700, marginBottom: 5, display: 'block' }}>
-                            نام گروه
-                          </label>
-                          <input
-                            className="field-input"
-                            placeholder="مثلاً: خانواده احمدی، اتاق ۱۰۲، تیم فنی"
-                            value={groupNameInput}
-                            onChange={(e) => setGroupNameInput(e.target.value)}
-                          />
+                        <div className="dng-chip-group">
+                          {selectedDongEvent.participants.map((p) => {
+                            const isSelected = groupSelectedMemberIds.includes(p.id)
+                            return (
+                              <label key={p.id} className={`dng-toggle-chip${isSelected ? ' is-active' : ''}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={(e) => {
+                                    if (e.target.checked) setGroupSelectedMemberIds([...groupSelectedMemberIds, p.id])
+                                    else setGroupSelectedMemberIds(groupSelectedMemberIds.filter((id) => id !== p.id))
+                                  }}
+                                />
+                                <span>{p.name}</span>
+                              </label>
+                            )
+                          })}
                         </div>
+                      </div>
 
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                          <div className="dng-section-head">
-                            <label style={{ fontSize: 12, fontWeight: 700 }}>اعضای گروه</label>
-                            <button
-                              type="button"
-                              className="dng-ghost-btn"
-                              style={{ minHeight: 28, fontSize: 11 }}
-                              onClick={() => {
-                                if (groupSelectedMemberIds.length === selectedDongEvent.participants.length) {
-                                  setGroupSelectedMemberIds([])
-                                } else {
-                                  setGroupSelectedMemberIds(selectedDongEvent.participants.map((p) => p.id))
-                                }
-                              }}
-                            >
-                              {groupSelectedMemberIds.length === selectedDongEvent.participants.length ? 'لغو همه' : 'انتخاب همه'}
-                            </button>
-                          </div>
+                      <button
+                        type="button"
+                        className="dng-primary-btn is-block"
+                        onClick={() => {
+                          if (!groupNameInput.trim()) {
+                            notifyUser('لطفاً نام گروه را وارد کنید')
+                            return
+                          }
+                          if (groupSelectedMemberIds.length === 0) {
+                            notifyUser('حداقل یک عضو برای گروه انتخاب کنید')
+                            return
+                          }
 
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            {selectedDongEvent.participants.map((p) => {
-                              const isSelected = groupSelectedMemberIds.includes(p.id)
+                          const existingGroups = [...(selectedDongEvent.groups || [])]
+                          if (editingGroupId) {
+                            const idx = existingGroups.findIndex((g) => g.id === editingGroupId)
+                            if (idx >= 0) {
+                              existingGroups[idx] = {
+                                ...existingGroups[idx],
+                                name: groupNameInput.trim(),
+                                memberIds: groupSelectedMemberIds,
+                              }
+                            }
+                            notifyUser(`گروه «${groupNameInput.trim()}» ویرایش شد`)
+                          } else {
+                            existingGroups.push({
+                              id: createId('dgrp'),
+                              name: groupNameInput.trim(),
+                              memberIds: groupSelectedMemberIds,
+                            })
+                            notifyUser(`گروه «${groupNameInput.trim()}» ایجاد شد`)
+                          }
+
+                          void saveDongEvent({ ...selectedDongEvent, groups: existingGroups })
+                          setEditingGroupId(null)
+                          setGroupNameInput('')
+                          setGroupSelectedMemberIds([])
+                        }}
+                      >
+                        {editingGroupId ? 'ذخیره تغییرات گروه' : 'ایجاد گروه'}
+                      </button>
+
+                      <div className="dng-modal-section">
+                        <span className="dng-label">گروه‌های تعریف‌شده</span>
+                        {!selectedDongEvent.groups || selectedDongEvent.groups.length === 0 ? (
+                          <p className="dng-helper">هنوز گروهی تعریف نشده است.</p>
+                        ) : (
+                          <div>
+                            {selectedDongEvent.groups.map((g) => {
+                              const members = g.memberIds
+                                .map((mid) => selectedDongEvent.participants.find((p) => p.id === mid)?.name)
+                                .filter(Boolean)
                               return (
-                                <label key={p.id} className={`dng-check-chip${isSelected ? ' is-checked' : ''}`}>
-                                  <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    onChange={(e) => {
-                                      if (e.target.checked) setGroupSelectedMemberIds([...groupSelectedMemberIds, p.id])
-                                      else setGroupSelectedMemberIds(groupSelectedMemberIds.filter((id) => id !== p.id))
-                                    }}
-                                  />
-                                  <span>{p.name}</span>
-                                </label>
+                                <div key={g.id} className="dng-list-item">
+                                  <div className="dng-list-item-head">
+                                    <div style={{ minWidth: 0 }}>
+                                      <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--hy-text)' }}>{g.name}</div>
+                                      <div style={{ fontSize: 12, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
+                                        {toFaDigits(g.memberIds.length)} عضو · {members.join('، ') || 'بدون عضو'}
+                                      </div>
+                                    </div>
+                                    <div style={{ display: 'flex', gap: 2 }}>
+                                      <button
+                                        type="button"
+                                        className="dng-link-btn is-muted"
+                                        onClick={() => {
+                                          setEditingGroupId(g.id)
+                                          setGroupNameInput(g.name)
+                                          setGroupSelectedMemberIds(g.memberIds)
+                                        }}
+                                      >
+                                        ویرایش
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="dng-link-btn is-danger"
+                                        onClick={() => {
+                                          if (confirm(`آیا از حذف گروه «${g.name}» اطمینان دارید؟`)) {
+                                            void saveDongEvent({
+                                              ...selectedDongEvent,
+                                              groups: (selectedDongEvent.groups || []).filter((item) => item.id !== g.id),
+                                            })
+                                            if (editingGroupId === g.id) {
+                                              setEditingGroupId(null)
+                                              setGroupNameInput('')
+                                              setGroupSelectedMemberIds([])
+                                            }
+                                            notifyUser(`گروه «${g.name}» حذف شد`)
+                                          }
+                                        }}
+                                      >
+                                        حذف
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
                               )
                             })}
                           </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          className="dng-primary-btn is-block"
-                          onClick={() => {
-                            if (!groupNameInput.trim()) {
-                              notifyUser('لطفاً نام گروه را وارد کنید')
-                              return
-                            }
-                            if (groupSelectedMemberIds.length === 0) {
-                              notifyUser('حداقل یک نفر را به عنوان عضو گروه انتخاب کنید')
-                              return
-                            }
-
-                            const existingGroups = [...(selectedDongEvent.groups || [])]
-                            if (editingGroupId) {
-                              const idx = existingGroups.findIndex((g) => g.id === editingGroupId)
-                              if (idx >= 0) {
-                                existingGroups[idx] = {
-                                  ...existingGroups[idx],
-                                  name: groupNameInput.trim(),
-                                  memberIds: groupSelectedMemberIds,
-                                }
-                              }
-                              notifyUser(`گروه «${groupNameInput.trim()}» با موفقیت ویرایش شد`)
-                            } else {
-                              existingGroups.push({
-                                id: createId('dgrp'),
-                                name: groupNameInput.trim(),
-                                memberIds: groupSelectedMemberIds,
-                              })
-                              notifyUser(`گروه «${groupNameInput.trim()}» ایجاد شد`)
-                            }
-
-                            void saveDongEvent({ ...selectedDongEvent, groups: existingGroups })
-                            setEditingGroupId(null)
-                            setGroupNameInput('')
-                            setGroupSelectedMemberIds([])
-                          }}
-                        >
-                          {editingGroupId ? 'ذخیره اصلاحات گروه' : '+ ایجاد گروه جدید'}
-                        </button>
-                      </div>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div className="dng-section-sublabel">
-                          <span>گروه‌های تعریف‌شده</span>
-                        </div>
-
-                        {!selectedDongEvent.groups || selectedDongEvent.groups.length === 0 ? (
-                          <div className="dng-row-card" style={{ textAlign: 'center', color: 'var(--hy-text-secondary)', fontSize: 12 }}>
-                            هنوز گروهی تعریف نشده است. می‌توانید از فرم بالا اولین گروه را بسازید.
-                          </div>
-                        ) : (
-                          selectedDongEvent.groups.map((g) => {
-                            const members = g.memberIds
-                              .map((mid) => selectedDongEvent.participants.find((p) => p.id === mid)?.name)
-                              .filter(Boolean)
-
-                            return (
-                              <div key={g.id} className="dng-row-card">
-                                <div className="dng-row-card-head" style={{ alignItems: 'center' }}>
-                                  <div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                      <span style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--hy-text)' }}>{g.name}</span>
-                                      <span className="dng-badge is-info">{toFaDigits(g.memberIds.length)} عضو</span>
-                                    </div>
-                                    <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 4 }}>
-                                      اعضا: {members.join('، ') || 'بدون عضو'}
-                                    </div>
-                                  </div>
-
-                                  <div style={{ display: 'flex', gap: 6 }}>
-                                    <button
-                                      type="button"
-                                      className="dng-ghost-btn"
-                                      onClick={() => {
-                                        setEditingGroupId(g.id)
-                                        setGroupNameInput(g.name)
-                                        setGroupSelectedMemberIds(g.memberIds)
-                                      }}
-                                    >
-                                      ویرایش
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="dng-ghost-btn is-danger"
-                                      onClick={() => {
-                                        if (confirm(`آیا از حذف گروه «${g.name}» اطمینان دارید؟ (افراد حذف نمی‌شوند)`)) {
-                                          void saveDongEvent({
-                                            ...selectedDongEvent,
-                                            groups: (selectedDongEvent.groups || []).filter((item) => item.id !== g.id),
-                                          })
-                                          if (editingGroupId === g.id) {
-                                            setEditingGroupId(null)
-                                            setGroupNameInput('')
-                                            setGroupSelectedMemberIds([])
-                                          }
-                                          notifyUser(`گروه «${g.name}» حذف شد`)
-                                        }
-                                      }}
-                                    >
-                                      حذف
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            )
-                          })
                         )}
                       </div>
 
-                      <button className="dng-secondary-btn" type="button" style={{ width: '100%', minHeight: 42 }} onClick={() => setMembersModalTab('madre')}>
-                        مرحله بعد: تنظیم مادرخرج (اختیاری)
+                      <button className="dng-secondary-btn" type="button" style={{ width: '100%' }} onClick={() => setMembersModalTab('madre')}>
+                        مرحله بعد: مادرخرج (اختیاری)
                       </button>
                     </div>
                   )}
 
+                  {/* TAB: MADRE KHARJ */}
                   {membersModalTab === 'madre' && (
                     <MadreKharjSetup
                       event={selectedDongEvent}
@@ -2264,173 +2363,9 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                       onBack={() => setMembersModalTab('groups')}
                       onSkip={() => {
                         setIsDongMembersAndGroupsModalOpen(false)
-                        notifyUser('مادرخرج رد شد. این گروه مثل قبل بین اعضا حساب می‌شود.')
+                        notifyUser('مادرخرج رد شد. حساب‌ها بین خود اعضا محاسبه می‌شود.')
                       }}
                     />
-                  )}
-                </div>
-              </WindowPopup>
-            )}
-
-            {/* ────────────────── Modal 3: Detailed Expenses Breakdown Popup ────────────────── */}
-            {isExpenseListModalOpen && selectedDongEvent && (
-              <WindowPopup
-                title={`ریز مخارج: ${selectedDongEvent.title}`}
-                subtitle={`مجموع: ${formatMoney(dongSummary.totalCost)} · ${toFaDigits(selectedDongEvent.expenses.length)} خرج`}
-                icon="🧾"
-                isOpen={true}
-                onClose={() => setIsExpenseListModalOpen(false)}
-                defaultWidth={620}
-                defaultHeight={580}
-              >
-                <div className="dng-modal-body">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <input
-                      className="field-input"
-                      placeholder="جستجو در عناوین مخارج..."
-                      value={expenseSearchQuery}
-                      onChange={(e) => setExpenseSearchQuery(e.target.value)}
-                      style={{ flex: '1 1 180px', minWidth: 0 }}
-                    />
-                    <button
-                      type="button"
-                      className="dng-primary-btn"
-                      onClick={openNewExpenseModal}
-                    >
-                      + خرج جدید
-                    </button>
-                  </div>
-
-                  {selectedDongEvent.expenses.length === 0 ? (
-                    <div className="dng-empty-card" style={{ padding: '28px 16px' }}>
-                      <p className="dng-empty-title">هنوز خرجی ثبت نشده است</p>
-                      <p className="dng-empty-sub">با زدن دکمه «+ خرج جدید» اولین هزینه این رویداد را اضافه کنید.</p>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-                      {selectedDongEvent.expenses
-                        .filter((exp) => !expenseSearchQuery.trim() || exp.title.includes(expenseSearchQuery.trim()))
-                        .map((exp) => {
-                          const payerName = dongPayerLabel(selectedDongEvent, exp.paidById)
-                          return (
-                            <div key={exp.id} className="dng-exp-card">
-                              <div className="dng-exp-card-top">
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', minWidth: 0 }}>
-                                  <span className="dng-exp-title">{exp.title}</span>
-                                  <span className={`dng-badge${exp.splitMode === 'custom' ? ' is-info' : ' is-teal'}`}>
-                                    {exp.splitMode === 'custom' ? 'تقسیم دستی' : 'تقسیم مساوی'}
-                                  </span>
-                                </div>
-                                <span className="dng-exp-amount tabular-nums">{formatMoney(exp.amount)}</span>
-                              </div>
-
-                              <div className="dng-exp-meta">
-                                <span>پرداخت: <b>{payerName}</b></span>
-                                {exp.createdByName && (
-                                  <>
-                                    <span style={{ margin: '0 6px', opacity: 0.45 }}>·</span>
-                                    <span>ثبت: <b>{exp.createdByName}</b></span>
-                                  </>
-                                )}
-                                <span style={{ margin: '0 6px', opacity: 0.45 }}>·</span>
-                                <span>
-                                  سهم ({toFaDigits(exp.splitAmongIds.length)} نفر):{' '}
-                                  {exp.splitAmongIds
-                                    .map((id) => {
-                                      const part = selectedDongEvent.participants.find((p) => p.id === id)
-                                      if (exp.splitMode === 'custom' && exp.customShares && exp.customShares[id] !== undefined) {
-                                        return `${part?.name ?? id} (${formatMoney(exp.customShares[id]!)})`
-                                      }
-                                      return part?.name ?? id
-                                    })
-                                    .join('، ')}
-                                </span>
-                              </div>
-
-                              <div className="dng-exp-actions">
-                                {isSafeReceiptImageUrl(exp.receiptPhoto) ? (
-                                  <button
-                                    className="dng-ghost-btn is-accent"
-                                    type="button"
-                                    onClick={() => setPreviewReceipt({ title: exp.title, url: exp.receiptPhoto! })}
-                                  >
-                                    مشاهده فیش
-                                  </button>
-                                ) : null}
-                                {canUserEditExpense(exp) ? (
-                                  <>
-                                    <button
-                                      className="dng-ghost-btn"
-                                      type="button"
-                                      onClick={() => {
-                                        setEditingExpId(exp.id)
-                                        setNewExpTitle(exp.title)
-                                        const unitMultiplier = currencyUnit === 'IRT' ? 10 : 1
-                                        setNewExpAmount(formatSeparatedNumber(Math.round(exp.amount / unitMultiplier)))
-                                        setNewExpPayer(exp.paidById)
-                                        setNewExpSplits(exp.splitAmongIds)
-                                        setNewExpSplitMode(exp.splitMode || 'equal')
-                                        if (exp.customShares) {
-                                          const formattedMap: Record<string, string> = {}
-                                          for (const [uid, amt] of Object.entries(exp.customShares)) {
-                                            formattedMap[uid] = formatSeparatedNumber(Math.round(amt / unitMultiplier))
-                                          }
-                                          setNewExpCustomAmounts(formattedMap)
-                                          setManualEditedIds(new Set())
-                                        } else {
-                                          setNewExpCustomAmounts({})
-                                          setManualEditedIds(new Set())
-                                        }
-                                        setNewExpReceipt(isSafeReceiptImageUrl(exp.receiptPhoto) ? exp.receiptPhoto : undefined)
-                                        setNewExpReceiptError(null)
-                                        setIsDongExpenseModalOpen(true)
-                                      }}
-                                    >
-                                      ویرایش
-                                    </button>
-                                    <button
-                                      className="dng-ghost-btn is-danger"
-                                      type="button"
-                                      onClick={() => {
-                                        if (selectedDongEvent.shareRole === 'member') {
-                                          if (confirm(`آیا می‌خواهید درخواست حذف خرج «${exp.title}» برای مدیر ارسال شود؟`)) {
-                                            const pending: DongPendingApproval = {
-                                              id: createId('papp'),
-                                              action: 'delete-expense',
-                                              expense: exp,
-                                              proposedByName: userProfile?.displayName || (userProfile?.handle ? `@${userProfile.handle}` : 'عضو گروه'),
-                                              proposedAt: Date.now(),
-                                            }
-                                            void saveDongEvent({
-                                              ...selectedDongEvent,
-                                              pendingApprovals: [...(selectedDongEvent.pendingApprovals || []), pending],
-                                            })
-                                            notifyUser('درخواست حذف برای مدیر ارسال گردید')
-                                          }
-                                          return
-                                        }
-                                        if (confirm(`آیا از حذف خرج «${exp.title}» اطمینان دارید؟`)) {
-                                          void saveDongEvent({
-                                            ...selectedDongEvent,
-                                            expenses: selectedDongEvent.expenses.filter((e) => e.id !== exp.id),
-                                          })
-                                          notifyUser('خرج حذف شد')
-                                        }
-                                      }}
-                                    >
-                                      حذف
-                                    </button>
-                                  </>
-                                ) : (
-                                  <span className="dng-badge is-neutral" title="این هزینه توسط عضو دیگری ثبت شده و فقط توسط ایشان قابل ویرایش است">
-                                    فقط ثبت‌کننده ({exp.createdByName || payerName})
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          )
-                        })}
-                    </div>
                   )}
                 </div>
               </WindowPopup>
@@ -2459,20 +2394,15 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                       border: '1px solid var(--hy-border-color)',
                     }}
                   />
-                  <button
-                    type="button"
-                    className="dng-secondary-btn"
-                    onClick={() => setPreviewReceipt(null)}
-                  >
+                  <button type="button" className="dng-secondary-btn" onClick={() => setPreviewReceipt(null)}>
                     بستن
                   </button>
                 </div>
               </WindowPopup>
             ) : null}
-          </div>
+          </>
         )}
       </div>
     </div>
   )
 }
-

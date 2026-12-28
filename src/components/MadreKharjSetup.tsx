@@ -38,20 +38,10 @@ export function MemberPotFigures({
 }) {
   if (deposits <= 0 && deficitCovered <= 0) return null
   return (
-    <>
-      {deposits > 0 ? (
-        <div className="madre-fig">
-          <span>واریز به مادرخرج:</span>
-          <b>{formatMoney(deposits)}</b>
-        </div>
-      ) : null}
-      {deficitCovered > 0 ? (
-        <div className="madre-fig">
-          <span>پوشش کسری مادرخرج:</span>
-          <b>{formatMoney(deficitCovered)}</b>
-        </div>
-      ) : null}
-    </>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>
+      {deposits > 0 ? <span>واریز مادرخرج: <b className="tabular-nums">{formatMoney(deposits)}</b></span> : null}
+      {deficitCovered > 0 ? <span>پوشش کسری: <b className="tabular-nums">{formatMoney(deficitCovered)}</b></span> : null}
+    </div>
   )
 }
 
@@ -63,32 +53,30 @@ export function PotLedgerList({
   formatMoney: (amount: number, withUnit?: boolean) => string
 }) {
   if (ledger.length === 0) {
-    return <p className="sheet-sub" style={{ margin: 0 }}>هنوز گردشی در مادرخرج ثبت نشده است.</p>
+    return <p className="dng-helper">هنوز گردشی در مادرخرج ثبت نشده است.</p>
   }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div className="dng-surface-list">
       {ledger.map((row) => {
         const inbound = row.signed >= 0
         const absWithUnit = formatMoney(Math.abs(row.amount))
         const absNum = formatMoney(Math.abs(row.amount), false)
         const unitText = absWithUnit.startsWith(absNum) ? absWithUnit.slice(absNum.length) : ''
         return (
-          <div key={row.id} className="madre-ledger-row">
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 13 }}>
-                {inbound ? 'واریز' : 'خرج'} · {row.title}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 3 }}>
-                {row.date ? formatPersianDateFull(row.date) : 'بدون تاریخ'}
-                <span style={{ margin: '0 6px', opacity: 0.5 }}>·</span>
-                {row.detail}
-              </div>
-            </div>
-            <div style={{ textAlign: 'left' }}>
-              <div style={{ fontWeight: 800, color: inbound ? 'var(--hy-income)' : 'var(--hy-expense)' }}>
-                <bdi dir="ltr">{inbound ? '+' : '−'}{absNum}</bdi>{unitText}
+          <div key={row.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 0' }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--hy-text)' }}>
+                {row.title}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
+                {inbound ? 'واریز' : 'خرج'} · {row.date ? formatPersianDateFull(row.date) : 'بدون تاریخ'} · {row.detail}
+              </div>
+            </div>
+            <div style={{ textAlign: 'left', flexShrink: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 13, color: inbound ? 'var(--dng-income-text)' : 'var(--dng-expense-text)' }} className="tabular-nums">
+                <bdi dir="ltr">{inbound ? '+' : '−'}{absNum}</bdi>{unitText}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }} className="tabular-nums">
                 مانده {formatMoney(row.runningBalance)}
               </div>
             </div>
@@ -107,52 +95,76 @@ export function MadreKharjOverview({
 }: {
   event: DongEvent
   summary: DongCalculationSummary
-  formatMoney: (amount: number) => string
+  formatMoney: (amount: number, withUnit?: boolean) => string
   onEdit: () => void
 }) {
+  const [expanded, setExpanded] = useState(false)
   if (!summary.potActive && !isMadreKharjEnabled(event)) return null
   const responsible = event.participants.find((p) => p.id === summary.responsibleId)
-  const balanceColor = summary.potBalance < 0 ? 'var(--hy-expense)' : summary.potBalance > 0 ? 'var(--hy-income)' : 'var(--hy-text)'
+  const balanceColor =
+    summary.potBalance < 0 ? 'var(--dng-expense-text)' : summary.potBalance > 0 ? 'var(--dng-income-text)' : 'var(--hy-text)'
+
   return (
     <section className="madre-card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 800 }}>صندوق مادرخرج</h3>
-        <button className="dng-ghost-btn" type="button" onClick={onEdit}>
-          ویرایش در تنظیمات گروه
-        </button>
-      </div>
-      <p className="sheet-sub" style={{ margin: '6px 0 10px' }}>
-        مسئول: <b>{responsible?.name ?? 'انتخاب نشده'}</b>
-        <span style={{ margin: '0 6px', opacity: 0.5 }}>·</span>
-        موجودی = واریزها − خرج‌های پرداخت‌شده از مادرخرج
-      </p>
-      <div className="madre-stats">
-        <div>
-          <span>موجودی مادرخرج</span>
-          <strong style={{ color: balanceColor }}>{formatMoney(summary.potBalance)}</strong>
-        </div>
-        <div>
-          <span>جمع واریز اعضا</span>
-          <strong>{formatMoney(summary.totalDeposits)}</strong>
-        </div>
-        <div>
-          <span>خرج از مادرخرج</span>
-          <strong>{formatMoney(summary.potSpent)}</strong>
-        </div>
-      </div>
-      <div style={{ fontSize: 12, fontWeight: 700, margin: '12px 0 6px' }}>واریز هر عضو</div>
-      <div className="madre-member-grid">
-        {summary.balances.map((b) => (
-          <div key={b.id} className="madre-member-chip">
-            <span>{b.name}</span>
-            <b>{formatMoney(b.deposits)}</b>
+      <button
+        type="button"
+        className="madre-collapsible-head"
+        onClick={() => setExpanded((prev) => !prev)}
+        aria-expanded={expanded}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--hy-text)' }}>صندوق مادرخرج</div>
+          <div style={{ fontSize: 12, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
+            مسئول: {responsible?.name ?? 'تعیین‌نشده'} · واریزها {formatMoney(summary.totalDeposits)} · خرج {formatMoney(summary.potSpent)}
           </div>
-        ))}
-      </div>
-      <div style={{ fontSize: 12, fontWeight: 700, margin: '12px 0 6px' }}>
-        گردش مادرخرج ({toFaDigits(summary.ledger.length)})
-      </div>
-      <PotLedgerList ledger={summary.ledger} formatMoney={formatMoney} />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <strong className="tabular-nums" style={{ fontSize: 14, color: balanceColor }}>
+            {formatMoney(summary.potBalance)}
+          </strong>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{ color: 'var(--hy-text-secondary)', transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease' }}
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </div>
+      </button>
+
+      {expanded && (
+        <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--dng-border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="dng-surface-list">
+            {summary.balances
+              .filter((b) => b.deposits > 0)
+              .map((b) => (
+                <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0', fontSize: 12.5 }}>
+                  <span style={{ color: 'var(--hy-text-secondary)' }}>{b.name}</span>
+                  <b className="tabular-nums" style={{ color: 'var(--hy-text)' }}>{formatMoney(b.deposits)}</b>
+                </div>
+              ))}
+          </div>
+
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--hy-text-secondary)' }}>
+                گردش صندوق ({toFaDigits(summary.ledger.length)})
+              </span>
+              <button className="dng-link-btn" type="button" onClick={onEdit}>
+                تنظیمات صندوق
+              </button>
+            </div>
+            <PotLedgerList ledger={summary.ledger} formatMoney={formatMoney} />
+          </div>
+        </div>
+      )}
     </section>
   )
 }
@@ -171,7 +183,7 @@ export function MadreKharjSetup({
   event: DongEvent
   currencyUnit: CurrencyUnit
   unitLabel: string
-  formatMoney: (amount: number) => string
+  formatMoney: (amount: number, withUnit?: boolean) => string
   summary: DongCalculationSummary
   onSave: (event: DongEvent) => void
   onNotify: (message: string) => void
@@ -192,6 +204,8 @@ export function MadreKharjSetup({
   const [depositDate, setDepositDate] = useState(todayIso())
   const [depositNote, setDepositNote] = useState('')
   const [editingDepositId, setEditingDepositId] = useState<string | null>(null)
+  const [showDeposits, setShowDeposits] = useState(false)
+  const [showLedger, setShowLedger] = useState(false)
 
   useEffect(() => {
     setResponsibleId(event.madreKharj?.responsibleId ?? '')
@@ -314,6 +328,7 @@ export function MadreKharjSetup({
   }
 
   function editDeposit(deposit: DongPotDeposit) {
+    setShowDeposits(true)
     setEditingDepositId(deposit.id)
     setDepositMember(deposit.memberId)
     setDepositAmount(rialsToInput(deposit.amount, currencyUnit))
@@ -342,53 +357,56 @@ export function MadreKharjSetup({
   }
 
   const deposits = knownDeposits(event)
-  const balanceColor = summary.potBalance < 0 ? 'var(--hy-expense)' : summary.potBalance > 0 ? 'var(--hy-income)' : 'var(--hy-text)'
+  const balanceColor =
+    summary.potBalance < 0 ? 'var(--dng-expense-text)' : summary.potBalance > 0 ? 'var(--dng-income-text)' : 'var(--hy-text)'
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div className="madre-note">
-        این مرحله اختیاری است و بعد از اعضا و گروه‌ها می‌آید. اگر رد شود، دونگ مثل قبل فقط بین خود اعضا حساب می‌شود.
-        اگر مادرخرج را ثبت کنید، خرج جدید به‌صورت پیش‌فرض از صندوق پرداخت می‌شود و همچنان می‌توانید عضو دیگری را به‌عنوان پرداخت‌کننده انتخاب کنید.
-      </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <p className="dng-helper">
+        اختیاری · اگر شخصی صندوق مشترک را نگه می‌دارد، مسئول و سهم اولیه هر عضو را ثبت کنید.
+      </p>
 
-      <div className="madre-card" style={{ margin: 0 }}>
-        <label style={{ fontSize: 12, fontWeight: 800, display: 'block', marginBottom: 6 }}>
-          مسئول مادرخرج
-        </label>
+      <div className="dng-field">
+        <label className="dng-label">مسئول صندوق مادرخرج</label>
         <select
           className="field-input dng-select"
           aria-label="مسئول مادرخرج"
           value={event.participants.some((p) => p.id === responsibleId) ? responsibleId : ''}
           onChange={(e) => setResponsibleId(e.target.value)}
         >
-          <option value="">انتخاب از اعضای گروه…</option>
+          <option value="">انتخاب مسئول…</option>
           {event.participants.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
         </select>
-        <p className="sheet-sub" style={{ margin: '6px 0 0' }}>
-          مسئول را بعداً هم می‌توانید عوض کنید. پول صندوق دست اوست.
-        </p>
       </div>
 
-      <div className="madre-card" style={{ margin: 0 }}>
-        <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 8 }}>
-          مبلغ هر عضو به حساب مادرخرج ({unitLabel})
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="dng-modal-section">
+        <div className="dng-label">سهم اولیه هر عضو ({unitLabel})</div>
+        <div className="dng-surface-list">
           {event.participants.map((p) => (
-            <label key={p.id} className="madre-amount-row">
-              <span>
+            <label
+              key={p.id}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                padding: '7px 0',
+              }}
+            >
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--hy-text)' }}>
                 {p.name}
                 {p.id === responsibleId ? (
-                  <em>مسئول</em>
+                  <span style={{ fontSize: 11, color: 'var(--dng-accent)', marginRight: 6 }}>· مسئول</span>
                 ) : null}
               </span>
               <input
-                className="field-input"
+                className="field-input tabular-nums"
                 inputMode="numeric"
+                style={{ maxWidth: 160, minHeight: 38, height: 38, textAlign: 'left', direction: 'ltr', fontSize: 13 }}
                 aria-label={`مبلغ ${p.name} به حساب مادرخرج`}
                 placeholder="۰"
                 value={amounts[p.id] ?? ''}
@@ -397,118 +415,143 @@ export function MadreKharjSetup({
             </label>
           ))}
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-          <button className="dng-primary-btn" type="button" onClick={saveSetup}>
-            {enabled ? 'ذخیره مسئول و مبالغ' : 'ثبت مادرخرج'}
-          </button>
-          <button className="dng-secondary-btn" type="button" onClick={onBack}>
-            بازگشت به گروه‌ها
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+          <button className="dng-primary-btn" type="button" style={{ flex: 1 }} onClick={saveSetup}>
+            {enabled ? 'ذخیره تنظیمات مادرخرج' : 'فعال‌سازی مادرخرج'}
           </button>
           {enabled ? (
-            <button className="dng-ghost-btn is-danger" type="button" style={{ minHeight: 40 }} onClick={disableSetup}>
-              برداشتن مادرخرج
+            <button className="dng-link-btn is-danger" type="button" onClick={disableSetup}>
+              غیرفعال کردن
             </button>
           ) : (
-            <button className="dng-ghost-btn" type="button" style={{ minHeight: 40 }} onClick={onSkip}>
-              رد شدن؛ بدون مادرخرج
+            <button className="dng-secondary-btn" type="button" onClick={onSkip}>
+              رد شدن
             </button>
           )}
         </div>
+        <button className="dng-link-btn is-muted" type="button" style={{ alignSelf: 'flex-start' }} onClick={onBack}>
+          بازگشت به گروه‌ها
+        </button>
       </div>
 
-      <div className="madre-card" style={{ margin: 0 }}>
-        <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 4 }}>واریزهای بعدی</div>
-        <p className="sheet-sub" style={{ margin: '0 0 8px' }}>
-          مبلغ بالا سهم اولیه هر عضو است. هر واریز تازه، با تاریخ شمسی و توضیح، جداگانه به همان حساب اضافه می‌شود.
-        </p>
-        {deposits.length === 0 ? (
-          <p className="sheet-sub" style={{ margin: '0 0 8px' }}>واریز دیگری ثبت نشده است.</p>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
-            {deposits.map((deposit) => (
-              <div key={deposit.id} className="madre-ledger-row">
-                <div>
-                  <div style={{ fontWeight: 800, fontSize: 13 }}>
-                    {dongPayerLabel(event, deposit.memberId)} · {formatMoney(deposit.amount)}
+      {/* Collapsible Additional Deposits */}
+      <div className="dng-modal-section">
+        <button
+          type="button"
+          className="madre-collapsible-head"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--hy-text)' }}
+          onClick={() => setShowDeposits((prev) => !prev)}
+        >
+          <span style={{ fontSize: 13, fontWeight: 700 }}>
+            واریزهای بعدی ({toFaDigits(deposits.length)})
+          </span>
+          <span style={{ fontSize: 12, color: 'var(--dng-accent)', fontWeight: 700 }}>
+            {showDeposits ? 'بستن' : '+ ثبت واریز'}
+          </span>
+        </button>
+
+        {showDeposits && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {deposits.length > 0 && (
+              <div className="dng-surface-list">
+                {deposits.map((deposit) => (
+                  <div key={deposit.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '8px 0' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 12.5 }}>
+                        {dongPayerLabel(event, deposit.memberId)} · <span className="tabular-nums">{formatMoney(deposit.amount)}</span>
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
+                        {deposit.date ? formatPersianDateFull(deposit.date) : 'بدون تاریخ'}
+                        {deposit.note ? ` · ${deposit.note}` : ''}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      <button className="dng-link-btn" type="button" onClick={() => editDeposit(deposit)}>ویرایش</button>
+                      <button className="dng-link-btn is-danger" type="button" onClick={() => deleteDeposit(deposit)}>حذف</button>
+                    </div>
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 3 }}>
-                    {deposit.date ? formatPersianDateFull(deposit.date) : 'بدون تاریخ'}
-                    {deposit.note ? ` · ${deposit.note}` : ''}
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button className="dng-ghost-btn" type="button" onClick={() => editDeposit(deposit)}>ویرایش</button>
-                  <button className="dng-ghost-btn is-danger" type="button" onClick={() => deleteDeposit(deposit)}>حذف</button>
-                </div>
+                ))}
               </div>
-            ))}
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+              <select
+                className="field-input dng-select"
+                aria-label="عضو واریزکننده"
+                value={depositMember}
+                onChange={(e) => setDepositMember(e.target.value)}
+              >
+                {event.participants.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+              <input
+                className="field-input tabular-nums"
+                inputMode="numeric"
+                aria-label="مبلغ واریز"
+                placeholder={`مبلغ (${unitLabel})`}
+                value={depositAmount}
+                onChange={(e) => setDepositAmount(formatSeparatedNumber(e.target.value))}
+              />
+            </div>
+            <DateField label="تاریخ واریز" value={depositDate} onChange={setDepositDate} />
+            <input
+              className="field-input"
+              aria-label="توضیح واریز"
+              placeholder="توضیح (اختیاری)"
+              value={depositNote}
+              onChange={(e) => setDepositNote(e.target.value)}
+            />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="dng-secondary-btn" type="button" style={{ flex: 1 }} onClick={saveDeposit}>
+                {editingDepositId ? 'ذخیره ویرایش واریز' : 'ثبت واریز'}
+              </button>
+              {editingDepositId ? (
+                <button
+                  className="dng-link-btn is-muted"
+                  type="button"
+                  onClick={() => {
+                    setEditingDepositId(null)
+                    setDepositAmount('')
+                    setDepositNote('')
+                    setDepositDate(todayIso())
+                  }}
+                >
+                  انصراف
+                </button>
+              ) : null}
+            </div>
           </div>
         )}
-        <div className="field-stack">
-          <label style={{ fontSize: 11.5, fontWeight: 700 }}>عضو</label>
-          <select
-            className="field-input dng-select"
-            aria-label="عضو واریزکننده"
-            value={depositMember}
-            onChange={(e) => setDepositMember(e.target.value)}
-          >
-            {event.participants.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-          <label style={{ fontSize: 11, fontWeight: 700 }}>مبلغ ({unitLabel})</label>
-          <input
-            className="field-input"
-            inputMode="numeric"
-            aria-label="مبلغ واریز"
-            placeholder="مبلغ واریز"
-            value={depositAmount}
-            onChange={(e) => setDepositAmount(formatSeparatedNumber(e.target.value))}
-          />
-          <DateField label="تاریخ واریز" value={depositDate} onChange={setDepositDate} />
-          <label style={{ fontSize: 11, fontWeight: 700 }}>توضیح (اختیاری)</label>
-          <input
-            className="field-input"
-            aria-label="توضیح واریز"
-            placeholder="مثلاً: کارت به کارت"
-            value={depositNote}
-            onChange={(e) => setDepositNote(e.target.value)}
-          />
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="dng-secondary-btn" type="button" onClick={saveDeposit}>
-              {editingDepositId ? 'ذخیره ویرایش واریز' : '+ ثبت واریز بعدی'}
-            </button>
-            {editingDepositId ? (
-              <button
-                className="dng-ghost-btn"
-                type="button"
-                style={{ minHeight: 40 }}
-                onClick={() => {
-                  setEditingDepositId(null)
-                  setDepositAmount('')
-                  setDepositNote('')
-                  setDepositDate(todayIso())
-                }}
-              >
-                انصراف
-              </button>
-            ) : null}
-          </div>
-        </div>
       </div>
 
-      {summary.potActive ? (
-        <div className="madre-card" style={{ margin: 0 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 12, fontWeight: 800 }}>موجودی فعلی {MADRE_KHARJ_NAME}</span>
-            <strong style={{ color: balanceColor }}>{formatMoney(summary.potBalance)}</strong>
-          </div>
-          <p className="sheet-sub" style={{ margin: '6px 0 8px' }}>
-            واریزها {formatMoney(summary.totalDeposits)} · خرج از صندوق {formatMoney(summary.potSpent)}
-          </p>
-          <PotLedgerList ledger={summary.ledger} formatMoney={formatMoney} />
+      {/* Collapsible Ledger */}
+      {summary.potActive && (
+        <div className="dng-modal-section">
+          <button
+            type="button"
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--hy-text)' }}
+            onClick={() => setShowLedger((prev) => !prev)}
+          >
+            <span style={{ fontSize: 13, fontWeight: 700 }}>
+              موجودی {MADRE_KHARJ_NAME} · <strong className="tabular-nums" style={{ color: balanceColor }}>{formatMoney(summary.potBalance)}</strong>
+            </span>
+            <span style={{ fontSize: 12, color: 'var(--dng-accent)', fontWeight: 700 }}>
+              {showLedger ? 'بستن گردش' : `مشاهده گردش (${toFaDigits(summary.ledger.length)})`}
+            </span>
+          </button>
+
+          {showLedger && (
+            <div>
+              <p className="dng-helper" style={{ marginBottom: 8 }}>
+                واریزها {formatMoney(summary.totalDeposits)} · خرج از صندوق {formatMoney(summary.potSpent)}
+              </p>
+              <PotLedgerList ledger={summary.ledger} formatMoney={formatMoney} />
+            </div>
+          )}
         </div>
-      ) : null}
+      )}
     </div>
   )
 }
