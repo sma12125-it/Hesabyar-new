@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 export function LargePickerSheet({
@@ -83,87 +83,5 @@ export function LargePickerSheet({
       </div>
     </div>,
     document.body,
-  )
-}
-
-export interface GridPickerOption<T extends string | number> {
-  value: T
-  label: string
-  sub?: string
-}
-
-export function OptionGridPickerButton<T extends string | number>({
-  value,
-  options,
-  onChange,
-  title,
-  ariaLabel,
-  className = 'hy-month-select',
-  columns = 3,
-}: {
-  value: T
-  options: Array<GridPickerOption<T>>
-  onChange: (next: T) => void
-  title: string
-  ariaLabel?: string
-  className?: string
-  columns?: 2 | 3 | 4
-}) {
-  const [open, setOpen] = useState(false)
-  const selected = options.find((o) => o.value === value)
-
-  return (
-    <>
-      <button
-        type="button"
-        className={`hy-picker-trigger-btn ${className}`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={ariaLabel ?? title}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation()
-          setOpen(true)
-        }}
-      >
-        <span>{selected?.label ?? String(value)}</span>
-        <svg className="hy-picker-trigger-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="m6 9 6 6 6-6" />
-        </svg>
-      </button>
-
-      <LargePickerSheet
-        open={open}
-        title={title}
-        size="compact"
-        onClose={() => setOpen(false)}
-      >
-        <div
-          className={`hy-picker-opt-grid cols-${columns}`}
-          role="listbox"
-          aria-label={title}
-        >
-          {options.map((opt) => {
-            const active = opt.value === value
-            return (
-              <button
-                key={String(opt.value)}
-                type="button"
-                role="option"
-                aria-selected={active}
-                className={`hy-picker-opt-btn${active ? ' is-selected' : ''}`}
-                onClick={() => {
-                  onChange(opt.value)
-                  setOpen(false)
-                }}
-              >
-                <span className="hy-picker-opt-label">{opt.label}</span>
-                {opt.sub ? <small className="hy-picker-opt-sub">{opt.sub}</small> : null}
-              </button>
-            )
-          })}
-        </div>
-      </LargePickerSheet>
-    </>
   )
 }

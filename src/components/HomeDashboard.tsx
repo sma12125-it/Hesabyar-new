@@ -21,7 +21,8 @@ import {
   useMonthlyObligationSources,
 } from '../lib/monthlyObligations'
 import { MonthlyObligationFilterButton } from './MonthlyObligationFilterButton'
-import { LargePickerSheet, OptionGridPickerButton } from './LargePickerSheet'
+import { LargePickerSheet } from './LargePickerSheet'
+import { MonthWheelButton, MonthYearWheelButton } from './WheelDatePicker'
 import { KpiLayoutSheet } from './KpiLayoutSheet'
 import {
   DEFAULT_KPI_LAYOUT,
@@ -2119,23 +2120,18 @@ export function HomeDashboard({
                   >
                     ‹
                   </button>
-                  <OptionGridPickerButton
-                    value={chartMonth}
-                    options={JALALI_MONTHS.map((name, idx) => ({ value: idx + 1, label: name }))}
-                    onChange={(m) => setChartMonth(m)}
-                    title="انتخاب ماه اقساط"
-                    ariaLabel="انتخاب ماه"
-                    className="hy-month-select"
-                    columns={3}
-                  />
-                  <OptionGridPickerButton
-                    value={chartYear}
-                    options={yearOptions.map((y) => ({ value: y, label: toFaDigits(y) }))}
-                    onChange={(y) => setChartYear(y)}
-                    title="انتخاب سال اقساط"
-                    ariaLabel="انتخاب سال"
-                    className="hy-month-select is-year"
-                    columns={3}
+                  <MonthYearWheelButton
+                    month={chartMonth}
+                    year={chartYear}
+                    years={yearOptions}
+                    currentYear={currentJalaliYear}
+                    currentMonth={currentJalaliMonth}
+                    onChange={({ year, month }) => {
+                      setChartYear(year)
+                      setChartMonth(month)
+                    }}
+                    title="انتخاب ماه و سال اقساط"
+                    ariaLabel="انتخاب ماه و سال اقساط"
                   />
                   <button
                     type="button"
@@ -2307,23 +2303,18 @@ export function HomeDashboard({
                 >
                   ‹
                 </button>
-                <OptionGridPickerButton
-                  value={catChartMonth}
-                  options={JALALI_MONTHS.map((name, idx) => ({ value: idx + 1, label: name }))}
-                  onChange={(m) => setCatChartMonth(m)}
-                  title="انتخاب ماه مقایسه"
-                  ariaLabel="انتخاب ماه دسته‌بندی"
-                  className="hy-month-select"
-                  columns={3}
-                />
-                <OptionGridPickerButton
-                  value={catChartYear}
-                  options={yearOptions.map((y) => ({ value: y, label: toFaDigits(y) }))}
-                  onChange={(y) => setCatChartYear(y)}
-                  title="انتخاب سال مقایسه"
-                  ariaLabel="انتخاب سال دسته‌بندی"
-                  className="hy-month-select is-year"
-                  columns={3}
+                <MonthYearWheelButton
+                  month={catChartMonth}
+                  year={catChartYear}
+                  years={yearOptions}
+                  currentYear={currentJalaliYear}
+                  currentMonth={currentJalaliMonth}
+                  onChange={({ year, month }) => {
+                    setCatChartYear(year)
+                    setCatChartMonth(month)
+                  }}
+                  title="انتخاب ماه و سال مقایسه"
+                  ariaLabel="انتخاب ماه و سال مقایسه"
                 />
                 <button
                   type="button"
@@ -2726,22 +2717,16 @@ export function HomeDashboard({
             {cashflowPeriod === 'custom' ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0', fontSize: 12, flexWrap: 'wrap' }}>
                 <span>از ماه:</span>
-                <OptionGridPickerButton
-                  value={customStart}
-                  options={JALALI_MONTHS.map((m, idx) => ({ value: idx + 1, label: m }))}
+                <MonthWheelButton
+                  month={customStart}
                   onChange={(m) => setCustomStart(m)}
                   title="شروع بازه (از ماه)"
-                  className="hy-month-select"
-                  columns={3}
                 />
                 <span>تا ماه:</span>
-                <OptionGridPickerButton
-                  value={customEnd}
-                  options={JALALI_MONTHS.map((m, idx) => ({ value: idx + 1, label: m }))}
+                <MonthWheelButton
+                  month={customEnd}
                   onChange={(m) => setCustomEnd(m)}
                   title="پایان بازه (تا ماه)"
-                  className="hy-month-select"
-                  columns={3}
                 />
               </div>
             ) : null}
