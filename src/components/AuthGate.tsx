@@ -1254,11 +1254,6 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
                     </>
                   ) : null}
 
-                  {deliveryStatus && signupChannel === 'email' && !deliveryStatus.emailConfigured && !providerMissingNote ? (
-                    <p className="auth-hint-line is-subtle">
-                      برای ارسال مستقیم کد از {SUPPORT_SENDER_EMAIL} باید رمز برنامه جیمیل (SMTP_PASS) روی سرور ثبت شود.
-                    </p>
-                  ) : null}
                 </div>
               )}
             </div>
