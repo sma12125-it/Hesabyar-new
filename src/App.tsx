@@ -26,6 +26,8 @@ import { SplashScreen } from './components/SplashScreen'
 import { VoiceSheet } from './components/VoiceSheet'
 import { MobileDrawer } from './components/MobileDrawer'
 import { getCurrentTheme, applyTheme } from './lib/theme'
+import { shouldRequireUnlockOnLaunch } from './lib/applock'
+import { loadSession } from './lib/sync'
 import { SyncSheet } from './components/SyncSheet'
 import { AllTransactionsPage } from './pages/AllTransactionsPage'
 import { InstallmentsPage } from './pages/InstallmentsPage'
@@ -708,7 +710,7 @@ function InstallmentDetailRoute({
 
 function AppRoot() {
   const { ready } = useStore()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(() => !shouldRequireUnlockOnLaunch(Boolean(loadSession())))
   const [splashVisible, setSplashVisible] = useState(true)
 
   return (

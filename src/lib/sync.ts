@@ -210,6 +210,14 @@ export function signIn(email: string, password: string) {
   return authRequest('/auth/v1/token?grant_type=password', { email, password })
 }
 
+export function signUpWithPhone(phoneE164: string, password: string) {
+  return authRequest('/auth/v1/signup', { phone: phoneE164, password })
+}
+
+export function signInWithPhone(phoneE164: string, password: string) {
+  return authRequest('/auth/v1/token?grant_type=password', { phone: phoneE164, password })
+}
+
 function persianAuthError(message: string) {
   const text = message.toLowerCase()
   if (text.includes('already registered') || text.includes('already been registered')) return 'این ایمیل قبلاً ثبت شده است'

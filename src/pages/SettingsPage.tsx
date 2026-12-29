@@ -26,6 +26,7 @@ import { SmsSettingsSection } from '../components/SmsSettingsSection'
 import { AboutContent, APP_UPDATE_DATE, APP_VERSION } from '../components/AboutPopup'
 import { ThemeGallery } from '../components/ThemeGallery'
 import { ChatGPTApiSection } from '../components/ChatGPTApiSection'
+import { SecuritySettingsCards } from '../components/SecuritySettingsCards'
 import { getCurrentTheme, applyTheme, THEMES } from '../lib/theme'
 import { promptPwaInstall } from '../lib/pwaInstall'
 import * as db from '../db/db'
@@ -758,7 +759,15 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                   )}
                 </section>
 
-                {/* 3. Change Account Password */}
+                {/* 3. Password toggle, Pattern Lock, Google Authenticator & Recovery Contacts */}
+                <SecuritySettingsCards
+                  lock={lock}
+                  accountEmail={session?.email}
+                  onLockChange={setLock}
+                  onInfo={setSecurityInfo}
+                />
+
+                {/* 4. Change Account Password */}
                 <section className="lg settings-block" style={{ marginTop: 14 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                     <div className="settings-nav-icon-wrap">

@@ -60,9 +60,13 @@ import {
 } from '../lib/business/hesabyarBusiness'
 import type { ChequeDirection, ChequeStatus, CurrencyUnit, DebtLoanDirection, DebtLoanStatus } from '../types'
 import { requireAuth, verifySupabaseDongAccess } from './auth'
+import { authRouter } from './authRouter'
 import { loadUserData, saveUserData } from './storage'
 
 export const apiRouter = Router()
+
+// Public OTP email/SMS delivery, verification, and password reset endpoints
+apiRouter.use('/auth', authRouter)
 
 /**
  * Health check endpoint (public)

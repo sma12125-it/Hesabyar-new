@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { PatternLock } from './PatternLock'
 import { HesabyarLogoMark } from './SplashScreen'
 import {
@@ -9,14 +9,32 @@ import {
   generateRecoveryCode,
 } from '../lib/account'
 import {
+  activeUnlockMethods,
   checkPattern,
   checkPin,
   loadLock,
   lockEnabled,
   isBiometricActive,
+  isPasswordUnlockEnabled,
+  isTotpActive,
   isWebAuthnSupported,
+  setVerifiedContact,
   authenticateWithBiometrics,
+  verifyTotpOrBackup,
+  type UnlockMethod,
 } from '../lib/applock'
+import {
+  SUPPORT_SENDER_EMAIL,
+  fetchDeliveryStatus,
+  normalizeIranPhoneClient,
+  resetPasswordWithVerifiedOtp,
+  sendOtpCode,
+  toE164IranPhone,
+  verifyOtpCode,
+  type DeliveryStatus,
+  type OtpChannel,
+} from '../lib/authOtpClient'
+import { getTotpSecondsRemaining, normalizeDigits } from '../lib/totp'
 import {
   clearCloudDirty,
   loadSession,
@@ -27,7 +45,9 @@ import {
   saveRecoveryCode,
   saveSession,
   signIn,
+  signInWithPhone,
   signUp,
+  signUpWithPhone,
   clearRecoveryFromUrl,
   takeRecoveryFromUrl,
   updatePassword,
@@ -52,6 +72,7 @@ interface Payload {
 }
 
 type Mode = 'in' | 'up' | 'forgot' | 'code' | 'renew' | 'unlock' | 'code-show'
+type RecoveryChannel = 'email' | 'sms' | 'totp' | 'recovery'
 
 function EyeIcon({ visible }: { visible: boolean }) {
   return visible ? (
@@ -85,19 +106,46 @@ function FingerprintSvg() {
   )
 }
 
+function TotpCountdown() {
+  const [sec, setSec] = useState(() => getTotpSecondsRemaining())
+  useEffect(() => {
+    const id = window.setInterval(() => setSec(getTotpSecondsRemaining()), 1000)
+    return () => window.clearInterval(id)
+  }, [])
+  return (
+    <span className="auth-totp-timer tabular-nums" aria-label="زمان باقی‌مانده کد">
+      {sec}ث
+    </span>
+  )
+}
+
 export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   const store = useStore()
   const extras = useExtras()
   const existing = loadSession()
   const [recovery] = useState(() => takeRecoveryFromUrl())
-  const [mode, setMode] = useState<Mode>(recovery?.accessToken ? 'renew' : (existing || lockEnabled()) ? 'unlock' : 'in')
+  const [mode, setMode] = useState<Mode>(
+    recovery?.accessToken ? 'renew' : (existing || lockEnabled()) ? 'unlock' : 'in',
+  )
   const [recoveryToken] = useState(recovery?.accessToken ?? '')
 
   useEffect(() => {
     if (recovery) clearRecoveryFromUrl()
   }, [recovery])
 
-  const [email, setEmail] = useState(existing?.email ?? '')
+  const lock = loadLock()
+  const biometricAvailable = isBiometricActive(lock) && isWebAuthnSupported()
+  const totpAvailable = isTotpActive(lock)
+  const passwordEnabled = isPasswordUnlockEnabled(lock)
+
+  const availableMethods = useMemo<UnlockMethod[]>(
+    () => activeUnlockMethods(lock, { biometricSupported: isWebAuthnSupported() }),
+    [lock],
+  )
+
+  const [email, setEmail] = useState(existing?.email ?? lock.verifiedEmail ?? '')
+  const [phone, setPhone] = useState(lock.verifiedPhone ?? '')
+  const [loginId, setLoginId] = useState(existing?.email ?? '')
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -106,17 +154,62 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   const [pattern, setPattern] = useState<number[]>([])
   const [patternStatus, setPatternStatus] = useState<'idle' | 'error' | 'success'>('idle')
   const [pinInput, setPinInput] = useState('')
-  const [error, setError] = useState<string | null>(recovery?.error ? 'لینک بازیابی منقضی شده است. کد بازیابی را وارد کنید.' : null)
+  const [totpInput, setTotpInput] = useState('')
+  const [error, setError] = useState<string | null>(
+    recovery?.error ? 'لینک بازیابی منقضی شده است. از روش‌های بازیابی زیر استفاده کنید.' : null,
+  )
   const [info, setInfo] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const lock = loadLock()
 
-  const biometricAvailable = isBiometricActive(lock) && isWebAuthnSupported()
+  // OTP signup & reset state
+  const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus | null>(null)
+  const [signupChannel, setSignupChannel] = useState<OtpChannel>('email')
+  const [otpSentTo, setOtpSentTo] = useState<string | null>(null)
+  const [otpCode, setOtpCode] = useState('')
+  const [otpVerifiedToken, setOtpVerifiedToken] = useState<string | null>(null)
+  const [otpCooldown, setOtpCooldown] = useState(0)
+  const [providerMissingNote, setProviderMissingNote] = useState<string | null>(null)
+  const [recoveryChannel, setRecoveryChannel] = useState<RecoveryChannel>('email')
+
   const [biometricStatus, setBiometricStatus] = useState<'idle' | 'prompting' | 'success' | 'error'>('idle')
   const [biometricMsg, setBiometricMsg] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'biometric' | 'pin' | 'password' | 'pattern'>(() =>
-    biometricAvailable ? 'biometric' : lock.pinHash ? 'pin' : lock.patternHash ? 'pattern' : 'password',
-  )
+
+  const [activeTab, setActiveTab] = useState<UnlockMethod>(() => availableMethods[0] ?? 'password')
+
+  // Keep activeTab strictly inside enabled methods whenever lock configuration changes
+  useEffect(() => {
+    if (availableMethods.length > 0 && !availableMethods.includes(activeTab)) {
+      setActiveTab(availableMethods[0]!)
+    }
+  }, [availableMethods, activeTab])
+
+  const smsEnabled = Boolean(deliveryStatus?.smsConfigured)
+
+  useEffect(() => {
+    void fetchDeliveryStatus().then((st) => setDeliveryStatus(st))
+  }, [])
+
+  useEffect(() => {
+    if (!smsEnabled) {
+      if (signupChannel === 'sms') setSignupChannel('email')
+      if (recoveryChannel === 'sms') setRecoveryChannel('email')
+    }
+  }, [smsEnabled, signupChannel, recoveryChannel])
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return
+    const id = window.setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000)
+    return () => window.clearTimeout(id)
+  }, [otpCooldown])
+
+  function resetOtpFlow() {
+    setOtpSentTo(null)
+    setOtpCode('')
+    setOtpVerifiedToken(null)
+    setProviderMissingNote(null)
+    setError(null)
+    setInfo(null)
+  }
 
   async function adopt(session: CloudSession, _kind: 'in' | 'up') {
     const remote = await pullSnapshot<Payload>(session)
@@ -151,10 +244,6 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     localStorage.setItem('hy-cloud-dirty', '1')
   }
 
-  /**
-   * Unlocks the UI IMMEDIATELY without blocking on card-vault decryption
-   * or the 8-second network profile sync. Heavy work runs smoothly in the background.
-   */
   function enterApp(accountPassword?: string) {
     onUnlock()
     window.setTimeout(() => {
@@ -169,42 +258,138 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
 
   async function finish(session: CloudSession, kind: 'in' | 'up', phrase: string) {
     saveSession(session)
-    await savePasswordVerifier(session.email, phrase)
+    await savePasswordVerifier(session.email || loginId.trim(), phrase)
     await adopt(session, kind)
     enterApp(phrase)
   }
 
-  async function submitAccount() {
+  async function handleSendOtp(channel: OtpChannel, purpose: 'signup' | 'reset') {
     setError(null)
-    const trimmed = email.trim()
-    if (!trimmed.includes('@')) {
-      setError('ایمیل را به‌صورت کامل وارد کنید')
+    setInfo(null)
+    setProviderMissingNote(null)
+    const rawDest = channel === 'email' ? email.trim() : phone.trim()
+    if (channel === 'email' && !rawDest.includes('@')) {
+      setError('لطفاً یک ایمیل معتبر وارد کنید.')
+      return
+    }
+    if (channel === 'sms' && !normalizeIranPhoneClient(rawDest)) {
+      setError('لطفاً شماره موبایل معتبر وارد کنید (مثال: 09123456789).')
+      return
+    }
+    setBusy(true)
+    try {
+      const res = await sendOtpCode({ channel, purpose, destination: rawDest })
+      if (!res.ok) {
+        if (res.code === 'PROVIDER_NOT_CONFIGURED') {
+          setProviderMissingNote(res.error)
+        } else {
+          setError(res.error)
+        }
+        return
+      }
+      setOtpSentTo(res.maskedDestination)
+      setOtpCooldown(res.resendAfterSec)
+      setInfo(
+        channel === 'email'
+          ? `کد تأیید ۶ رقمی از طرف ${SUPPORT_SENDER_EMAIL} به ${res.maskedDestination} ارسال شد.`
+          : `کد تأیید ۶ رقمی به شماره ${res.maskedDestination} پیامک شد.`,
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleVerifyOtp(channel: OtpChannel, purpose: 'signup' | 'reset') {
+    setError(null)
+    const rawDest = channel === 'email' ? email.trim() : phone.trim()
+    const cleanCode = normalizeDigits(otpCode)
+    if (cleanCode.length !== 6) {
+      setError('کد تأیید ۶ رقمی را به‌صورت کامل وارد کنید.')
+      return
+    }
+    setBusy(true)
+    try {
+      const res = await verifyOtpCode({ channel, purpose, destination: rawDest, code: cleanCode })
+      if (!res.ok) {
+        setError(res.error)
+        return
+      }
+      setOtpVerifiedToken(res.verificationToken)
+      setVerifiedContact(channel, res.destination)
+      setInfo(channel === 'email' ? 'ایمیل شما با موفقیت تأیید شد.' : 'شماره موبایل شما با موفقیت تأیید شد.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitLogin() {
+    setError(null)
+    const identifier = loginId.trim()
+    const isPhone = smsEnabled && Boolean(normalizeIranPhoneClient(identifier))
+    if (!isPhone && !identifier.includes('@')) {
+      setError(smsEnabled ? 'ایمیل یا شماره موبایل معتبر وارد کنید' : 'ایمیل معتبر وارد کنید')
       return
     }
     if (password.length < 6) {
       setError('رمز عبور حداقل ۶ کاراکتر است')
       return
     }
-    if (mode === 'up' && password !== again) {
-      setError('تکرار رمز عبور یکسان نیست')
-      return
-    }
     setBusy(true)
     try {
-      const session = mode === 'up' ? await signUp(trimmed, password) : await signIn(trimmed, password)
-      if (mode === 'up') {
-        const recoveryCode = generateRecoveryCode()
-        await saveRecoveryCode(session, recoveryCode)
-        saveSession(session)
-        await savePasswordVerifier(session.email, password)
-        await adopt(session, 'up')
-        setCode(recoveryCode)
-        setMode('code-show')
-        return
-      }
+      const session = isPhone
+        ? await signInWithPhone(toE164IranPhone(identifier)!, password)
+        : await signIn(identifier, password)
       await finish(session, 'in', password)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ورود ناموفق بود')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitSignUp(options?: { bypassOtpCheck?: boolean }) {
+    setError(null)
+    const useEmail = signupChannel === 'email'
+    const trimmedEmail = email.trim()
+    const phoneE164 = toE164IranPhone(phone.trim())
+
+    if (useEmail && !trimmedEmail.includes('@')) {
+      setError('ایمیل را به‌صورت کامل وارد کنید')
+      return
+    }
+    if (!useEmail && !phoneE164) {
+      setError('شماره موبایل معتبر وارد کنید (مثال: 09123456789)')
+      return
+    }
+    if (!options?.bypassOtpCheck && !otpVerifiedToken) {
+      setError(useEmail ? 'ابتدا ایمیل خود را با کد تأیید فعال کنید' : 'ابتدا شماره موبایل خود را با کد پیامکی تأیید کنید')
+      return
+    }
+    if (password.length < 6) {
+      setError('رمز عبور حداقل ۶ کاراکتر است')
+      return
+    }
+    if (password !== again) {
+      setError('تکرار رمز عبور یکسان نیست')
+      return
+    }
+
+    setBusy(true)
+    try {
+      const session = useEmail
+        ? await signUp(trimmedEmail, password)
+        : await signUpWithPhone(phoneE164!, password)
+      const recoveryCode = generateRecoveryCode()
+      await saveRecoveryCode(session, recoveryCode).catch(() => undefined)
+      if (useEmail) setVerifiedContact('email', trimmedEmail)
+      else setVerifiedContact('sms', normalizeIranPhoneClient(phone.trim())!)
+      saveSession(session)
+      await savePasswordVerifier(session.email || trimmedEmail || phone.trim(), password)
+      await adopt(session, 'up')
+      setCode(recoveryCode)
+      setMode('code-show')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ساخت حساب ناموفق بود')
     } finally {
       setBusy(false)
     }
@@ -253,6 +438,27 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
       }
       setError('پین واردشده نادرست است')
       setPinInput('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function unlockWithTotp() {
+    setError(null)
+    if (!totpInput.trim()) {
+      setError('کد ۶ رقمی Google Authenticator یا کد پشتیبان را وارد کنید')
+      return
+    }
+    setBusy(true)
+    try {
+      const res = await verifyTotpOrBackup(totpInput)
+      if (res.ok) {
+        if (res.usedBackup) notifyUser('با کد پشتیبان یک‌بارمصرف وارد شدید')
+        enterApp()
+        return
+      }
+      setError('کد نامعتبر یا منقضی شده است')
+      setTotpInput('')
     } finally {
       setBusy(false)
     }
@@ -308,13 +514,12 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     }
   }
 
-  async function sendReset() {
+  async function sendSupabaseResetLink() {
     setError(null)
     setBusy(true)
     try {
       await requestPasswordReset(email.trim())
-      setInfo('اگر ایمیل برسد، لینک آن را باز کنید یا کد بازیابی را در بخش بعد وارد نمایید.')
-      setMode('code')
+      setInfo('لینک بازیابی رمز عبور به ایمیل شما ارسال شد. ایمیل خود را بررسی کنید.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ایمیل فرستاده نشد')
     } finally {
@@ -322,7 +527,79 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     }
   }
 
-  async function resetWithCode() {
+  async function submitResetWithOtp() {
+    setError(null)
+    if (!otpVerifiedToken) {
+      setError('ابتدا کد تأیید ۶ رقمی را تأیید کنید.')
+      return
+    }
+    if (password.length < 6 || password !== again) {
+      setError('رمز تازه حداقل ۶ حرف است و تکرار آن باید یکسان باشد')
+      return
+    }
+    setBusy(true)
+    try {
+      const res = await resetPasswordWithVerifiedOtp({
+        verificationToken: otpVerifiedToken,
+        newPassword: password,
+      })
+      if (!res.ok) {
+        if (res.code === 'CLOUD_ADMIN_NOT_CONFIGURED') {
+          const targetEmail = existing?.email || email.trim()
+          await savePasswordVerifier(targetEmail, password)
+          notifyUser('رمز ورود محلی تغییر یافت')
+          setInfo('هویت شما تأیید و رمز محلی این دستگاه به‌روزرسانی شد. برای تغییر مستقیم رمز ابری، تنظیم کلید سرور الزامی است.')
+          enterApp(password)
+          return
+        }
+        setError(res.error)
+        return
+      }
+      const dest = recoveryChannel === 'email' ? email.trim() : toE164IranPhone(phone.trim())!
+      const session = recoveryChannel === 'email'
+        ? await signIn(dest, password)
+        : await signInWithPhone(dest, password)
+      await finish(session, 'in', password)
+      notifyUser('رمز حساب با موفقیت بازیابی شد')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تغییر رمز ناموفق بود')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitResetWithTotp() {
+    setError(null)
+    if (!totpInput.trim()) {
+      setError('کد ۶ رقمی Google Authenticator یا کد پشتیبان را وارد کنید')
+      return
+    }
+    if (password.length < 6 || password !== again) {
+      setError('رمز تازه حداقل ۶ حرف است و تکرار آن باید یکسان باشد')
+      return
+    }
+    setBusy(true)
+    try {
+      const check = await verifyTotpOrBackup(totpInput)
+      if (!check.ok) {
+        setError('کد Google Authenticator نامعتبر یا منقضی است')
+        return
+      }
+      const currentSession = loadSession()
+      if (currentSession) {
+        await updatePassword(currentSession.accessToken, password).catch(() => undefined)
+        await savePasswordVerifier(currentSession.email, password)
+      } else {
+        await savePasswordVerifier(email.trim() || 'local@hesabyar', password)
+      }
+      notifyUser('هویت با Google Authenticator تأیید و رمز عبور جدید ثبت شد')
+      enterApp(password)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function resetWithRecoveryCode() {
     setError(null)
     if (password.length < 6 || password !== again) {
       setError('رمز تازه حداقل ۶ حرف است و تکرار آن باید یکسان باشد')
@@ -386,14 +663,73 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
 
   const unlockSubtitle =
     mode === 'unlock'
-      ? 'برای ادامه یکی از روش‌های ورود را انتخاب کنید'
+      ? availableMethods.length > 1
+        ? 'برای ادامه یکی از روش‌های فعال ورود را انتخاب کنید'
+        : 'هویت خود را برای ورود تأیید کنید'
       : mode === 'up'
-        ? 'اطلاعات مالی شما به‌صورت امن و ابری ذخیره می‌شود'
+        ? smsEnabled
+          ? 'ثبت‌نام امن با تأیید ایمیل یا شماره موبایل'
+          : 'ثبت‌نام امن با تأیید ایمیل'
         : mode === 'in'
           ? 'مدیریت یکپارچه حساب‌ها، اقساط، چک و بدهی‌ها'
           : mode === 'code-show'
             ? 'این کد را در جای امنی نگه دارید'
-            : 'برای تنظیم رمز جدید اطلاعات زیر را وارد کنید'
+            : 'یکی از روش‌های تأیید هویت را برای تغییر رمز انتخاب کنید'
+
+  const tabMeta: Record<UnlockMethod, { label: string; icon: React.ReactNode }> = {
+    biometric: {
+      label: 'بیومتریک',
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+          <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+          <path d="M2 12a10 10 0 0 1 18-6" />
+          <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
+        </svg>
+      ),
+    },
+    pin: {
+      label: 'پین',
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="6" height="6" rx="1.5" />
+          <rect x="15" y="3" width="6" height="6" rx="1.5" />
+          <rect x="3" y="15" width="6" height="6" rx="1.5" />
+          <rect x="15" y="15" width="6" height="6" rx="1.5" />
+        </svg>
+      ),
+    },
+    pattern: {
+      label: 'الگو',
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="6" cy="6" r="2" />
+          <circle cx="18" cy="6" r="2" />
+          <circle cx="6" cy="18" r="2" />
+          <circle cx="18" cy="18" r="2" />
+          <path d="m7.5 7.5 9 9M16.5 7.5l-4.5 4.5" />
+        </svg>
+      ),
+    },
+    totp: {
+      label: 'کد تأیید',
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      ),
+    },
+    password: {
+      label: 'رمز',
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
+      ),
+    },
+  }
 
   return (
     <div className="auth-screen">
@@ -401,7 +737,6 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
       <div className="auth-ambient is-b" aria-hidden="true" />
 
       <div className="auth-container">
-        {/* Brand Header */}
         <header className="auth-brand">
           <div className="auth-logo-wrap">
             <HesabyarLogoMark size={62} />
@@ -417,286 +752,262 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
           ) : null}
         </header>
 
-        {/* Main Glass / Solid Surface Card */}
         <main className="auth-card">
           {store.error ? (
             <div className="auth-alert is-error" role="alert">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" x2="12" y1="8" y2="12" />
-                <line x1="12" x2="12.01" y1="16" y2="16" />
-              </svg>
               <span>{store.error}</span>
             </div>
           ) : null}
 
           {error ? (
             <div className="auth-alert is-error" role="alert">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" x2="12" y1="8" y2="12" />
-                <line x1="12" x2="12.01" y1="16" y2="16" />
-              </svg>
               <span>{error}</span>
             </div>
           ) : null}
 
           {info ? (
             <div className="auth-alert is-info">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10" />
-                <path d="M12 16v-4" />
-                <path d="M12 8h.01" />
-              </svg>
               <span>{info}</span>
             </div>
           ) : null}
 
-          {/* ── 1. RETURNING UNLOCK SCREEN ── */}
+          {providerMissingNote ? (
+            <div className="auth-alert is-warn">
+              <span>{providerMissingNote}</span>
+            </div>
+          ) : null}
+
+          {/* ── 1. RETURNING UNLOCK SCREEN (ONLY ENABLED METHODS SHOWN) ── */}
           {mode === 'unlock' ? (
             <div className="auth-body">
-              <div className="auth-tabs" role="tablist" aria-label="روش ورود">
-                {biometricAvailable ? (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'biometric'}
-                    className={`auth-tab${activeTab === 'biometric' ? ' is-active' : ''}`}
-                    onClick={() => {
-                      setActiveTab('biometric')
-                      setError(null)
-                      if (biometricStatus === 'error' || biometricStatus === 'idle') {
-                        void triggerBiometricPrompt(false)
-                      }
-                    }}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
-                      <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
-                      <path d="M2 12a10 10 0 0 1 18-6" />
-                      <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
-                    </svg>
-                    <span>بیومتریک</span>
-                  </button>
-                ) : null}
-
-                {lock.pinHash ? (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'pin'}
-                    className={`auth-tab${activeTab === 'pin' ? ' is-active' : ''}`}
-                    onClick={() => {
-                      setActiveTab('pin')
-                      setError(null)
-                    }}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <rect x="3" y="3" width="6" height="6" rx="1.5" />
-                      <rect x="15" y="3" width="6" height="6" rx="1.5" />
-                      <rect x="3" y="15" width="6" height="6" rx="1.5" />
-                      <rect x="15" y="15" width="6" height="6" rx="1.5" />
-                    </svg>
-                    <span>پین</span>
-                  </button>
-                ) : null}
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'password'}
-                  className={`auth-tab${activeTab === 'password' ? ' is-active' : ''}`}
-                  onClick={() => {
-                    setActiveTab('password')
-                    setError(null)
-                  }}
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="3" y="11" width="18" height="11" rx="2" />
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                  </svg>
-                  <span>رمز</span>
-                </button>
-
-                {lock.patternHash ? (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'pattern'}
-                    className={`auth-tab${activeTab === 'pattern' ? ' is-active' : ''}`}
-                    onClick={() => {
-                      setActiveTab('pattern')
-                      setError(null)
-                      setPattern([])
-                      setPatternStatus('idle')
-                    }}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <circle cx="6" cy="6" r="2" />
-                      <circle cx="18" cy="6" r="2" />
-                      <circle cx="6" cy="18" r="2" />
-                      <circle cx="18" cy="18" r="2" />
-                      <path d="m7.5 7.5 9 9M16.5 7.5l-4.5 4.5" />
-                    </svg>
-                    <span>الگو</span>
-                  </button>
-                ) : null}
-              </div>
-
-              {/* Biometric Panel */}
-              {activeTab === 'biometric' && biometricAvailable ? (
-                <div className="auth-bio-panel">
-                  <div className={`auth-bio-stage is-${biometricStatus}`}>
-                    <span className="auth-bio-ring is-outer" aria-hidden="true" />
-                    <span className="auth-bio-ring is-inner" aria-hidden="true" />
-                    <button
-                      type="button"
-                      className="auth-bio-btn"
-                      disabled={busy || biometricStatus === 'prompting' || biometricStatus === 'success'}
-                      onClick={() => void triggerBiometricPrompt(false)}
-                      aria-label="اسکن اثر انگشت یا تشخیص چهره"
-                    >
-                      {biometricStatus === 'success' ? (
-                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="auth-bio-check" aria-hidden="true">
-                          <path d="M20 6 9 17l-5-5" />
-                        </svg>
-                      ) : biometricStatus === 'error' ? (
-                        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
-                          <path d="M21 3v5h-5" />
-                        </svg>
-                      ) : (
-                        <FingerprintSvg />
-                      )}
-                    </button>
-                  </div>
-
-                  <p className={`auth-bio-status is-${biometricStatus}`}>
-                    {biometricStatus === 'prompting'
-                      ? (biometricMsg || 'در انتظار تأیید اثر انگشت یا چهره…')
-                      : biometricStatus === 'success'
-                        ? (biometricMsg || 'تأیید شد، خوش آمدید')
-                        : biometricStatus === 'error'
-                          ? (biometricMsg || 'احراز هویت انجام نشد')
-                          : (biometricMsg || 'برای اسکن اثر انگشت یا چهره لمس کنید')}
+              {availableMethods.length === 0 ? (
+                <div className="auth-form">
+                  <p className="auth-note-center">
+                    تمام قفل‌های ورود در تنظیمات غیرفعال هستند. می‌توانید مستقیماً وارد شوید.
                   </p>
-
-                  <button
-                    type="button"
-                    className="auth-primary-btn"
-                    disabled={busy || biometricStatus === 'prompting' || biometricStatus === 'success'}
-                    onClick={() => void triggerBiometricPrompt(false)}
-                  >
-                    {biometricStatus === 'prompting' ? <span className="auth-spinner" aria-hidden="true" /> : null}
-                    <span>
-                      {biometricStatus === 'prompting'
-                        ? 'در حال بررسی…'
-                        : biometricStatus === 'success'
-                          ? 'در حال ورود…'
-                          : biometricStatus === 'error'
-                            ? 'تلاش مجدد با اثر انگشت یا چهره'
-                            : 'اسکن اثر انگشت یا تشخیص چهره'}
-                    </span>
+                  <button className="auth-primary-btn" type="button" onClick={() => enterApp()}>
+                    <span>ورود به حساب‌یار</span>
                   </button>
                 </div>
-              ) : null}
+              ) : (
+                <>
+                  {availableMethods.length > 1 ? (
+                    <div className="auth-tabs is-scrollable" role="tablist" aria-label="روش ورود">
+                      {availableMethods.map((method) => (
+                        <button
+                          key={method}
+                          type="button"
+                          role="tab"
+                          aria-selected={activeTab === method}
+                          className={`auth-tab${activeTab === method ? ' is-active' : ''}`}
+                          onClick={() => {
+                            setActiveTab(method)
+                            setError(null)
+                            if (method === 'pattern') {
+                              setPattern([])
+                              setPatternStatus('idle')
+                            }
+                            if (method === 'biometric' && (biometricStatus === 'error' || biometricStatus === 'idle')) {
+                              void triggerBiometricPrompt(false)
+                            }
+                          }}
+                        >
+                          {tabMeta[method].icon}
+                          <span>{tabMeta[method].label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
 
-              {/* PIN Panel */}
-              {activeTab === 'pin' && lock.pinHash ? (
-                <div className="auth-form">
-                  <div className="auth-pin-dots" aria-hidden="true">
-                    {Array.from({ length: 6 }, (_, i) => (
-                      <span key={i} className={`auth-pin-dot${i < pinInput.length ? ' is-filled' : ''}`} />
-                    ))}
-                  </div>
-                  <div className="auth-input-wrap">
-                    <span className="auth-input-ico" aria-hidden="true">
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <rect x="3" y="11" width="18" height="11" rx="2" />
-                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                      </svg>
-                    </span>
-                    <input
-                      className="auth-input is-pin tabular-nums"
-                      type="password"
-                      inputMode="numeric"
-                      maxLength={6}
-                      placeholder="پین ورود (۴ تا ۶ رقم)"
-                      dir="ltr"
-                      autoFocus
-                      value={pinInput}
-                      onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') void unlockWithPin()
-                      }}
-                    />
-                  </div>
-                  <button
-                    className="auth-primary-btn"
-                    type="button"
-                    disabled={busy || pinInput.length < 4}
-                    onClick={() => void unlockWithPin()}
-                  >
-                    {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
-                    <span>{busy ? 'در حال بررسی…' : 'ورود با پین'}</span>
-                  </button>
-                </div>
-              ) : null}
+                  {/* Biometric Panel */}
+                  {activeTab === 'biometric' && biometricAvailable ? (
+                    <div className="auth-bio-panel">
+                      <div className={`auth-bio-stage is-${biometricStatus}`}>
+                        <span className="auth-bio-ring is-outer" aria-hidden="true" />
+                        <span className="auth-bio-ring is-inner" aria-hidden="true" />
+                        <button
+                          type="button"
+                          className="auth-bio-btn"
+                          disabled={busy || biometricStatus === 'prompting' || biometricStatus === 'success'}
+                          onClick={() => void triggerBiometricPrompt(false)}
+                          aria-label="اسکن اثر انگشت یا تشخیص چهره"
+                        >
+                          {biometricStatus === 'success' ? (
+                            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="auth-bio-check" aria-hidden="true">
+                              <path d="M20 6 9 17l-5-5" />
+                            </svg>
+                          ) : biometricStatus === 'error' ? (
+                            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                              <path d="M21 3v5h-5" />
+                            </svg>
+                          ) : (
+                            <FingerprintSvg />
+                          )}
+                        </button>
+                      </div>
 
-              {/* Password Panel */}
-              {activeTab === 'password' || (!biometricAvailable && activeTab !== 'pattern' && activeTab !== 'pin') ? (
-                <div className="auth-form">
-                  <div className="auth-input-wrap">
-                    <span className="auth-input-ico" aria-hidden="true">
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <rect x="3" y="11" width="18" height="11" rx="2" />
-                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                      </svg>
-                    </span>
-                    <input
-                      className="auth-input"
-                      type={showPassword ? 'text' : 'password'}
-                      placeholder="رمز عبور حساب"
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') void unlockWithPassword()
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="auth-input-action"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'مخفی‌سازی رمز' : 'نمایش رمز'}
-                    >
-                      <EyeIcon visible={showPassword} />
-                    </button>
-                  </div>
-                  <button
-                    className="auth-primary-btn"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void unlockWithPassword()}
-                  >
-                    {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
-                    <span>{busy ? 'در حال ورود…' : 'ورود با رمز'}</span>
-                  </button>
-                </div>
-              ) : null}
+                      <p className={`auth-bio-status is-${biometricStatus}`}>
+                        {biometricStatus === 'prompting'
+                          ? (biometricMsg || 'در انتظار تأیید اثر انگشت یا چهره…')
+                          : biometricStatus === 'success'
+                            ? (biometricMsg || 'تأیید شد، خوش آمدید')
+                            : biometricStatus === 'error'
+                              ? (biometricMsg || 'احراز هویت انجام نشد')
+                              : (biometricMsg || 'برای اسکن اثر انگشت یا چهره لمس کنید')}
+                      </p>
 
-              {/* Pattern Panel */}
-              {activeTab === 'pattern' && lock.patternHash ? (
-                <div className="auth-pattern-panel">
-                  <p className="auth-pattern-hint">برای باز کردن قفل، الگوی خود را رسم کنید</p>
-                  <PatternLock
-                    value={pattern}
-                    onChange={setPattern}
-                    onRelease={(next) => void finishPattern(next)}
-                    status={patternStatus}
-                  />
-                </div>
-              ) : null}
+                      <button
+                        type="button"
+                        className="auth-primary-btn"
+                        disabled={busy || biometricStatus === 'prompting' || biometricStatus === 'success'}
+                        onClick={() => void triggerBiometricPrompt(false)}
+                      >
+                        {biometricStatus === 'prompting' ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                        <span>
+                          {biometricStatus === 'prompting'
+                            ? 'در حال بررسی…'
+                            : biometricStatus === 'success'
+                              ? 'در حال ورود…'
+                              : biometricStatus === 'error'
+                                ? 'تلاش مجدد با اثر انگشت یا چهره'
+                                : 'اسکن اثر انگشت یا تشخیص چهره'}
+                        </span>
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {/* PIN Panel */}
+                  {activeTab === 'pin' && lock.pinHash ? (
+                    <div className="auth-form">
+                      <div className="auth-pin-dots" aria-hidden="true">
+                        {Array.from({ length: 6 }, (_, i) => (
+                          <span key={i} className={`auth-pin-dot${i < pinInput.length ? ' is-filled' : ''}`} />
+                        ))}
+                      </div>
+                      <div className="auth-input-wrap">
+                        <input
+                          className="auth-input is-pin tabular-nums"
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="پین ورود (۴ تا ۶ رقم)"
+                          dir="ltr"
+                          autoFocus
+                          value={pinInput}
+                          onChange={(e) => setPinInput(normalizeDigits(e.target.value).slice(0, 6))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void unlockWithPin()
+                          }}
+                        />
+                      </div>
+                      <button
+                        className="auth-primary-btn"
+                        type="button"
+                        disabled={busy || pinInput.length < 4}
+                        onClick={() => void unlockWithPin()}
+                      >
+                        {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                        <span>{busy ? 'در حال بررسی…' : 'ورود با پین'}</span>
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {/* Google Authenticator Panel */}
+                  {activeTab === 'totp' && totpAvailable ? (
+                    <div className="auth-form">
+                      <div className="auth-totp-head">
+                        <span>کد ۶ رقمی Google Authenticator</span>
+                        <TotpCountdown />
+                      </div>
+                      <div className="auth-input-wrap">
+                        <input
+                          className="auth-input is-pin tabular-nums"
+                          type="text"
+                          inputMode="text"
+                          maxLength={9}
+                          placeholder="• • • • • •"
+                          dir="ltr"
+                          autoComplete="one-time-code"
+                          autoFocus
+                          value={totpInput}
+                          onChange={(e) => setTotpInput(e.target.value.toUpperCase().slice(0, 9))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void unlockWithTotp()
+                          }}
+                        />
+                      </div>
+                      <p className="auth-hint-line">
+                        می‌توانید کد پشتیبان یک‌بارمصرف (مثال: ABCD-EFGH) را هم وارد کنید.
+                      </p>
+                      <button
+                        className="auth-primary-btn"
+                        type="button"
+                        disabled={busy || totpInput.trim().length < 6}
+                        onClick={() => void unlockWithTotp()}
+                      >
+                        {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                        <span>{busy ? 'در حال بررسی…' : 'تأیید و ورود'}</span>
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {/* Password Panel */}
+                  {activeTab === 'password' && passwordEnabled ? (
+                    <div className="auth-form">
+                      <div className="auth-input-wrap">
+                        <span className="auth-input-ico" aria-hidden="true">
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <rect x="3" y="11" width="18" height="11" rx="2" />
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                          </svg>
+                        </span>
+                        <input
+                          className="auth-input"
+                          type={showPassword ? 'text' : 'password'}
+                          placeholder="رمز عبور حساب"
+                          autoComplete="current-password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void unlockWithPassword()
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="auth-input-action"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? 'مخفی‌سازی رمز' : 'نمایش رمز'}
+                        >
+                          <EyeIcon visible={showPassword} />
+                        </button>
+                      </div>
+                      <button
+                        className="auth-primary-btn"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void unlockWithPassword()}
+                      >
+                        {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                        <span>{busy ? 'در حال ورود…' : 'ورود با رمز'}</span>
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {/* Pattern Panel */}
+                  {activeTab === 'pattern' && lock.patternHash ? (
+                    <div className="auth-pattern-panel">
+                      <p className="auth-pattern-hint">برای باز کردن قفل، الگوی خود را رسم کنید</p>
+                      <PatternLock
+                        value={pattern}
+                        onChange={setPattern}
+                        onRelease={(next) => void finishPattern(next)}
+                        status={patternStatus}
+                      />
+                    </div>
+                  ) : null}
+                </>
+              )}
             </div>
           ) : null}
 
@@ -709,7 +1020,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
                   role="tab"
                   aria-selected={mode === 'in'}
                   className={`auth-tab${mode === 'in' ? ' is-active' : ''}`}
-                  onClick={() => { setError(null); setMode('in') }}
+                  onClick={() => { resetOtpFlow(); setMode('in') }}
                 >
                   ورود
                 </button>
@@ -718,176 +1029,468 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
                   role="tab"
                   aria-selected={mode === 'up'}
                   className={`auth-tab${mode === 'up' ? ' is-active' : ''}`}
-                  onClick={() => { setError(null); setMode('up') }}
+                  onClick={() => { resetOtpFlow(); setMode('up') }}
                 >
                   ساخت حساب
                 </button>
               </div>
 
-              <div className="auth-form">
-                <div className="auth-input-wrap">
-                  <span className="auth-input-ico" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="2" y="4" width="20" height="16" rx="2" />
-                      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                    </svg>
-                  </span>
-                  <input
-                    className="auth-input"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    dir="ltr"
-                    placeholder="ایمیل"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </div>
-
-                <div className="auth-input-wrap">
-                  <span className="auth-input-ico" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="11" width="18" height="11" rx="2" />
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                    </svg>
-                  </span>
-                  <input
-                    className="auth-input"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete={mode === 'up' ? 'new-password' : 'current-password'}
-                    placeholder="رمز عبور (حداقل ۶ حرف)"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && mode === 'in') void submitAccount()
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="auth-input-action"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? 'مخفی‌سازی رمز' : 'نمایش رمز'}
-                  >
-                    <EyeIcon visible={showPassword} />
-                  </button>
-                </div>
-
-                {mode === 'up' ? (
+              {mode === 'in' ? (
+                <div className="auth-form">
                   <div className="auth-input-wrap">
                     <span className="auth-input-ico" aria-hidden="true">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                        <path d="m9 12 2 2 4-4" />
+                        <rect x="2" y="4" width="20" height="16" rx="2" />
+                        <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                      </svg>
+                    </span>
+                    <input
+                      className="auth-input"
+                      type="text"
+                      inputMode="email"
+                      autoComplete="username"
+                      dir="ltr"
+                      placeholder={smsEnabled ? 'ایمیل یا شماره موبایل (09...)' : 'ایمیل'}
+                      value={loginId}
+                      onChange={(e) => setLoginId(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="auth-input-wrap">
+                    <span className="auth-input-ico" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                       </svg>
                     </span>
                     <input
                       className="auth-input"
                       type={showPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      placeholder="تکرار رمز عبور"
-                      value={again}
-                      onChange={(e) => setAgain(e.target.value)}
+                      autoComplete="current-password"
+                      placeholder="رمز عبور (حداقل ۶ حرف)"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') void submitAccount()
+                        if (e.key === 'Enter') void submitLogin()
                       }}
                     />
+                    <button
+                      type="button"
+                      className="auth-input-action"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'مخفی‌سازی رمز' : 'نمایش رمز'}
+                    >
+                      <EyeIcon visible={showPassword} />
+                    </button>
                   </div>
-                ) : null}
 
-                <button
-                  className="auth-primary-btn"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void submitAccount()}
-                >
-                  {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
-                  <span>
-                    {busy
-                      ? (mode === 'up' ? 'در حال ساخت حساب…' : 'در حال ورود…')
-                      : mode === 'up'
-                        ? 'ساخت حساب و ورود'
-                        : 'ورود به حساب'}
-                  </span>
-                </button>
+                  <button className="auth-primary-btn" type="button" disabled={busy} onClick={() => void submitLogin()}>
+                    {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                    <span>{busy ? 'در حال ورود…' : 'ورود به حساب'}</span>
+                  </button>
 
-                {mode === 'in' ? (
                   <button
                     className="auth-text-btn"
                     type="button"
-                    onClick={() => { setError(null); setMode('code') }}
+                    onClick={() => { resetOtpFlow(); setRecoveryChannel('email'); setMode('forgot') }}
                   >
                     رمز عبور را فراموش کرده‌ام
                   </button>
+                </div>
+              ) : (
+                <div className="auth-form">
+                  {/* Verification channel switch (hidden while SMS gateway is not configured) */}
+                  {smsEnabled ? (
+                    <div className="auth-channel-switch" role="radiogroup" aria-label="روش دریافت کد تأیید">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={signupChannel === 'email'}
+                        className={`auth-channel-btn${signupChannel === 'email' ? ' is-active' : ''}`}
+                        onClick={() => { setSignupChannel('email'); resetOtpFlow() }}
+                      >
+                        ✉️ ایمیل
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={signupChannel === 'sms'}
+                        className={`auth-channel-btn${signupChannel === 'sms' ? ' is-active' : ''}`}
+                        onClick={() => { setSignupChannel('sms'); resetOtpFlow() }}
+                      >
+                        📱 شماره موبایل
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {signupChannel === 'email' ? (
+                    <div className="auth-input-wrap">
+                      <input
+                        className="auth-input is-plain"
+                        type="email"
+                        inputMode="email"
+                        dir="ltr"
+                        placeholder="example@gmail.com"
+                        disabled={Boolean(otpVerifiedToken)}
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                      />
+                    </div>
+                  ) : (
+                    <div className="auth-input-wrap">
+                      <input
+                        className="auth-input is-plain tabular-nums"
+                        type="tel"
+                        inputMode="tel"
+                        dir="ltr"
+                        placeholder="09123456789"
+                        disabled={Boolean(otpVerifiedToken)}
+                        value={phone}
+                        onChange={(e) => setPhone(normalizeDigits(e.target.value).slice(0, 11))}
+                      />
+                    </div>
+                  )}
+
+                  {!otpVerifiedToken ? (
+                    <>
+                      <button
+                        className="auth-secondary-btn"
+                        type="button"
+                        disabled={busy || otpCooldown > 0}
+                        onClick={() => void handleSendOtp(signupChannel, 'signup')}
+                      >
+                        {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                        <span>
+                          {otpCooldown > 0
+                            ? `ارسال مجدد کد (${otpCooldown} ثانیه)`
+                            : signupChannel === 'email'
+                              ? 'ارسال کد تأیید به ایمیل'
+                              : 'ارسال کد تأیید پیامکی'}
+                        </span>
+                      </button>
+
+                      {signupChannel === 'email' ? (
+                        <p className="auth-hint-line">
+                          کد تأیید از ایمیل پشتیبانی <span dir="ltr">{SUPPORT_SENDER_EMAIL}</span> ارسال می‌شود.
+                        </p>
+                      ) : null}
+
+                      {otpSentTo ? (
+                        <div className="auth-otp-box">
+                          <div className="auth-input-wrap">
+                            <input
+                              className="auth-input is-pin tabular-nums"
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              dir="ltr"
+                              placeholder="کد ۶ رقمی"
+                              autoComplete="one-time-code"
+                              value={otpCode}
+                              onChange={(e) => setOtpCode(normalizeDigits(e.target.value).slice(0, 6))}
+                            />
+                          </div>
+                          <button
+                            className="auth-primary-btn"
+                            type="button"
+                            disabled={busy || otpCode.length !== 6}
+                            onClick={() => void handleVerifyOtp(signupChannel, 'signup')}
+                          >
+                            <span>تأیید کد</span>
+                          </button>
+                        </div>
+                      ) : null}
+                    </>
+                  ) : (
+                    <div className="auth-verified-chip">
+                      ✓ {signupChannel === 'email' ? 'ایمیل تأیید شد' : 'شماره موبایل تأیید شد'}
+                    </div>
+                  )}
+
+                  {/* Password fields shown after OTP verification OR when falling back to direct email signup */}
+                  {otpVerifiedToken || (signupChannel === 'email' && providerMissingNote) ? (
+                    <>
+                      <div className="auth-input-wrap">
+                        <input
+                          className="auth-input is-plain"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          placeholder="رمز عبور (حداقل ۶ حرف)"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="auth-input-action"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? 'مخفی‌سازی رمز' : 'نمایش رمز'}
+                        >
+                          <EyeIcon visible={showPassword} />
+                        </button>
+                      </div>
+                      <div className="auth-input-wrap">
+                        <input
+                          className="auth-input is-plain"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          placeholder="تکرار رمز عبور"
+                          value={again}
+                          onChange={(e) => setAgain(e.target.value)}
+                        />
+                      </div>
+                      <button
+                        className="auth-primary-btn"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void submitSignUp({ bypassOtpCheck: Boolean(!otpVerifiedToken && signupChannel === 'email' && providerMissingNote) })}
+                      >
+                        {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                        <span>
+                          {otpVerifiedToken
+                            ? 'تکمیل ثبت‌نام و ورود'
+                            : 'ثبت‌نام مستقیم با ایمیل (تأیید ابری)'}
+                        </span>
+                      </button>
+                    </>
+                  ) : null}
+
+                  {deliveryStatus && signupChannel === 'email' && !deliveryStatus.emailConfigured && !providerMissingNote ? (
+                    <p className="auth-hint-line is-subtle">
+                      برای ارسال مستقیم کد از {SUPPORT_SENDER_EMAIL} باید رمز برنامه جیمیل (SMTP_PASS) روی سرور ثبت شود.
+                    </p>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {/* ── 3. UNIFIED PASSWORD RECOVERY (SMS / EMAIL / AUTHENTICATOR / RECOVERY CODE) ── */}
+          {mode === 'forgot' || mode === 'code' ? (
+            <div className="auth-body">
+              <div className="auth-tabs is-scrollable" role="tablist" aria-label="روش بازیابی">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={recoveryChannel === 'email'}
+                  className={`auth-tab${recoveryChannel === 'email' ? ' is-active' : ''}`}
+                  onClick={() => { setRecoveryChannel('email'); resetOtpFlow() }}
+                >
+                  ایمیل
+                </button>
+                {smsEnabled ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={recoveryChannel === 'sms'}
+                    className={`auth-tab${recoveryChannel === 'sms' ? ' is-active' : ''}`}
+                    onClick={() => { setRecoveryChannel('sms'); resetOtpFlow() }}
+                  >
+                    پیامک
+                  </button>
                 ) : null}
+                {totpAvailable ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={recoveryChannel === 'totp'}
+                    className={`auth-tab${recoveryChannel === 'totp' ? ' is-active' : ''}`}
+                    onClick={() => { setRecoveryChannel('totp'); resetOtpFlow(); setTotpInput('') }}
+                  >
+                    Authenticator
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={recoveryChannel === 'recovery'}
+                  className={`auth-tab${recoveryChannel === 'recovery' ? ' is-active' : ''}`}
+                  onClick={() => { setRecoveryChannel('recovery'); resetOtpFlow() }}
+                >
+                  کد بازیابی
+                </button>
               </div>
-            </div>
-          ) : null}
 
-          {/* ── 3. FORGOT PASSWORD ── */}
-          {mode === 'forgot' ? (
-            <div className="auth-form">
-              <div className="auth-input-wrap">
-                <span className="auth-input-ico" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="2" y="4" width="20" height="16" rx="2" />
-                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                  </svg>
-                </span>
-                <input
-                  className="auth-input"
-                  type="email"
-                  dir="ltr"
-                  placeholder="ایمیل حساب"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-              <button className="auth-primary-btn" type="button" disabled={busy} onClick={() => void sendReset()}>
-                {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
-                <span>ارسال لینک بازیابی</span>
-              </button>
+              {/* Email / SMS OTP Recovery */}
+              {recoveryChannel === 'email' || recoveryChannel === 'sms' ? (
+                <div className="auth-form">
+                  <div className="auth-input-wrap">
+                    <input
+                      className="auth-input is-plain tabular-nums"
+                      type={recoveryChannel === 'email' ? 'email' : 'tel'}
+                      dir="ltr"
+                      disabled={Boolean(otpVerifiedToken)}
+                      placeholder={recoveryChannel === 'email' ? 'ایمیل حساب کاربری' : 'شماره موبایل (09123456789)'}
+                      value={recoveryChannel === 'email' ? email : phone}
+                      onChange={(e) =>
+                        recoveryChannel === 'email'
+                          ? setEmail(e.target.value)
+                          : setPhone(normalizeDigits(e.target.value).slice(0, 11))
+                      }
+                    />
+                  </div>
+
+                  {!otpVerifiedToken ? (
+                    <>
+                      <button
+                        className="auth-primary-btn"
+                        type="button"
+                        disabled={busy || otpCooldown > 0}
+                        onClick={() => void handleSendOtp(recoveryChannel, 'reset')}
+                      >
+                        {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                        <span>
+                          {otpCooldown > 0
+                            ? `ارسال مجدد (${otpCooldown}ث)`
+                            : recoveryChannel === 'email'
+                              ? 'ارسال کد به ایمیل'
+                              : 'ارسال کد پیامکی'}
+                        </span>
+                      </button>
+
+                      {recoveryChannel === 'email' ? (
+                        <button
+                          className="auth-text-btn"
+                          type="button"
+                          disabled={busy || !email.includes('@')}
+                          onClick={() => void sendSupabaseResetLink()}
+                        >
+                          ارسال لینک بازیابی ابری به ایمیل
+                        </button>
+                      ) : null}
+
+                      {otpSentTo ? (
+                        <div className="auth-otp-box">
+                          <div className="auth-input-wrap">
+                            <input
+                              className="auth-input is-pin tabular-nums"
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              dir="ltr"
+                              placeholder="کد ۶ رقمی"
+                              autoComplete="one-time-code"
+                              value={otpCode}
+                              onChange={(e) => setOtpCode(normalizeDigits(e.target.value).slice(0, 6))}
+                            />
+                          </div>
+                          <button
+                            className="auth-primary-btn"
+                            type="button"
+                            disabled={busy || otpCode.length !== 6}
+                            onClick={() => void handleVerifyOtp(recoveryChannel, 'reset')}
+                          >
+                            <span>تأیید کد</span>
+                          </button>
+                        </div>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <div className="auth-verified-chip">✓ هویت شما تأیید شد — رمز جدید را وارد کنید</div>
+                      <div className="auth-input-wrap">
+                        <input
+                          className="auth-input is-plain"
+                          type={showPassword ? 'text' : 'password'}
+                          placeholder="رمز تازه (حداقل ۶ حرف)"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                        />
+                      </div>
+                      <div className="auth-input-wrap">
+                        <input
+                          className="auth-input is-plain"
+                          type={showPassword ? 'text' : 'password'}
+                          placeholder="تکرار رمز تازه"
+                          value={again}
+                          onChange={(e) => setAgain(e.target.value)}
+                        />
+                      </div>
+                      <button className="auth-primary-btn" type="button" disabled={busy} onClick={() => void submitResetWithOtp()}>
+                        {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                        <span>ثبت رمز تازه</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : null}
+
+              {/* Google Authenticator Recovery */}
+              {recoveryChannel === 'totp' && totpAvailable ? (
+                <div className="auth-form">
+                  <div className="auth-totp-head">
+                    <span>کد ۶ رقمی Authenticator یا کد پشتیبان</span>
+                    <TotpCountdown />
+                  </div>
+                  <div className="auth-input-wrap">
+                    <input
+                      className="auth-input is-pin tabular-nums"
+                      dir="ltr"
+                      maxLength={9}
+                      placeholder="• • • • • •"
+                      value={totpInput}
+                      onChange={(e) => setTotpInput(e.target.value.toUpperCase().slice(0, 9))}
+                    />
+                  </div>
+                  <div className="auth-input-wrap">
+                    <input
+                      className="auth-input is-plain"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="رمز تازه (حداقل ۶ حرف)"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                  </div>
+                  <div className="auth-input-wrap">
+                    <input
+                      className="auth-input is-plain"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="تکرار رمز تازه"
+                      value={again}
+                      onChange={(e) => setAgain(e.target.value)}
+                    />
+                  </div>
+                  <button className="auth-primary-btn" type="button" disabled={busy} onClick={() => void submitResetWithTotp()}>
+                    {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                    <span>تأیید و ثبت رمز تازه</span>
+                  </button>
+                </div>
+              ) : null}
+
+              {/* Classic 12-char Recovery Code */}
+              {recoveryChannel === 'recovery' ? (
+                <div className="auth-form">
+                  <div className="auth-input-wrap">
+                    <input className="auth-input is-plain" type="email" dir="ltr" placeholder="ایمیل حساب" value={email} onChange={(e) => setEmail(e.target.value)} />
+                  </div>
+                  <div className="auth-input-wrap">
+                    <input className="auth-input is-plain tabular-nums" dir="ltr" placeholder="کد بازیابی ۱۲ کاراکتری" value={code} onChange={(e) => setCode(e.target.value)} />
+                  </div>
+                  <div className="auth-input-wrap">
+                    <input className="auth-input is-plain" type={showPassword ? 'text' : 'password'} placeholder="رمز تازه (حداقل ۶ حرف)" value={password} onChange={(e) => setPassword(e.target.value)} />
+                  </div>
+                  <div className="auth-input-wrap">
+                    <input className="auth-input is-plain" type={showPassword ? 'text' : 'password'} placeholder="تکرار رمز تازه" value={again} onChange={(e) => setAgain(e.target.value)} />
+                  </div>
+                  <button className="auth-primary-btn" type="button" disabled={busy} onClick={() => void resetWithRecoveryCode()}>
+                    {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                    <span>ثبت رمز تازه</span>
+                  </button>
+                </div>
+              ) : null}
+
               <div className="auth-sub-links">
-                <button className="auth-text-btn" type="button" onClick={() => { setError(null); setMode('code') }}>
-                  کد بازیابی دارم
-                </button>
-                <button className="auth-text-btn" type="button" onClick={() => { setError(null); setMode(existing ? 'unlock' : 'in') }}>
-                  بازگشت
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {/* ── 4. RECOVER WITH CODE ── */}
-          {mode === 'code' ? (
-            <div className="auth-form">
-              <div className="auth-input-wrap">
-                <input className="auth-input is-plain" type="email" dir="ltr" placeholder="ایمیل" value={email} onChange={(e) => setEmail(e.target.value)} />
-              </div>
-              <div className="auth-input-wrap">
-                <input className="auth-input is-plain tabular-nums" dir="ltr" placeholder="کد بازیابی" value={code} onChange={(e) => setCode(e.target.value)} />
-              </div>
-              <div className="auth-input-wrap">
-                <input className="auth-input is-plain" type={showPassword ? 'text' : 'password'} placeholder="رمز تازه (حداقل ۶ حرف)" value={password} onChange={(e) => setPassword(e.target.value)} />
-              </div>
-              <div className="auth-input-wrap">
-                <input className="auth-input is-plain" type={showPassword ? 'text' : 'password'} placeholder="تکرار رمز تازه" value={again} onChange={(e) => setAgain(e.target.value)} />
-              </div>
-              <button className="auth-primary-btn" type="button" disabled={busy} onClick={() => void resetWithCode()}>
-                {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
-                <span>ثبت رمز تازه</span>
-              </button>
-              <div className="auth-sub-links">
-                <button className="auth-text-btn" type="button" onClick={() => { setError(null); setMode('forgot') }}>
-                  ارسال لینک به ایمیل
-                </button>
-                <button className="auth-text-btn" type="button" onClick={() => { setError(null); setMode(existing ? 'unlock' : 'in') }}>
-                  بازگشت
+                <button
+                  className="auth-text-btn"
+                  type="button"
+                  onClick={() => { resetOtpFlow(); setMode(existing ? 'unlock' : 'in') }}
+                >
+                  بازگشت به ورود
                 </button>
               </div>
             </div>
           ) : null}
 
-          {/* ── 5. RENEW FROM LINK ── */}
+          {/* ── 4. RENEW FROM EMAIL LINK ── */}
           {mode === 'renew' ? (
             <div className="auth-form">
               <div className="auth-input-wrap">
@@ -903,7 +1506,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
             </div>
           ) : null}
 
-          {/* ── 6. SHOW RECOVERY CODE AFTER SIGN UP ── */}
+          {/* ── 5. SHOW RECOVERY CODE AFTER SIGN UP ── */}
           {mode === 'code-show' ? (
             <div className="auth-form">
               <p className="auth-note-center">
@@ -925,15 +1528,15 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
           ) : null}
         </main>
 
-        {/* Footer Actions for Returning Unlock Screen */}
         {mode === 'unlock' ? (
           <footer className="auth-footer">
             <button
               className="auth-text-btn"
               type="button"
               onClick={() => {
-                setError(null)
-                setMode('code')
+                resetOtpFlow()
+                setRecoveryChannel(totpAvailable ? 'totp' : 'email')
+                setMode('forgot')
               }}
             >
               فراموشی رمز عبور

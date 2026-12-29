@@ -1,5 +1,9 @@
+import { generateBackupCodes, hashBackupCode, verifyTotpCode } from './totp'
+
 const KEY = 'hy-app-lock'
 const OPEN = 'hy-app-open'
+
+export type UnlockMethod = 'biometric' | 'pin' | 'pattern' | 'totp' | 'password'
 
 export interface AppLockRecord {
   pinSalt?: string
@@ -12,6 +16,18 @@ export interface AppLockRecord {
   biometricSalt?: string
   biometricHash?: string
   biometricToken?: string
+  /** Whether account password unlock is shown/enabled on the lock screen (defaults to true) */
+  passwordUnlockEnabled?: boolean
+  /** RFC 6238 Google Authenticator (TOTP) 2FA state */
+  totpEnabled?: boolean
+  totpSecret?: string
+  totpAccount?: string
+  totpLastStep?: number
+  totpBackupSalt?: string
+  totpBackupHashes?: string[]
+  /** Verified recovery contact channels */
+  verifiedEmail?: string
+  verifiedPhone?: string
 }
 
 interface NativeBiometricBridge {
@@ -135,8 +151,135 @@ export function setBiometricActive(enabled: boolean) {
   })
 }
 
+export function isPasswordUnlockEnabled(record = loadLock()): boolean {
+  return record.passwordUnlockEnabled !== false
+}
+
+export function setPasswordUnlockEnabled(enabled: boolean) {
+  saveLock({ ...loadLock(), passwordUnlockEnabled: enabled })
+}
+
+export function isTotpActive(record = loadLock()): boolean {
+  return Boolean(record.totpEnabled && record.totpSecret)
+}
+
+export async function enableTotp(secret: string, accountName: string): Promise<string[]> {
+  const backupCodes = generateBackupCodes(8)
+  const salt = randomHex(16)
+  const hashes = await Promise.all(backupCodes.map((c) => hashBackupCode(c, salt)))
+  saveLock({
+    ...loadLock(),
+    totpEnabled: true,
+    totpSecret: secret.toUpperCase().replace(/[^A-Z2-7]/g, ''),
+    totpAccount: accountName,
+    totpLastStep: undefined,
+    totpBackupSalt: salt,
+    totpBackupHashes: hashes,
+  })
+  return backupCodes
+}
+
+export async function regenerateTotpBackupCodes(): Promise<string[]> {
+  const current = loadLock()
+  if (!isTotpActive(current)) return []
+  const backupCodes = generateBackupCodes(8)
+  const salt = randomHex(16)
+  const hashes = await Promise.all(backupCodes.map((c) => hashBackupCode(c, salt)))
+  saveLock({
+    ...current,
+    totpBackupSalt: salt,
+    totpBackupHashes: hashes,
+  })
+  return backupCodes
+}
+
+export function disableTotp() {
+  const current = loadLock()
+  saveLock({
+    ...current,
+    totpEnabled: false,
+    totpSecret: undefined,
+    totpAccount: undefined,
+    totpLastStep: undefined,
+    totpBackupSalt: undefined,
+    totpBackupHashes: undefined,
+  })
+}
+
+export function setVerifiedContact(channel: 'email' | 'sms', value: string) {
+  const current = loadLock()
+  if (channel === 'email') saveLock({ ...current, verifiedEmail: value })
+  else saveLock({ ...current, verifiedPhone: value })
+}
+
+/**
+ * Verifies a 6-digit Google Authenticator TOTP code (with replay protection)
+ * OR consumes a single-use backup recovery code.
+ */
+export async function verifyTotpOrBackup(inputCode: string): Promise<{
+  ok: boolean
+  usedBackup?: boolean
+}> {
+  const record = loadLock()
+  if (!isTotpActive(record) || !record.totpSecret) return { ok: false }
+
+  const trimmed = inputCode.trim()
+  const totpCheck = await verifyTotpCode({
+    secret: record.totpSecret,
+    code: trimmed,
+    lastUsedStep: record.totpLastStep,
+  })
+  if (totpCheck.ok) {
+    saveLock({ ...record, totpLastStep: totpCheck.step })
+    return { ok: true, usedBackup: false }
+  }
+
+  // Fallback: single-use backup recovery code
+  if (record.totpBackupSalt && Array.isArray(record.totpBackupHashes) && record.totpBackupHashes.length > 0) {
+    const candidateHash = await hashBackupCode(trimmed, record.totpBackupSalt)
+    const idx = record.totpBackupHashes.indexOf(candidateHash)
+    if (idx !== -1) {
+      const remaining = record.totpBackupHashes.filter((_, i) => i !== idx)
+      saveLock({ ...record, totpBackupHashes: remaining })
+      return { ok: true, usedBackup: true }
+    }
+  }
+
+  return { ok: false }
+}
+
 export function lockEnabled(record = loadLock()): boolean {
-  return Boolean(record.pinHash || record.patternHash || isBiometricActive(record))
+  return Boolean(
+    record.pinHash ||
+      record.patternHash ||
+      isBiometricActive(record) ||
+      isTotpActive(record),
+  )
+}
+
+export function activeUnlockMethods(
+  record = loadLock(),
+  opts?: { biometricSupported?: boolean },
+): UnlockMethod[] {
+  const list: UnlockMethod[] = []
+  const bioSupported = opts?.biometricSupported ?? isWebAuthnSupported()
+  if (isBiometricActive(record) && bioSupported) list.push('biometric')
+  if (record.pinHash) list.push('pin')
+  if (record.patternHash) list.push('pattern')
+  if (isTotpActive(record)) list.push('totp')
+  if (isPasswordUnlockEnabled(record)) list.push('password')
+  return list
+}
+
+/**
+ * Determines whether the lock screen must block launch.
+ * When a signed-in user explicitly disables password unlock AND has no PIN/Pattern/Biometric/Authenticator,
+ * the app opens directly without prompting for a password.
+ */
+export function shouldRequireUnlockOnLaunch(hasCloudSession: boolean, record = loadLock()): boolean {
+  if (lockEnabled(record)) return true
+  if (!hasCloudSession) return true
+  return isPasswordUnlockEnabled(record)
 }
 
 export function isSessionOpen(): boolean {
