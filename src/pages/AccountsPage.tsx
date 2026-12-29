@@ -10,6 +10,7 @@ import { BankCardFace, formatCardBankLabel } from '../components/BankCardFace'
 import { CardLegacySyncBanner } from '../components/CardLegacySyncBanner'
 import {
   fetchIncomingShares,
+  getOutgoingShareCounts,
   getStableUserId,
   isIncomingSharedAsset,
   respondIncomingShare,
@@ -66,6 +67,7 @@ export function AccountsPage({
   const [cardId, setCardId] = useState<string | null | undefined>(undefined)
   const [selectedSharedAsset, setSelectedSharedAsset] = useState<{ kind: 'card' | 'account'; account?: Account; card?: BankCard } | null>(null)
   const [incomingShares, setIncomingShares] = useState<IncomingSharedAsset[]>([])
+  const [cardShareCounts, setCardShareCounts] = useState<Record<string, number>>({})
   const [activeTab, setActiveTab] = useState<AccountClassification>('cash')
   const [subTab, setSubTab] = useState<'accounts' | 'cards'>('accounts')
   const navigate = useNavigate()
@@ -203,11 +205,25 @@ export function AccountsPage({
     } catch {}
   }
 
+  const cardIdsKey = useMemo(() => cards.map((c) => c.id).join(','), [cards])
+
+  const loadCardShareCounts = async () => {
+    try {
+      const counts = await getOutgoingShareCounts('card', cards.map((c) => c.id))
+      setCardShareCounts(counts)
+    } catch {}
+  }
+
   useEffect(() => {
     void loadIncoming()
-    window.addEventListener('hy-share-assets-updated', loadIncoming)
-    return () => window.removeEventListener('hy-share-assets-updated', loadIncoming)
-  }, [])
+    void loadCardShareCounts()
+    const onShareUpdate = () => {
+      void loadIncoming()
+      void loadCardShareCounts()
+    }
+    window.addEventListener('hy-share-assets-updated', onShareUpdate)
+    return () => window.removeEventListener('hy-share-assets-updated', onShareUpdate)
+  }, [cardIdsKey])
 
   const pendingShares = useMemo(() => {
     const myIdLower = myUserId.trim().toLowerCase()
@@ -550,7 +566,11 @@ export function AccountsPage({
                     type="button"
                     className="acc-share-accept"
                     onClick={async () => {
-                      await respondIncomingShare(share.id, 'accept')
+                      await respondIncomingShare(share.id, 'accept', {
+                        assetKind: share.assetKind,
+                        assetId: share.assetId,
+                        ownerUserId: share.ownerUserId,
+                      })
                       const resolvedOwner = share.ownerDisplayName || `کاربر ${share.ownerUserId}`
                       if (share.assetKind === 'account') {
                         await addSharedAccount({
@@ -596,7 +616,11 @@ export function AccountsPage({
                     type="button"
                     className="acc-share-reject"
                     onClick={async () => {
-                      await respondIncomingShare(share.id, 'reject')
+                      await respondIncomingShare(share.id, 'reject', {
+                        assetKind: share.assetKind,
+                        assetId: share.assetId,
+                        ownerUserId: share.ownerUserId,
+                      })
                       notifyUser('دعوتنامه رد شد')
                       void loadIncoming()
                     }}
@@ -1181,6 +1205,7 @@ export function AccountsPage({
                   const last4 = (card.pan || '').replace(/\D/g, '').slice(-4)
                   const linkedAccount = card.accountId ? accounts.find((a) => a.id === card.accountId) : undefined
                   const incoming = isIncomingSharedAsset(card, myUserId)
+                  const outgoingSharedCount = incoming ? 0 : cardShareCounts[card.id] ?? 0
 
                   return (
                     <div key={card.id} className={`acc-card-drag-wrap${isMenuOpen ? ' is-menu-open' : ''}`}>
@@ -1255,6 +1280,28 @@ export function AccountsPage({
                               }}
                             >
                               <BankCardFace card={card} revealed={revealed === card.id} />
+                              {!isCardDraggingAny && (incoming || outgoingSharedCount > 0) ? (
+                                <span
+                                  className={`hy-card-shared-badge${incoming ? ' is-incoming' : ''}`}
+                                  aria-label={
+                                    incoming
+                                      ? `کارت مشترک از طرف ${card.ownerDisplayName || 'کاربر'}`
+                                      : `اشتراک گذاشته با ${toFaDigits(outgoingSharedCount)} نفر`
+                                  }
+                                >
+                                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                                    <circle cx="9" cy="7" r="4" />
+                                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                                  </svg>
+                                  <span>
+                                    {incoming
+                                      ? 'مشترک'
+                                      : `اشتراک گذاشته (${toFaDigits(outgoingSharedCount)})`}
+                                  </span>
+                                </span>
+                              ) : null}
                             </div>
 
                             {isMenuOpen ? (
@@ -1317,23 +1364,43 @@ export function AccountsPage({
                                   </button>
 
                                   {incoming ? (
-                                    <button
-                                      type="button"
-                                      className="acc-card-pop-btn"
-                                      role="menuitem"
-                                      onClick={() => {
-                                        setActiveCardMenuId(null)
-                                        setSelectedSharedAsset({ kind: 'card', card })
-                                      }}
-                                    >
-                                      <span className="acc-card-pop-ico tone-emerald" aria-hidden="true">
-                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                                          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                                          <circle cx="9" cy="7" r="4" />
-                                        </svg>
-                                      </span>
-                                      <span>مشخصات اشتراک</span>
-                                    </button>
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="acc-card-pop-btn"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          setActiveCardMenuId(null)
+                                          setSelectedSharedAsset({ kind: 'card', card })
+                                        }}
+                                      >
+                                        <span className="acc-card-pop-ico tone-emerald" aria-hidden="true">
+                                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                                            <circle cx="9" cy="7" r="4" />
+                                          </svg>
+                                        </span>
+                                        <span>مشخصات اشتراک</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="acc-card-pop-btn is-danger"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          setActiveCardMenuId(null)
+                                          if (confirm('آیا از حذف این کارت مشترک و خروج از اشتراک اطمینان دارید؟')) {
+                                            void deleteCard(card.id)
+                                          }
+                                        }}
+                                      >
+                                        <span className="acc-card-pop-ico tone-red" aria-hidden="true">
+                                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                          </svg>
+                                        </span>
+                                        <span>حذف کارت مشترک</span>
+                                      </button>
+                                    </>
                                   ) : (
                                     <>
                                       <button
@@ -1366,7 +1433,11 @@ export function AccountsPage({
                                             <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                                           </svg>
                                         </span>
-                                        <span>اشتراک</span>
+                                        <span>
+                                          {outgoingSharedCount > 0
+                                            ? `اشتراک گذاشته (${toFaDigits(outgoingSharedCount)} نفر)`
+                                            : 'اشتراک'}
+                                        </span>
                                       </button>
 
                                       <button

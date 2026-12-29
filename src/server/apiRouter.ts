@@ -2062,6 +2062,7 @@ import {
   respondToAssetShare,
   syncServerDongState,
   pullServerDongStates,
+  getOutgoingSharesByOwner,
 } from './shareService'
 
 /**
@@ -2140,6 +2141,25 @@ apiRouter.get('/shares/asset', (req: Request, res: Response): void => {
     res.status(500).json({
       success: false,
       error: err instanceof Error ? err.message : 'خطا در دریافت لیست کاربران مجاز',
+    })
+  }
+})
+
+/**
+ * GET /api/v1/shares/outgoing
+ * Retrieve active outgoing share counts grouped by assetId for an owner.
+ */
+apiRouter.get('/shares/outgoing', (req: Request, res: Response): void => {
+  try {
+    const ownerUserId = req.query.ownerUserId ? String(req.query.ownerUserId) : undefined
+    const rawKind = req.query.kind ? String(req.query.kind) : undefined
+    const kind = rawKind ? parseShareAssetKind(rawKind) ?? undefined : undefined
+    const counts = getOutgoingSharesByOwner(ownerUserId, kind)
+    res.json({ success: true, counts })
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      error: err instanceof Error ? err.message : 'خطا در دریافت آمار اشتراک‌ها',
     })
   }
 })
@@ -2228,11 +2248,15 @@ apiRouter.post('/shares/revoke', (req: Request, res: Response): void => {
       return
     }
 
+    const extraIdentifiers = Array.isArray(body.extraIdentifiers)
+      ? body.extraIdentifiers.map((v: unknown) => String(v || ''))
+      : undefined
     const result = revokeAssetShare(
       kind,
       String(body.assetId),
       String(body.granteeUserId),
       body.shareId ? String(body.shareId) : undefined,
+      extraIdentifiers,
     )
 
     res.json(result)
@@ -2268,13 +2292,20 @@ apiRouter.get('/shares/incoming', (req: Request, res: Response): void => {
  */
 apiRouter.post('/shares/respond', (req: Request, res: Response): void => {
   try {
-    const { shareId, action } = req.body || {}
+    const { shareId, action, assetKind, assetId, ownerUserId, granteeUserId, granteeHandle } = req.body || {}
     if (!shareId || !action) {
       res.status(400).json({ success: false, error: 'shareId و action (accept یا reject) الزامی است' })
       return
     }
 
-    const result = respondToAssetShare(String(shareId), action === 'reject' ? 'reject' : 'accept')
+    const parsedKind = assetKind ? parseShareAssetKind(assetKind) ?? undefined : undefined
+    const result = respondToAssetShare(String(shareId), action === 'reject' ? 'reject' : 'accept', {
+      assetKind: parsedKind,
+      assetId: assetId ? String(assetId) : undefined,
+      ownerUserId: ownerUserId ? String(ownerUserId) : undefined,
+      granteeUserId: granteeUserId ? String(granteeUserId) : undefined,
+      granteeHandle: granteeHandle ? String(granteeHandle) : undefined,
+    })
     res.json(result)
   } catch (err) {
     res.status(400).json({

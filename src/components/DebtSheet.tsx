@@ -371,8 +371,8 @@ export function DebtSheet({ debt: initialDebt, onClose, onMinimize }: DebtSheetP
           </div>
         ) : null}
 
-        {/* Direction Segmented Toggle */}
-        {!isLocked ? (
+        {/* Direction Segmented Toggle (create mode only) */}
+        {!isLocked && !isEdit ? (
           <div className="qe-seg" role="tablist" aria-label="نوع بدهی یا طلب">
             <div
               className={`qe-seg-thumb${direction === 'lent' ? ' is-income' : ' is-expense'}`}

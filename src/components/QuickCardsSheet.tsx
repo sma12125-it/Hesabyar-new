@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BankCardFace, formatCardBankLabel, formatPan, formatSheba } from './BankCardFace'
 import { CardLegacySyncBanner } from './CardLegacySyncBanner'
+import { WindowPopup } from './WindowPopup'
 import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
+import { resolveBankLogoUrl } from '../lib/accountVisual'
 import { toFaDigits, toWesternDigits } from '../lib/money'
 import { notifyUser } from '../lib/sync'
-import { isIncomingSharedAsset } from '../lib/userShare'
+import { getOutgoingShareCounts, isIncomingSharedAsset } from '../lib/userShare'
 import type { BankCard } from '../types'
 
 interface QuickCardsSheetProps {
@@ -17,12 +19,12 @@ interface QuickCardsSheetProps {
 function ChevronIcon({ open }: { open: boolean }) {
   return (
     <svg
-      width="18"
-      height="18"
+      width="16"
+      height="16"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.2"
+      strokeWidth="2.3"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -33,6 +35,65 @@ function ChevronIcon({ open }: { open: boolean }) {
       }}
     >
       <path d="m6 9 6 6 6-6" />
+    </svg>
+  )
+}
+
+function CopyIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </svg>
+  )
+}
+
+function ShareIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <line x1="8.59" x2="15.42" y1="13.51" y2="17.49" />
+      <line x1="15.41" x2="8.59" y1="6.51" y2="10.49" />
+    </svg>
+  )
+}
+
+function EyeIcon({ open }: { open: boolean }) {
+  if (open) {
+    return (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+        <line x1="1" x2="23" y1="1" y2="23" />
+      </svg>
+    )
+  }
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
     </svg>
   )
 }
@@ -150,7 +211,7 @@ function getCardCopyOptions(card: BankCard): CopyOption[] {
   options.push({
     id: 'all',
     label: 'همه مشخصات کارت (متن کامل)',
-    preview: 'بانک، شماره کارت، شبا و نام',
+    preview: 'بانک، کارت، شبا و نام',
     value: buildFullCardCopyText(card),
     toastLabel: 'مشخصات کامل کارت',
   })
@@ -160,15 +221,25 @@ function getCardCopyOptions(card: BankCard): CopyOption[] {
 export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsSheetProps) {
   const navigate = useNavigate()
   const { activeAccounts } = useStore()
-  const { cards, unlocked, vaultConfigured, hasRecoverableBackup, syncVaultWithAccountPassword, formatMoney, unitLabel } = useExtras()
+  const {
+    cards,
+    unlocked,
+    vaultConfigured,
+    hasRecoverableBackup,
+    syncVaultWithAccountPassword,
+    formatMoney,
+    unitLabel,
+  } = useExtras()
 
   const [tab, setTab] = useState<'cards' | 'accounts'>(initialTab)
   const [search, setSearch] = useState('')
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null)
   const [openMenu, setOpenMenu] = useState<{ cardId: string; kind: 'copy' | 'share' } | null>(null)
   const [revealedId, setRevealedId] = useState<string | null>(null)
+  const [shareCounts, setShareCounts] = useState<Record<string, number>>({})
 
   const triedAutoSyncRef = useRef(false)
+  const cardIdsKey = useMemo(() => cards.map((c) => c.id).sort().join('|'), [cards])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -184,6 +255,26 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
       void syncVaultWithAccountPassword()
     }
   }, [unlocked, syncVaultWithAccountPassword])
+
+  useEffect(() => {
+    let active = true
+    const ownedIds = cards.filter((c) => !isIncomingSharedAsset(c)).map((c) => c.id)
+    const refreshCounts = async () => {
+      if (ownedIds.length === 0) {
+        if (active) setShareCounts({})
+        return
+      }
+      const next = await getOutgoingShareCounts('card', ownedIds)
+      if (active) setShareCounts(next)
+    }
+    void refreshCounts()
+    const onShareUpdated = () => void refreshCounts()
+    window.addEventListener('hy-share-assets-updated', onShareUpdated)
+    return () => {
+      active = false
+      window.removeEventListener('hy-share-assets-updated', onShareUpdated)
+    }
+  }, [cardIdsKey, cards])
 
   const filteredCards = useMemo(() => {
     const q = toWesternDigits(search.trim().toLowerCase())
@@ -210,776 +301,547 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
     )
   }, [activeAccounts, search])
 
+  const showSearch = tab === 'cards' ? cards.length > 2 : activeAccounts.length > 3
+
   return (
-    <>
-      <div className="sheet-scrim" onClick={onClose} />
-      <div
-        className="glass-sheet sheet-sticky-cta"
-        role="dialog"
-        aria-modal="true"
-        aria-label="دسترسی سریع کارت‌ها و حساب‌ها"
-        style={{ maxWidth: 540, margin: '0 auto' }}
-      >
-        <div className="sheet-handle" />
-
-        {/* Header */}
-        <div className="sheet-header" style={{ paddingBottom: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <span style={{ fontSize: 22 }} aria-hidden="true">💳</span>
-            <div style={{ minWidth: 0 }}>
-              <h1 style={{ fontSize: 16, margin: 0, fontWeight: 800 }}>کیف کارت و حساب سریع</h1>
-              <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                روی هر کارت بزنید تا تصویر، کپی انتخابی و اشتراک‌گذاری باز شود
-              </div>
-            </div>
-          </div>
-
-          <button className="sheet-close" type="button" onClick={onClose} aria-label="بستن">
-            ✕
+    <WindowPopup
+      title="کیف کارت و حساب سریع"
+      subtitle={
+        tab === 'cards'
+          ? 'روی هر کارت بزنید تا تصویر، کپی و اشتراک‌گذاری باز شود'
+          : 'مشاهده سریع موجودی و کپی شماره حساب یا کارت'
+      }
+      icon="credit-card"
+      iconNode={
+        <span className="qe-head-badge is-income" aria-hidden="true">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#fff"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect width="20" height="14" x="2" y="5" rx="2" />
+            <line x1="2" x2="22" y1="10" y2="10" />
+          </svg>
+        </span>
+      }
+      isOpen={true}
+      onClose={onClose}
+      defaultWidth={520}
+      defaultHeight={650}
+      footer={
+        <div className="qc-footer">
+          <button
+            type="button"
+            className="qe-submit-btn is-income qc-footer-primary"
+            onClick={() => {
+              onClose()
+              navigate('/accounts')
+            }}
+          >
+            مدیریت کامل حساب‌ها و کارت‌ها
+          </button>
+          <button type="button" className="qc-footer-close" onClick={onClose}>
+            بستن
           </button>
         </div>
-
-        {/* Segmented Switcher: Cards vs Accounts */}
-        <div className="seg" role="tablist" style={{ margin: '0 0 12px' }}>
+      }
+    >
+      <div className="sheet-body-scroll qc-body">
+        {/* Segmented Switcher matching HesabYar design */}
+        <div className="qe-seg" role="tablist" aria-label="انتخاب نمایش کارت‌ها یا حساب‌ها">
+          <div
+            className={`qe-seg-thumb is-teal${tab === 'accounts' ? ' is-left' : ''}`}
+            aria-hidden="true"
+          />
           <button
             type="button"
             role="tab"
             aria-selected={tab === 'cards'}
-            className={`seg-btn${tab === 'cards' ? ' active' : ''}`}
+            className={`qe-seg-btn qc-seg-btn${tab === 'cards' ? ' active is-teal' : ''}`}
             onClick={() => {
               setTab('cards')
               setSearch('')
             }}
-            style={{ minHeight: 42, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}
           >
-            کارت‌های بانکی ({toFaDigits(cards.length)})
+            <span>کارت‌های بانکی</span>
+            <span className="qc-seg-count">{toFaDigits(cards.length)}</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={tab === 'accounts'}
-            className={`seg-btn${tab === 'accounts' ? ' active' : ''}`}
+            className={`qe-seg-btn qc-seg-btn${tab === 'accounts' ? ' active is-teal' : ''}`}
             onClick={() => {
               setTab('accounts')
               setSearch('')
             }}
-            style={{ minHeight: 42, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}
           >
-            حساب‌ها ({toFaDigits(activeAccounts.length)})
+            <span>حساب‌ها</span>
+            <span className="qc-seg-count">{toFaDigits(activeAccounts.length)}</span>
           </button>
         </div>
 
-        {/* Body */}
-        <div className="sheet-body-scroll" style={{ paddingBottom: 16 }}>
-          {tab === 'cards' ? (
-            (vaultConfigured && !unlocked) || (cards.length === 0 && hasRecoverableBackup) ? (
-              <CardLegacySyncBanner compact />
-            ) : cards.length === 0 ? (
-              <div className="empty-state" style={{ padding: '24px 16px' }}>
-                <div style={{ fontSize: 34, marginBottom: 8 }} aria-hidden="true">💳</div>
-                <h3 style={{ fontSize: 14, margin: '0 0 6px', fontWeight: 700 }}>
-                  هنوز کارتی ثبت نشده است
-                </h3>
-                <p style={{ fontSize: 12, color: 'var(--hy-text-secondary)', margin: '0 0 12px', lineHeight: 1.6 }}>
-                  کارت‌های بانکی خود را ثبت کنید تا همیشه با یک لمس در دسترس باشند.
-                </p>
-                <button
-                  type="button"
-                  className="cta-confirm"
-                  style={{ minHeight: 44, padding: '0 18px', width: 'auto', fontSize: 13 }}
-                  onClick={() => {
-                    onClose()
-                    navigate('/accounts')
-                    window.setTimeout(() => window.dispatchEvent(new CustomEvent('hy-new-card')), 120)
-                  }}
-                >
-                  افزودن اولین کارت بانکی
-                </button>
-              </div>
-            ) : (
-              /* Accordion List of Cards */
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {cards.length > 2 ? (
-                  <input
-                    className="field-input"
-                    placeholder="جستجوی بانک، صاحب کارت یا ۴ رقم آخر…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    style={{ minHeight: 42, fontSize: 13 }}
-                  />
-                ) : null}
+        {/* Clean Search Bar */}
+        {showSearch ? (
+          <div className="qc-search-wrap">
+            <span className="qc-search-ico" aria-hidden="true">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+            </span>
+            <input
+              className="qc-search-input"
+              placeholder={
+                tab === 'cards'
+                  ? 'جستجوی بانک، عنوان، صاحب کارت یا ۴ رقم آخر…'
+                  : 'جستجوی نام یا شماره حساب…'
+              }
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search ? (
+              <button
+                type="button"
+                className="qc-search-clear"
+                aria-label="پاک کردن جستجو"
+                onClick={() => setSearch('')}
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
-                {filteredCards.length === 0 ? (
-                  <div className="empty-state" style={{ padding: '20px 12px' }}>
-                    <p style={{ fontSize: 13, margin: 0, color: 'var(--hy-text-secondary)' }}>
-                      کارتی مطابق جستجو یافت نشد.
-                    </p>
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {filteredCards.map((card) => {
-                      const isOpen = expandedCardId === card.id
-                      const isRevealed = revealedId === card.id
-                      const last4 = (card.pan || '').replace(/\D/g, '').slice(-4)
-                      const linkedAccount = card.accountId
-                        ? activeAccounts.find((a) => a.id === card.accountId) ?? null
-                        : null
-                      const incomingShared = isIncomingSharedAsset(card)
-                      const isCopyOpen = openMenu?.cardId === card.id && openMenu.kind === 'copy'
-                      const isShareOpen = openMenu?.cardId === card.id && openMenu.kind === 'share'
-                      const copyOptions = isOpen ? getCardCopyOptions(card) : []
+        {/* Tab Content */}
+        {tab === 'cards' ? (
+          (vaultConfigured && !unlocked) || (cards.length === 0 && hasRecoverableBackup) ? (
+            <CardLegacySyncBanner compact />
+          ) : cards.length === 0 ? (
+            <div className="qc-empty">
+              <span className="qe-head-badge is-income" aria-hidden="true" style={{ width: 46, height: 46, borderRadius: 15 }}>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <rect width="20" height="14" x="2" y="5" rx="2" />
+                  <line x1="2" x2="22" y1="10" y2="10" />
+                </svg>
+              </span>
+              <h3>هنوز کارتی ثبت نشده است</h3>
+              <p>کارت‌های بانکی خود را ثبت کنید تا همیشه با یک لمس در دسترس باشند.</p>
+              <button
+                type="button"
+                className="qe-submit-btn is-income"
+                style={{ width: 'auto', minHeight: 42, padding: '0 20px', fontSize: 13 }}
+                onClick={() => {
+                  onClose()
+                  navigate('/accounts')
+                  window.setTimeout(() => window.dispatchEvent(new CustomEvent('hy-new-card')), 120)
+                }}
+              >
+                افزودن اولین کارت بانکی
+              </button>
+            </div>
+          ) : filteredCards.length === 0 ? (
+            <div className="qc-empty">
+              <p style={{ margin: 0 }}>کارتی مطابق جستجو یافت نشد.</p>
+            </div>
+          ) : (
+            <div className="qc-list">
+              {filteredCards.map((card) => {
+                const isOpen = expandedCardId === card.id
+                const isRevealed = revealedId === card.id
+                const last4 = (card.pan || '').replace(/\D/g, '').slice(-4)
+                const linkedAccount = card.accountId
+                  ? activeAccounts.find((a) => a.id === card.accountId) ?? null
+                  : null
+                const incomingShared = isIncomingSharedAsset(card)
+                const outgoingCount = !incomingShared ? shareCounts[card.id] || 0 : 0
+                const isCopyOpen = openMenu?.cardId === card.id && openMenu.kind === 'copy'
+                const isShareOpen = openMenu?.cardId === card.id && openMenu.kind === 'share'
+                const copyOptions = isOpen ? getCardCopyOptions(card) : []
+                const bankLabel = formatCardBankLabel(card.bankName, card.title)
+                const logoSrc = resolveBankLogoUrl(card.bankName)
 
-                      return (
+                return (
+                  <div key={card.id} className={`qc-card${isOpen ? ' is-open' : ''}`}>
+                    {/* Accordion Header */}
+                    <button
+                      type="button"
+                      className="qc-card-head"
+                      aria-expanded={isOpen}
+                      onClick={() => {
+                        setExpandedCardId(isOpen ? null : card.id)
+                        setOpenMenu(null)
+                        if (isOpen) setRevealedId(null)
+                      }}
+                    >
+                      <div className="qc-card-lead">
                         <div
-                          key={card.id}
+                          className="qc-swatch"
+                          aria-hidden="true"
                           style={{
-                            borderRadius: 16,
-                            background: isOpen ? 'rgba(255, 255, 255, 0.055)' : 'rgba(255, 255, 255, 0.035)',
-                            border: isOpen
-                              ? '1px solid rgba(20, 184, 166, 0.45)'
-                              : '1px solid rgba(255, 255, 255, 0.08)',
-                            overflow: 'hidden',
-                            transition: 'border-color 180ms ease, background 180ms ease',
+                            background:
+                              card.color || 'linear-gradient(135deg, #0f766e 0%, #1e1b4b 100%)',
                           }}
                         >
-                          {/* Accordion Header Row */}
-                          <button
-                            type="button"
-                            aria-expanded={isOpen}
-                            onClick={() => {
-                              setExpandedCardId(isOpen ? null : card.id)
-                              setOpenMenu(null)
-                              if (isOpen) setRevealedId(null)
-                            }}
-                            style={{
-                              width: '100%',
-                              minHeight: 62,
-                              padding: '12px 14px',
-                              background: 'none',
-                              border: 'none',
-                              color: 'var(--hy-text)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 12,
-                              textAlign: 'right',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
-                              {/* Miniature Card Swatch */}
-                              <div
-                                aria-hidden="true"
-                                style={{
-                                  width: 42,
-                                  height: 28,
-                                  borderRadius: 7,
-                                  background:
-                                    card.color || 'linear-gradient(135deg, #0f766e 0%, #1e1b4b 100%)',
-                                  border: '1px solid rgba(255, 255, 255, 0.22)',
-                                  flexShrink: 0,
-                                  position: 'relative',
-                                  overflow: 'hidden',
-                                }}
-                              >
-                                <span
-                                  style={{
-                                    position: 'absolute',
-                                    top: 6,
-                                    right: 5,
-                                    width: 8,
-                                    height: 6,
-                                    borderRadius: 2,
-                                    background: 'rgba(255, 215, 130, 0.85)',
-                                  }}
-                                />
-                              </div>
-
-                              <div style={{ minWidth: 0, flex: 1 }}>
-                                <div
-                                  style={{
-                                    fontSize: 14,
-                                    fontWeight: 800,
-                                    whiteSpace: 'nowrap',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                  }}
-                                >
-                                  {formatCardBankLabel(card.bankName, card.title)}
-                                </div>
-                                <div
-                                  style={{
-                                    fontSize: 11,
-                                    color: 'var(--hy-text-secondary)',
-                                    marginTop: 2,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 6,
-                                    flexWrap: 'wrap',
-                                  }}
-                                >
-                                  {last4 ? (
-                                    <span
-                                      dir="ltr"
-                                      style={{ fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums' }}
-                                    >
-                                      •••• {toFaDigits(last4)}
-                                    </span>
-                                  ) : null}
-                                  {card.holder ? (
-                                    <>
-                                      {last4 ? <span aria-hidden="true">·</span> : null}
-                                      <span
-                                        style={{
-                                          overflow: 'hidden',
-                                          textOverflow: 'ellipsis',
-                                          whiteSpace: 'nowrap',
-                                          maxWidth: 130,
-                                        }}
-                                      >
-                                        {card.holder}
-                                      </span>
-                                    </>
-                                  ) : null}
-                                  {incomingShared ? (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span style={{ color: 'var(--hy-teal)' }}>مشترک</span>
-                                    </>
-                                  ) : null}
-                                </div>
-                              </div>
-                            </div>
-
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-                              {linkedAccount ? (
-                                <div style={{ textAlign: 'left', fontVariantNumeric: 'tabular-nums' }}>
-                                  <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--hy-teal)' }}>
-                                    {formatMoney(linkedAccount.balance, false)}
-                                  </div>
-                                  <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>{unitLabel}</div>
-                                </div>
-                              ) : null}
-                              <span style={{ color: 'var(--hy-text-secondary)', display: 'inline-flex' }}>
-                                <ChevronIcon open={isOpen} />
-                              </span>
-                            </div>
-                          </button>
-
-                          {/* Accordion Expanded Content */}
-                          {isOpen ? (
-                            <div
-                              style={{
-                                padding: '0 12px 14px',
-                                borderTop: '1px solid rgba(255, 255, 255, 0.07)',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: 10,
-                              }}
-                            >
-                              <div style={{ paddingTop: 12 }}>
-                                <BankCardFace card={card} revealed={isRevealed} />
-                              </div>
-
-                              {/* Info & Reveal Toggle */}
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  flexWrap: 'wrap',
-                                  gap: 8,
-                                  padding: '0 2px',
-                                  fontSize: 12,
-                                  color: 'var(--hy-text-secondary)',
-                                }}
-                              >
-                                <div>
-                                  {linkedAccount ? (
-                                    <>
-                                      <span>حساب متصل: {linkedAccount.name}</span>
-                                      <span style={{ margin: '0 6px', opacity: 0.4 }}>·</span>
-                                      <strong style={{ color: 'var(--hy-teal)', fontVariantNumeric: 'tabular-nums' }}>
-                                        {formatMoney(linkedAccount.balance, false)} {unitLabel}
-                                      </strong>
-                                    </>
-                                  ) : incomingShared ? (
-                                    <span>کارت مشترک از طرف {card.ownerDisplayName || 'کاربر'}</span>
-                                  ) : (
-                                    <span>صاحب کارت: {card.holder}</span>
-                                  )}
-                                </div>
-
-                                <button
-                                  type="button"
-                                  className="link"
-                                  onClick={() => setRevealedId(isRevealed ? null : card.id)}
-                                  style={{ fontSize: 12, fontWeight: 700, minHeight: 34 }}
-                                >
-                                  {isRevealed ? 'پوشاندن شماره و CVV' : 'نمایش شماره و CVV'}
-                                </button>
-                              </div>
-
-                              {/* Single Copy Button + Share Card Info Button */}
-                              <div
-                                style={{
-                                  display: 'grid',
-                                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                                  gap: 8,
-                                }}
-                              >
-                                <button
-                                  type="button"
-                                  className={isCopyOpen ? 'cta-confirm' : 'home-pill ghost'}
-                                  aria-expanded={isCopyOpen}
-                                  onClick={() =>
-                                    setOpenMenu(isCopyOpen ? null : { cardId: card.id, kind: 'copy' })
-                                  }
-                                  style={{
-                                    minHeight: 44,
-                                    fontSize: 12,
-                                    fontWeight: 800,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    gap: 6,
-                                    whiteSpace: 'nowrap',
-                                    padding: '0 12px',
-                                  }}
-                                >
-                                  <span>کپی اطلاعات</span>
-                                  <ChevronIcon open={isCopyOpen} />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  className={isShareOpen ? 'cta-confirm' : 'home-pill ghost'}
-                                  aria-expanded={isShareOpen}
-                                  onClick={() =>
-                                    setOpenMenu(isShareOpen ? null : { cardId: card.id, kind: 'share' })
-                                  }
-                                  style={{
-                                    minHeight: 44,
-                                    fontSize: 12,
-                                    fontWeight: 800,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    gap: 6,
-                                    whiteSpace: 'nowrap',
-                                    padding: '0 12px',
-                                  }}
-                                >
-                                  <span>اشتراک‌گذاری</span>
-                                  <ChevronIcon open={isShareOpen} />
-                                </button>
-                              </div>
-
-                              {/* Unified Copy Selection List */}
-                              {isCopyOpen ? (
-                                <div
-                                  role="menu"
-                                  aria-label="انتخاب بخش مورد نظر برای کپی"
-                                  style={{
-                                    borderRadius: 14,
-                                    background: 'rgba(0, 0, 0, 0.24)',
-                                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                                    overflow: 'hidden',
-                                  }}
-                                >
-                                  <div
-                                    style={{
-                                      padding: '8px 12px',
-                                      fontSize: 11,
-                                      fontWeight: 700,
-                                      color: 'var(--hy-text-secondary)',
-                                      borderBottom: '1px solid rgba(255, 255, 255, 0.07)',
-                                    }}
-                                  >
-                                    کدام بخش از اطلاعات کارت کپی شود؟
-                                  </div>
-                                  {copyOptions.map((opt, idx) => (
-                                    <button
-                                      key={opt.id}
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={() => {
-                                        copyToClipboard(opt.value, opt.toastLabel)
-                                        setOpenMenu(null)
-                                      }}
-                                      style={{
-                                        width: '100%',
-                                        minHeight: 44,
-                                        padding: '10px 12px',
-                                        background: 'none',
-                                        border: 'none',
-                                        borderTop:
-                                          idx > 0 ? '1px solid rgba(255, 255, 255, 0.06)' : 'none',
-                                        color: 'var(--hy-text)',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        gap: 10,
-                                        textAlign: 'right',
-                                        cursor: 'pointer',
-                                      }}
-                                    >
-                                      <span style={{ fontSize: 12, fontWeight: 700 }}>{opt.label}</span>
-                                      <span
-                                        dir="ltr"
-                                        style={{
-                                          fontSize: 11,
-                                          color: 'var(--hy-text-secondary)',
-                                          fontVariantNumeric: 'tabular-nums',
-                                          maxWidth: 165,
-                                          overflow: 'hidden',
-                                          textOverflow: 'ellipsis',
-                                          whiteSpace: 'nowrap',
-                                        }}
-                                      >
-                                        {opt.preview}
-                                      </span>
-                                    </button>
-                                  ))}
-                                </div>
-                              ) : null}
-
-                              {/* Share Card Information Options List */}
-                              {isShareOpen ? (
-                                <div
-                                  role="menu"
-                                  aria-label="گزینه‌های اشتراک‌گذاری اطلاعات کارت"
-                                  style={{
-                                    borderRadius: 14,
-                                    background: 'rgba(0, 0, 0, 0.24)',
-                                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                                    overflow: 'hidden',
-                                  }}
-                                >
-                                  <div
-                                    style={{
-                                      padding: '8px 12px',
-                                      fontSize: 11,
-                                      fontWeight: 700,
-                                      color: 'var(--hy-text-secondary)',
-                                      borderBottom: '1px solid rgba(255, 255, 255, 0.07)',
-                                    }}
-                                  >
-                                    انتخاب روش اشتراک‌گذاری اطلاعات کارت
-                                  </div>
-
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      void shareCardText(
-                                        `شماره کارت ${formatCardBankLabel(card.bankName, card.title)}`,
-                                        buildPanShareText(card),
-                                        'شماره کارت و نام',
-                                      )
-                                      setOpenMenu(null)
-                                    }}
-                                    style={{
-                                      width: '100%',
-                                      minHeight: 44,
-                                      padding: '10px 12px',
-                                      background: 'none',
-                                      border: 'none',
-                                      color: 'var(--hy-text)',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'space-between',
-                                      gap: 10,
-                                      textAlign: 'right',
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    <span style={{ fontSize: 12, fontWeight: 700 }}>
-                                      ارسال شماره کارت و نام صاحب کارت
-                                    </span>
-                                    <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>متن کوتاه</span>
-                                  </button>
-
-                                  {card.sheba || card.accountNumber ? (
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={() => {
-                                        void shareCardText(
-                                          `شماره شبا و حساب ${formatCardBankLabel(card.bankName, card.title)}`,
-                                          buildAccountShebaShareText(card),
-                                          'شماره شبا و حساب',
-                                        )
-                                        setOpenMenu(null)
-                                      }}
-                                      style={{
-                                        width: '100%',
-                                        minHeight: 44,
-                                        padding: '10px 12px',
-                                        background: 'none',
-                                        border: 'none',
-                                        borderTop: '1px solid rgba(255, 255, 255, 0.06)',
-                                        color: 'var(--hy-text)',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        gap: 10,
-                                        textAlign: 'right',
-                                        cursor: 'pointer',
-                                      }}
-                                    >
-                                      <span style={{ fontSize: 12, fontWeight: 700 }}>
-                                        ارسال شماره شبا و شماره حساب
-                                      </span>
-                                      <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>شبا / حساب</span>
-                                    </button>
-                                  ) : null}
-
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      void shareCardText(
-                                        `مشخصات کارت ${formatCardBankLabel(card.bankName, card.title)}`,
-                                        buildFullCardCopyText(card),
-                                        'مشخصات کامل کارت',
-                                      )
-                                      setOpenMenu(null)
-                                    }}
-                                    style={{
-                                      width: '100%',
-                                      minHeight: 44,
-                                      padding: '10px 12px',
-                                      background: 'none',
-                                      border: 'none',
-                                      borderTop: '1px solid rgba(255, 255, 255, 0.06)',
-                                      color: 'var(--hy-text)',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'space-between',
-                                      gap: 10,
-                                      textAlign: 'right',
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    <span style={{ fontSize: 12, fontWeight: 700 }}>
-                                      ارسال مشخصات کامل کارت (بدون CVV)
-                                    </span>
-                                    <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>کامل و امن</span>
-                                  </button>
-
-                                  {!incomingShared ? (
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={() => {
-                                        setOpenMenu(null)
-                                        onClose()
-                                        window.dispatchEvent(
-                                          new CustomEvent('hy-open-share', {
-                                            detail: {
-                                              kind: 'card',
-                                              item: {
-                                                id: card.id,
-                                                name: formatCardBankLabel(card.bankName, card.title) || 'کارت بانکی',
-                                                bankName: card.bankName,
-                                                pan: card.pan,
-                                                accountNumber: card.accountNumber,
-                                              },
-                                            },
-                                          }),
-                                        )
-                                      }}
-                                      style={{
-                                        width: '100%',
-                                        minHeight: 44,
-                                        padding: '10px 12px',
-                                        background: 'rgba(15, 118, 110, 0.14)',
-                                        border: 'none',
-                                        borderTop: '1px solid rgba(255, 255, 255, 0.06)',
-                                        color: 'var(--hy-teal, #14b8a6)',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        gap: 10,
-                                        textAlign: 'right',
-                                        cursor: 'pointer',
-                                      }}
-                                    >
-                                      <span style={{ fontSize: 12, fontWeight: 800 }}>
-                                        اشتراک کارت با کاربر حساب‌یار
-                                      </span>
-                                      <span style={{ fontSize: 11 }}>تا ۱۰ کاربر</span>
-                                    </button>
-                                  ) : null}
-                                </div>
-                              ) : null}
-                            </div>
+                          <span className="qc-swatch-chip" />
+                          {logoSrc ? (
+                            <span className="qc-swatch-logo">
+                              <img src={logoSrc} alt="" />
+                            </span>
                           ) : null}
                         </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            )
-          ) : (
-            /* Quick Accounts Tab */
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {activeAccounts.length > 3 ? (
-                <input
-                  className="field-input"
-                  placeholder="جستجوی نام یا شماره حساب…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  style={{ minHeight: 42, fontSize: 13 }}
-                />
-              ) : null}
 
-              {filteredAccounts.length === 0 ? (
-                <div className="empty-state" style={{ padding: '24px 16px' }}>
-                  <p style={{ fontSize: 13, margin: 0, color: 'var(--hy-text-secondary)' }}>
-                    حسابی برای نمایش وجود ندارد.
-                  </p>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {filteredAccounts.map((acc) => {
-                    const cardForAcc = acc.cardId ? cards.find((c) => c.id === acc.cardId) : undefined
-                    const last4 = cardForAcc?.pan ? cardForAcc.pan.replace(/\D/g, '').slice(-4) : ''
-                    return (
-                      <div
-                        key={acc.id}
-                        style={{
-                          padding: '12px 14px',
-                          borderRadius: 14,
-                          background: 'rgba(255, 255, 255, 0.04)',
-                          border: '1px solid rgba(255, 255, 255, 0.08)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 10,
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose()
-                            navigate(`/accounts/${acc.id}`)
-                          }}
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            background: 'none',
-                            border: 'none',
-                            padding: 0,
-                            textAlign: 'right',
-                            color: 'inherit',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: 3,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <div
-                            style={{
-                              fontSize: 14,
-                              fontWeight: 800,
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                            }}
-                          >
-                            {acc.name}
-                          </div>
-                          <div
-                            style={{
-                              fontSize: 11,
-                              color: 'var(--hy-text-secondary)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              flexWrap: 'wrap',
-                            }}
-                          >
-                            <span>{acc.type === 'cash' ? 'نقدی' : 'بانکی'}</span>
-                            {acc.accountNumber ? (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span dir="ltr" style={{ fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums' }}>
-                                  {acc.accountNumber}
-                                </span>
-                              </>
+                        <div className="qc-card-meta">
+                          <div className="qc-card-title-row">
+                            <span className="qc-card-title">{bankLabel}</span>
+                            {incomingShared ? (
+                              <span className="qc-share-tag is-incoming">مشترک</span>
+                            ) : outgoingCount > 0 ? (
+                              <span className="qc-share-tag">
+                                اشتراک گذاشته ({toFaDigits(outgoingCount)})
+                              </span>
                             ) : null}
+                          </div>
+
+                          <div className="qc-card-sub">
                             {last4 ? (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span dir="ltr" style={{ fontFamily: 'monospace' }}>
-                                  کارت {toFaDigits(last4)}
-                                </span>
-                              </>
+                              <span dir="ltr" className="qc-pan-tail">
+                                •••• {toFaDigits(last4)}
+                              </span>
                             ) : null}
+                            {last4 && card.holder ? <span aria-hidden="true">·</span> : null}
+                            {card.holder ? <span className="qc-holder-txt">{card.holder}</span> : null}
                           </div>
-                        </button>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                          <div style={{ textAlign: 'left', fontVariantNumeric: 'tabular-nums' }}>
-                            <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--hy-teal)' }}>
-                              {formatMoney(acc.balance, false)}
-                            </div>
-                            <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>{unitLabel}</div>
-                          </div>
-
-                          {acc.accountNumber ? (
-                            <button
-                              type="button"
-                              className="cat-mini"
-                              onClick={() => copyToClipboard(acc.accountNumber!, 'شماره حساب')}
-                              style={{ minHeight: 38, padding: '0 10px', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}
-                            >
-                              کپی
-                            </button>
-                          ) : null}
                         </div>
                       </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
 
-        {/* Footer */}
-        <div
-          className="sheet-footer"
-          style={{
-            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-            display: 'flex',
-            gap: 8,
-          }}
-        >
-          <button
-            type="button"
-            className="home-pill ghost"
-            onClick={() => {
-              onClose()
-              navigate('/accounts')
-            }}
-            style={{ flex: 1.4, minHeight: 44, justifyContent: 'center', fontWeight: 700, fontSize: 12, whiteSpace: 'nowrap' }}
-          >
-            مدیریت کامل حساب‌ها و کارت‌ها
-          </button>
-          <button
-            type="button"
-            className="home-pill ghost"
-            onClick={onClose}
-            style={{ flex: 0.7, minHeight: 44, justifyContent: 'center', fontWeight: 700, fontSize: 12, whiteSpace: 'nowrap' }}
-          >
-            بستن
-          </button>
-        </div>
+                      <div className="qc-card-tail">
+                        {linkedAccount ? (
+                          <div className="qc-balance">
+                            <strong>{formatMoney(linkedAccount.balance, false)}</strong>
+                            <span>{unitLabel}</span>
+                          </div>
+                        ) : null}
+                        <span className="qc-chevron">
+                          <ChevronIcon open={isOpen} />
+                        </span>
+                      </div>
+                    </button>
+
+                    {/* Expanded Card Details */}
+                    {isOpen ? (
+                      <div className="qc-card-body">
+                        <div className="qc-card-preview">
+                          <BankCardFace card={card} revealed={isRevealed} />
+                        </div>
+
+                        <div className="qc-info-strip">
+                          <div className="qc-info-text">
+                            {linkedAccount ? (
+                              <>
+                                <span>حساب متصل: {linkedAccount.name}</span>
+                                <span aria-hidden="true">·</span>
+                                <strong>
+                                  {formatMoney(linkedAccount.balance, false)} {unitLabel}
+                                </strong>
+                              </>
+                            ) : incomingShared ? (
+                              <span>کارت مشترک از طرف {card.ownerDisplayName || 'کاربر'}</span>
+                            ) : (
+                              <span>صاحب کارت: {card.holder || '—'}</span>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            className="qc-reveal-btn"
+                            onClick={() => setRevealedId(isRevealed ? null : card.id)}
+                          >
+                            <EyeIcon open={isRevealed} />
+                            <span>{isRevealed ? 'مخفی کردن' : 'نمایش شماره و CVV'}</span>
+                          </button>
+                        </div>
+
+                        <div className="qc-action-grid">
+                          <button
+                            type="button"
+                            className={`qc-action-btn${isCopyOpen ? ' is-active' : ''}`}
+                            aria-expanded={isCopyOpen}
+                            onClick={() =>
+                              setOpenMenu(isCopyOpen ? null : { cardId: card.id, kind: 'copy' })
+                            }
+                          >
+                            <CopyIcon />
+                            <span>کپی اطلاعات</span>
+                            <ChevronIcon open={isCopyOpen} />
+                          </button>
+
+                          <button
+                            type="button"
+                            className={`qc-action-btn${isShareOpen ? ' is-active' : ''}`}
+                            aria-expanded={isShareOpen}
+                            onClick={() =>
+                              setOpenMenu(isShareOpen ? null : { cardId: card.id, kind: 'share' })
+                            }
+                          >
+                            <ShareIcon />
+                            <span>اشتراک‌گذاری</span>
+                            <ChevronIcon open={isShareOpen} />
+                          </button>
+                        </div>
+
+                        {isCopyOpen ? (
+                          <div
+                            className="qc-submenu"
+                            role="menu"
+                            aria-label="انتخاب بخش مورد نظر برای کپی"
+                          >
+                            <div className="qc-submenu-head">
+                              کدام بخش از اطلاعات کارت کپی شود؟
+                            </div>
+                            {copyOptions.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                role="menuitem"
+                                className="qc-submenu-item"
+                                onClick={() => {
+                                  copyToClipboard(opt.value, opt.toastLabel)
+                                  setOpenMenu(null)
+                                }}
+                              >
+                                <span className="qc-submenu-label">{opt.label}</span>
+                                <span dir="ltr" className="qc-submenu-hint">
+                                  {opt.preview}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
+
+                        {isShareOpen ? (
+                          <div
+                            className="qc-submenu"
+                            role="menu"
+                            aria-label="گزینه‌های اشتراک‌گذاری اطلاعات کارت"
+                          >
+                            <div className="qc-submenu-head">
+                              انتخاب روش اشتراک‌گذاری اطلاعات کارت
+                            </div>
+
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="qc-submenu-item"
+                              onClick={() => {
+                                void shareCardText(
+                                  `شماره کارت ${bankLabel}`,
+                                  buildPanShareText(card),
+                                  'شماره کارت و نام',
+                                )
+                                setOpenMenu(null)
+                              }}
+                            >
+                              <span className="qc-submenu-label">
+                                ارسال شماره کارت و نام صاحب کارت
+                              </span>
+                              <span className="qc-submenu-hint">متن کوتاه</span>
+                            </button>
+
+                            {card.sheba || card.accountNumber ? (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="qc-submenu-item"
+                                onClick={() => {
+                                  void shareCardText(
+                                    `شماره شبا و حساب ${bankLabel}`,
+                                    buildAccountShebaShareText(card),
+                                    'شماره شبا و حساب',
+                                  )
+                                  setOpenMenu(null)
+                                }}
+                              >
+                                <span className="qc-submenu-label">
+                                  ارسال شماره شبا و شماره حساب
+                                </span>
+                                <span className="qc-submenu-hint">شبا / حساب</span>
+                              </button>
+                            ) : null}
+
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="qc-submenu-item"
+                              onClick={() => {
+                                void shareCardText(
+                                  `مشخصات کارت ${bankLabel}`,
+                                  buildFullCardCopyText(card),
+                                  'مشخصات کامل کارت',
+                                )
+                                setOpenMenu(null)
+                              }}
+                            >
+                              <span className="qc-submenu-label">
+                                ارسال مشخصات کامل کارت (بدون CVV)
+                              </span>
+                              <span className="qc-submenu-hint">کامل و امن</span>
+                            </button>
+
+                            {!incomingShared ? (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="qc-submenu-item is-highlight"
+                                onClick={() => {
+                                  setOpenMenu(null)
+                                  onClose()
+                                  window.dispatchEvent(
+                                    new CustomEvent('hy-open-share', {
+                                      detail: {
+                                        kind: 'card',
+                                        item: {
+                                          id: card.id,
+                                          name: bankLabel || 'کارت بانکی',
+                                          bankName: card.bankName,
+                                          pan: card.pan,
+                                          accountNumber: card.accountNumber,
+                                        },
+                                      },
+                                    }),
+                                  )
+                                }}
+                              >
+                                <span className="qc-submenu-label">
+                                  اشتراک کارت با کاربر حساب‌یار
+                                </span>
+                                <span className="qc-submenu-hint">
+                                  {outgoingCount > 0
+                                    ? `${toFaDigits(outgoingCount)} کاربر`
+                                    : 'تا ۱۰ کاربر'}
+                                </span>
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
+          )
+        ) : filteredAccounts.length === 0 ? (
+          <div className="qc-empty">
+            <p style={{ margin: 0 }}>حسابی برای نمایش وجود ندارد.</p>
+          </div>
+        ) : (
+          <div className="qc-acc-list">
+            {filteredAccounts.map((acc) => {
+              const cardForAcc = acc.cardId ? cards.find((c) => c.id === acc.cardId) : undefined
+              const last4 = cardForAcc?.pan ? cardForAcc.pan.replace(/\D/g, '').slice(-4) : ''
+              const panDigits = cardForAcc?.pan ? cardForAcc.pan.replace(/\D/g, '') : ''
+              const copyTarget = acc.accountNumber || panDigits
+              const copyLabel = acc.accountNumber ? 'شماره حساب' : 'شماره کارت'
+              const logoSrc = resolveBankLogoUrl(cardForAcc?.bankName || acc.name)
+
+              return (
+                <div key={acc.id} className="qc-acc-row">
+                  <button
+                    type="button"
+                    className="qc-acc-main"
+                    onClick={() => {
+                      onClose()
+                      navigate(`/accounts/${acc.id}`)
+                    }}
+                  >
+                    <span
+                      className={`qc-acc-ico${acc.type === 'cash' ? ' is-cash' : ''}`}
+                      aria-hidden="true"
+                    >
+                      {acc.type === 'cash' ? (
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" />
+                          <path d="M3 5v14a2 2 0 0 0 2 2h16v-5" />
+                          <path d="M18 12a2 2 0 0 0 0 4h4v-4Z" />
+                        </svg>
+                      ) : logoSrc ? (
+                        <img src={logoSrc} alt="" />
+                      ) : (
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                          <line x1="3" x2="21" y1="22" y2="22" />
+                          <line x1="6" x2="6" y1="18" y2="11" />
+                          <line x1="10" x2="10" y1="18" y2="11" />
+                          <line x1="14" x2="14" y1="18" y2="11" />
+                          <line x1="18" x2="18" y1="18" y2="11" />
+                          <polygon points="12 2 20 7 4 7" />
+                        </svg>
+                      )}
+                    </span>
+
+                    <div className="qc-acc-text">
+                      <div className="qc-acc-name">{acc.name}</div>
+                      <div className="qc-acc-sub">
+                        <span>{acc.type === 'cash' ? 'نقدی' : 'بانکی'}</span>
+                        {acc.accountNumber ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span dir="ltr" className="qc-pan-tail">
+                              {acc.accountNumber}
+                            </span>
+                          </>
+                        ) : null}
+                        {last4 ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span dir="ltr" className="qc-pan-tail">
+                              کارت {toFaDigits(last4)}
+                            </span>
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="qc-balance">
+                      <strong>{formatMoney(acc.balance, false)}</strong>
+                      <span>{unitLabel}</span>
+                    </div>
+                  </button>
+
+                  {copyTarget ? (
+                    <button
+                      type="button"
+                      className="qc-acc-copy"
+                      title={`کپی ${copyLabel}`}
+                      aria-label={`کپی ${copyLabel} ${acc.name}`}
+                      onClick={() => copyToClipboard(copyTarget, copyLabel)}
+                    >
+                      <CopyIcon size={15} />
+                    </button>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
-    </>
+    </WindowPopup>
   )
 }

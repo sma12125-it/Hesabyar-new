@@ -91,10 +91,12 @@ function InfoIcon() {
 export function InstallmentsPage({
   onScroll,
   onCreate,
+  onPayItem,
   initialTab,
 }: {
   onScroll: (compact: boolean) => void
   onCreate: () => void
+  onPayItem?: (itemId: string) => void
   initialTab?: 'plans' | 'cheques' | 'debts'
 }) {
   const { plans, items, upsertSharedInstallmentPlan } = useStore()
@@ -109,6 +111,7 @@ export function InstallmentsPage({
     updateChequeStatus,
     deleteChequeBook,
     deleteDebt,
+    settleDebt,
     unsettleDebt,
     toggleDebtInstallment,
     upsertSharedCheque,
@@ -194,6 +197,7 @@ export function InstallmentsPage({
   const [contextCheque, setContextCheque] = useState<Cheque | null>(null)
   const [contextBook, setContextBook] = useState<ChequeBook | null>(null)
   const [contextPlan, setContextPlan] = useState<{ plan: InstallmentPlan; items: InstallmentItem[] } | null>(null)
+  const [contextDebt, setContextDebt] = useState<DebtLoan | null>(null)
   const [chequeSubView, setChequeSubView] = useState<'cheques' | 'books'>('cheques')
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null)
   const [bookLeafFilter, setBookLeafFilter] = useState<'all' | ChequeStatus>('all')
@@ -247,12 +251,13 @@ export function InstallmentsPage({
   useEffect(() => () => clearLongPress(), [])
 
   useEffect(() => {
-    if (!contextCheque && !contextBook && !contextPlan && !bookHeaderMenuOpen && !chequeFilterMenuOpen && !debtFilterMenuOpen && !planFilterMenuOpen) return
+    if (!contextCheque && !contextBook && !contextPlan && !contextDebt && !bookHeaderMenuOpen && !chequeFilterMenuOpen && !debtFilterMenuOpen && !planFilterMenuOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setContextCheque(null)
         setContextBook(null)
         setContextPlan(null)
+        setContextDebt(null)
         setBookHeaderMenuOpen(false)
         setChequeFilterMenuOpen(false)
         setDebtFilterMenuOpen(false)
@@ -261,7 +266,7 @@ export function InstallmentsPage({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [contextCheque, contextBook, contextPlan, bookHeaderMenuOpen, chequeFilterMenuOpen, debtFilterMenuOpen, planFilterMenuOpen])
+  }, [contextCheque, contextBook, contextPlan, contextDebt, bookHeaderMenuOpen, chequeFilterMenuOpen, debtFilterMenuOpen, planFilterMenuOpen])
 
   const makeLongPressHandlers = (onLongPress: () => void) => ({
     onPointerDown: (e: React.PointerEvent) => {
@@ -925,6 +930,17 @@ export function InstallmentsPage({
     }
   }
 
+  async function handleSettleDebtQuick(debt: DebtLoan) {
+    const label = debt.direction === 'borrowed' ? 'پرداخت و تسویه این بدهی' : 'دریافت و تسویه این طلب'
+    if (!confirm(`آیا از ${label} مطمئن هستید؟`)) return
+    try {
+      await settleDebt(debt.id, debt.accountId)
+      notifyUser(debt.direction === 'borrowed' ? 'بدهی تسویه شد ✓' : 'طلب تسویه شد ✓')
+    } catch (err) {
+      notifyUser(err instanceof Error ? err.message : 'خطا در تسویه')
+    }
+  }
+
   async function handleDeleteCheque(id: string) {
     if (confirm('آیا از حذف کامل این چک اطمینان دارید؟')) {
       await deleteCheque(id)
@@ -990,6 +1006,7 @@ export function InstallmentsPage({
     const isShared = isIncomingSharedAsset(plan, getStableUserId())
     const paid = paidCount(planItems, today)
     const overdue = overdueCount(planItems, today)
+    const nextItem = plan.status === 'active' ? nextPayableItem(planItems, today) : undefined
     const badge = plan.status === 'completed' ? 'ok' : planBadge(planItems, today)
     const isOverdueState = badge === 'overdue' && plan.status === 'active'
     const accentColor = isOverdueState ? '#e11d48' : plan.status === 'completed' ? '#10b981' : '#0d9488'
@@ -1052,51 +1069,24 @@ export function InstallmentsPage({
             >
               <span className="chb-ctx-ico" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 12h14" />
-                  <path d="m12 5-7 7 7 7" />
+                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                  <circle cx="12" cy="12" r="3" />
                 </svg>
               </span>
               <span className="chb-ctx-text">
-                <span className="chb-ctx-label">باز کردن قسط</span>
-                <span className="chb-ctx-sub">مشاهده سررسیدها و ثبت پرداخت</span>
+                <span className="chb-ctx-label">مشاهده</span>
+                <span className="chb-ctx-sub">مشاهده جزئیات، سررسیدها و سوابق پرداخت</span>
               </span>
               <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="m15 18-6-6 6-6" />
               </svg>
             </button>
 
-            {!isShared && actions ? (
-              <button
-                type="button"
-                role="menuitem"
-                className="chb-ctx-item"
-                style={{ animationDelay: '55ms' }}
-                onClick={() => {
-                  setContextPlan(null)
-                  actions.editPlan(plan.id)
-                }}
-              >
-                <span className="chb-ctx-ico" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 20h9" />
-                    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                  </svg>
-                </span>
-                <span className="chb-ctx-text">
-                  <span className="chb-ctx-label">ویرایش</span>
-                  <span className="chb-ctx-sub">تغییر مبلغ، عنوان یا تاریخ اقساط</span>
-                </span>
-                <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="m15 18-6-6 6-6" />
-                </svg>
-              </button>
-            ) : null}
-
             <button
               type="button"
               role="menuitem"
               className="chb-ctx-item"
-              style={{ animationDelay: '90ms' }}
+              style={{ animationDelay: '55ms' }}
               onClick={() => {
                 setContextPlan(null)
                 if (isShared) {
@@ -1138,7 +1128,316 @@ export function InstallmentsPage({
                 <path d="m15 18-6-6 6-6" />
               </svg>
             </button>
+
+            {!isShared && nextItem ? (
+              <button
+                type="button"
+                role="menuitem"
+                className="chb-ctx-item"
+                style={{ animationDelay: '90ms' }}
+                onClick={() => {
+                  setContextPlan(null)
+                  if (onPayItem) {
+                    onPayItem(nextItem.id)
+                  } else {
+                    navigate(`/installments/${plan.id}`)
+                  }
+                }}
+              >
+                <span className="chb-ctx-ico" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                </span>
+                <span className="chb-ctx-text">
+                  <span className="chb-ctx-label">تسویه</span>
+                  <span className="chb-ctx-sub">
+                    ثبت پرداخت قسط {toFaDigits(nextItem.index)} ({formatPersianDateFull(nextItem.dueDate)})
+                  </span>
+                </span>
+                <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
+            ) : null}
+
+            {!isShared && actions ? (
+              <>
+                <div className="chb-ctx-divider" role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chb-ctx-item is-edit"
+                  style={{ animationDelay: '125ms' }}
+                  onClick={() => {
+                    setContextPlan(null)
+                    actions.editPlan(plan.id)
+                  }}
+                >
+                  <span className="chb-ctx-ico" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </span>
+                  <span className="chb-ctx-text">
+                    <span className="chb-ctx-label">ویرایش</span>
+                    <span className="chb-ctx-sub">تغییر مبلغ، عنوان یا تاریخ اقساط</span>
+                  </span>
+                  <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
+                </button>
+              </>
+            ) : null}
           </div>
+
+          <button
+            type="button"
+            className="chb-ctx-close-btn"
+            onClick={() => setContextPlan(null)}
+          >
+            بستن
+          </button>
+        </div>
+      </div>,
+      document.body,
+    )
+  }
+
+  function renderDebtContextOverlay(d: DebtLoan) {
+    const isShared = isIncomingSharedAsset(d, myUserId)
+    const nextDue = debtNextDueDate(d)
+    const isOverdue = d.status === 'active' && Boolean(nextDue && nextDue < today)
+    const isDueToday = d.status === 'active' && Boolean(nextDue && nextDue === today)
+    const isSettled = d.status === 'settled'
+    const isInstallmentDebt = isDebtInstallmentMode(d) && Boolean(d.installments?.length)
+    const displayAmount = isInstallmentDebt && !isSettled ? debtRemainingAmount(d) : d.amount
+    const accentColor = isSettled ? '#10b981' : d.direction === 'borrowed' ? '#e11d48' : '#0d9488'
+    const statusText = isSettled ? 'تسویه' : isOverdue ? 'معوق' : isDueToday ? 'امروز' : 'جاری'
+
+    return createPortal(
+      <div
+        className="chb-ctx-overlay"
+        role="presentation"
+        onClick={() => setContextDebt(null)}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div
+          className="chb-ctx-card"
+          role="menu"
+          aria-label="منوی عملیات بدهی یا طلب"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="chb-ctx-head" style={{ borderRightColor: accentColor }}>
+            <div className="chb-ctx-head-top">
+              <span className="chb-ctx-leaf-tag">
+                {d.direction === 'borrowed' ? 'بدهی من' : 'طلب من'}
+              </span>
+              <span
+                className="chb-ctx-status-pill"
+                style={{
+                  color: accentColor,
+                  background: isSettled
+                    ? 'rgba(16, 185, 129, 0.12)'
+                    : d.direction === 'borrowed'
+                      ? 'rgba(225, 29, 72, 0.12)'
+                      : 'rgba(13, 148, 136, 0.12)',
+                  borderColor: isSettled
+                    ? 'rgba(16, 185, 129, 0.28)'
+                    : d.direction === 'borrowed'
+                      ? 'rgba(225, 29, 72, 0.28)'
+                      : 'rgba(13, 148, 136, 0.28)',
+                }}
+              >
+                {statusText}
+              </span>
+            </div>
+            <div className="chb-ctx-head-main">
+              <strong className="chb-ctx-party">{d.party}</strong>
+              <span className="chb-ctx-amount">{formatMoney(displayAmount)}</span>
+            </div>
+            <div style={{ fontSize: 11, opacity: 0.72, marginTop: 2 }}>
+              {isSettled && d.settledAt
+                ? `تسویه‌شده در ${formatPersianDateFull(d.settledAt)}`
+                : nextDue
+                  ? `موعد: ${formatPersianDateFull(nextDue)}`
+                  : d.note?.trim() || 'بدون موعد مشخص'}
+            </div>
+          </div>
+
+          <div className="chb-ctx-list">
+            <button
+              type="button"
+              role="menuitem"
+              className="chb-ctx-item is-primary"
+              style={{ animationDelay: '20ms' }}
+              onClick={() => {
+                setContextDebt(null)
+                if (isShared) {
+                  setSelectedSharedAsset({ kind: 'debt', debt: d })
+                } else {
+                  setEditingDebt(d)
+                  setDebtSheetOpen(true)
+                }
+              }}
+            >
+              <span className="chb-ctx-ico" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </span>
+              <span className="chb-ctx-text">
+                <span className="chb-ctx-label">مشاهده</span>
+                <span className="chb-ctx-sub">
+                  {isShared ? 'مشاهده اطلاعات بدهی / طلب مشترک' : 'مشاهده و ویرایش جزئیات'}
+                </span>
+              </span>
+              <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              className="chb-ctx-item"
+              style={{ animationDelay: '55ms' }}
+              onClick={() => {
+                setContextDebt(null)
+                if (isShared) {
+                  setSelectedSharedAsset({ kind: 'debt', debt: d })
+                } else {
+                  window.dispatchEvent(
+                    new CustomEvent('hy-open-share', {
+                      detail: {
+                        kind: 'debt',
+                        item: {
+                          id: d.id,
+                          name: `${d.direction === 'borrowed' ? 'بدهی به' : 'طلب از'} ${d.party}`,
+                          party: d.party,
+                          amount: d.amount,
+                          direction: d.direction,
+                          dueDate: d.dueDate,
+                          status: d.status,
+                          details: serializeDebtShareDetails(d),
+                        },
+                      },
+                    }),
+                  )
+                }
+              }}
+            >
+              <span className="chb-ctx-ico" aria-hidden="true">
+                {isShared ? <InfoIcon /> : <ShareIcon />}
+              </span>
+              <span className="chb-ctx-text">
+                <span className="chb-ctx-label">اشتراک</span>
+                <span className="chb-ctx-sub">
+                  {isShared ? 'مشاهده جزئیات اشتراک‌گذاری' : 'ارسال یا اشتراک‌گذاری با دیگران'}
+                </span>
+              </span>
+              <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </button>
+
+            {!isShared ? (
+              !isSettled ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chb-ctx-item"
+                  style={{ animationDelay: '90ms' }}
+                  onClick={() => {
+                    setContextDebt(null)
+                    void handleSettleDebtQuick(d)
+                  }}
+                >
+                  <span className="chb-ctx-ico" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                  </span>
+                  <span className="chb-ctx-text">
+                    <span className="chb-ctx-label">تسویه</span>
+                    <span className="chb-ctx-sub">
+                      {d.direction === 'borrowed'
+                        ? 'ثبت پرداخت کامل و تسویه بدهی'
+                        : 'ثبت دریافت کامل و تسویه طلب'}
+                    </span>
+                  </span>
+                  <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chb-ctx-item is-reset"
+                  style={{ animationDelay: '90ms' }}
+                  onClick={() => {
+                    setContextDebt(null)
+                    void handleUnsettleDebtQuick(d.id)
+                  }}
+                >
+                  <span className="chb-ctx-ico" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                      <path d="M3 3v5h5" />
+                    </svg>
+                  </span>
+                  <span className="chb-ctx-text">
+                    <span className="chb-ctx-label">بازگردانی به جاری</span>
+                    <span className="chb-ctx-sub">لغو وضعیت تسویه</span>
+                  </span>
+                  <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
+                </button>
+              )
+            ) : null}
+
+            {!isShared ? (
+              <>
+                <div className="chb-ctx-divider" role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chb-ctx-item is-danger"
+                  style={{ animationDelay: '125ms' }}
+                  onClick={() => {
+                    setContextDebt(null)
+                    void handleDeleteDebt(d.id)
+                  }}
+                >
+                  <span className="chb-ctx-ico" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                    </svg>
+                  </span>
+                  <span className="chb-ctx-text">
+                    <span className="chb-ctx-label">حذف کامل</span>
+                  </span>
+                  <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
+                </button>
+              </>
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            className="chb-ctx-close-btn"
+            onClick={() => setContextDebt(null)}
+          >
+            بستن
+          </button>
         </div>
       </div>,
       document.body,
@@ -1658,7 +1957,11 @@ export function InstallmentsPage({
                       type="button"
                       className="acc-share-accept"
                       onClick={async () => {
-                        await respondIncomingShare(share.id, 'accept')
+                        await respondIncomingShare(share.id, 'accept', {
+                          assetKind: share.assetKind,
+                          assetId: share.assetId,
+                          ownerUserId: share.ownerUserId,
+                        })
                         const resolvedOwner = share.ownerDisplayName || `کاربر ${share.ownerUserId}`
                         const details = share.assetDetails ?? {}
                         if (share.assetKind === 'installment') {
@@ -1770,7 +2073,11 @@ export function InstallmentsPage({
                       type="button"
                       className="acc-share-reject"
                       onClick={async () => {
-                        await respondIncomingShare(share.id, 'reject')
+                        await respondIncomingShare(share.id, 'reject', {
+                          assetKind: share.assetKind,
+                          assetId: share.assetId,
+                          ownerUserId: share.ownerUserId,
+                        })
                         notifyUser('دعوتنامه رد شد')
                         void loadIncomingShares()
                       }}
@@ -2285,7 +2592,7 @@ export function InstallmentsPage({
                         )}
                         onClick={() => {
                           if (consumeSuppressedClick()) return
-                          navigate(`/installments/${plan.id}`)
+                          setContextPlan({ plan, items: planItems })
                         }}
                         onInspectShare={(p, pItems) =>
                           setSelectedSharedAsset({ kind: 'installment', plan: p, planItems: pItems })
@@ -2552,12 +2859,8 @@ export function InstallmentsPage({
                         <div
                           className={`ins-item-card ins-debt-card ${accentTone}${isDueToday ? ' is-due-today' : ''}`}
                           onClick={() => {
-                            if (isShared) {
-                              setSelectedSharedAsset({ kind: 'debt', debt: d })
-                            } else {
-                              setEditingDebt(d)
-                              setDebtSheetOpen(true)
-                            }
+                            if (consumeSuppressedClick()) return
+                            setContextDebt(d)
                           }}
                         >
                           <div className="ins-item-head">
@@ -3572,6 +3875,9 @@ export function InstallmentsPage({
       {contextBook && !contextCheque ? renderBookContextOverlay(contextBook) : null}
       {contextPlan && !contextCheque && !contextBook
         ? renderPlanContextOverlay(contextPlan.plan, contextPlan.items)
+        : null}
+      {contextDebt && !contextCheque && !contextBook && !contextPlan
+        ? renderDebtContextOverlay(contextDebt)
         : null}
 
       {debtSheetOpen ? (

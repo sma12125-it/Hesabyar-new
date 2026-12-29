@@ -393,7 +393,11 @@ function Shell() {
           <Route
             path="/installments"
             element={
-              <InstallmentsPage onScroll={onScroll} onCreate={() => setSheet({ type: 'installment-plan' })} />
+              <InstallmentsPage
+                onScroll={onScroll}
+                onCreate={() => setSheet({ type: 'installment-plan' })}
+                onPayItem={(itemId) => setSheet({ type: 'installment-pay', itemId })}
+              />
             }
           />
           <Route

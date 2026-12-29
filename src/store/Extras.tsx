@@ -1983,6 +1983,17 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
         await persistCards(next, active)
       },
       deleteCard: async (id, phrase) => {
+        const sharedMatch = (await db.getKv<BankCard[]>('sharedCards'))?.find((c) => c.id === id || c.shareId === id)
+        if (sharedMatch) {
+          const currentShared = (await db.getKv<BankCard[]>('sharedCards')) || []
+          const nextShared = currentShared.filter((c) => c.id !== id && c.shareId !== id)
+          setSharedCards(nextShared)
+          await db.setKv('sharedCards', nextShared)
+          const { removeSharedUser, getStableUserId } = await import('../lib/userShare')
+          void removeSharedUser('card', sharedMatch.sourceAssetId || sharedMatch.id, getStableUserId(), sharedMatch.shareId).catch(() => {})
+          window.dispatchEvent(new CustomEvent('hy-share-assets-updated'))
+          return
+        }
         let active = passphraseRef.current ?? phrase
         if (!active) {
           const synced = await syncVaultWithAccountPassword()
@@ -1994,6 +2005,8 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
         const activeBlob = blobRef.current
         const current = !passphraseRef.current && activeBlob ? await openCards(active, activeBlob.salt, activeBlob.payload) : cardsRef.current
         await persistCards(current.filter((card) => card.id !== id), active)
+        const { revokeAllAssetShares } = await import('../lib/userShare')
+        void revokeAllAssetShares('card', id).catch(() => {})
       },
       saveBudget: async (budget) => {
         const now = Date.now()

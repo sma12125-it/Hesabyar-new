@@ -70,7 +70,7 @@ export function UnifiedShareSheet({
   const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>({})
 
   const meta = SHARE_KIND_META[kind] ?? SHARE_KIND_META.account
-  const title = (kind === 'card' ? item.bankName : undefined) || item.name || meta.defaultTitle
+  const title = item.name || (kind === 'card' ? item.bankName : undefined) || meta.defaultTitle
   const capacityPct = Math.min(100, Math.round((sharedUsers.length / 10) * 100))
 
   const refreshList = async () => {
@@ -200,10 +200,8 @@ export function UnifiedShareSheet({
         ),
       )
       try {
-        await removeSharedUser(kind, item.id, user.userId)
-        if (user.handle && user.handle !== user.userId) {
-          await removeSharedUser(kind, item.id, user.handle)
-        }
+        const extraIds = [user.handle, user.email].filter((v): v is string => Boolean(v && v.trim()))
+        await removeSharedUser(kind, item.id, user.userId, undefined, extraIds)
         notifyUser(`دسترسی «${user.displayName}» لغو شد`)
         await refreshList()
       } catch (err) {

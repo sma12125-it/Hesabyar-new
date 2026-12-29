@@ -191,7 +191,7 @@ export function QuickEntrySheet({
   }
 
   function switchKind(next: 'expense' | 'income') {
-    if (linked) return
+    if (linked || isEdit) return
     setKind(next)
     const nextCats = categoriesFor(next, customCategories)
     if (!nextCats.some((c) => c.id === categoryId)) {
@@ -390,7 +390,15 @@ export function QuickEntrySheet({
   return (
     <WindowPopup
       title={isEdit ? 'ویرایش تراکنش' : 'ثبت سریع تراکنش'}
-      subtitle={kind === 'expense' ? 'ثبت هزینه جدید' : 'ثبت درآمد جدید'}
+      subtitle={
+        isEdit
+          ? kind === 'expense'
+            ? 'ویرایش تراکنش هزینه'
+            : 'ویرایش تراکنش درآمد'
+          : kind === 'expense'
+            ? 'ثبت هزینه جدید'
+            : 'ثبت درآمد جدید'
+      }
       icon={kind === 'expense' ? 'receipt' : 'wallet'}
       iconNode={
         <span className={`qe-head-badge is-${kind}`} aria-hidden="true">
@@ -424,28 +432,30 @@ export function QuickEntrySheet({
       }
     >
       <div className="sheet-body-scroll qe-body">
-        {/* Vibrant Segmented Mode Toggle */}
-        <div className={`qe-seg is-${kind}`} role="tablist" aria-label="نوع تراکنش">
-          <div className={`qe-seg-thumb${kind === 'income' ? ' is-income' : ''}`} aria-hidden="true" />
-          <button
-            className={`qe-seg-btn${kind === 'expense' ? ' active is-expense' : ''}`}
-            type="button"
-            role="tab"
-            aria-selected={kind === 'expense'}
-            onClick={() => switchKind('expense')}
-          >
-            هزینه
-          </button>
-          <button
-            className={`qe-seg-btn${kind === 'income' ? ' active is-income' : ''}`}
-            type="button"
-            role="tab"
-            aria-selected={kind === 'income'}
-            onClick={() => switchKind('income')}
-          >
-            درآمد
-          </button>
-        </div>
+        {/* Vibrant Segmented Mode Toggle (create mode only) */}
+        {!isEdit ? (
+          <div className={`qe-seg is-${kind}`} role="tablist" aria-label="نوع تراکنش">
+            <div className={`qe-seg-thumb${kind === 'income' ? ' is-income' : ''}`} aria-hidden="true" />
+            <button
+              className={`qe-seg-btn${kind === 'expense' ? ' active is-expense' : ''}`}
+              type="button"
+              role="tab"
+              aria-selected={kind === 'expense'}
+              onClick={() => switchKind('expense')}
+            >
+              هزینه
+            </button>
+            <button
+              className={`qe-seg-btn${kind === 'income' ? ' active is-income' : ''}`}
+              type="button"
+              role="tab"
+              aria-selected={kind === 'income'}
+              onClick={() => switchKind('income')}
+            >
+              درآمد
+            </button>
+          </div>
+        ) : null}
 
         {/* Mode-Tinted Amount Hero Card */}
         <div className={`qe-amount-card is-${kind}${over ? ' is-over' : ''}`}>

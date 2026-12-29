@@ -427,13 +427,48 @@ function dedupeAssetShareRecords(records: SharedAssetRecord[]): SharedAssetRecor
 }
 
 /**
- * Get all shared users for a specific shareable asset.
+ * Get all active (non-rejected) shared users for a specific shareable asset.
  */
 export function getAssetShares(assetKind: ShareAssetKind, assetId: string): SharedAssetRecord[] {
   const cleanId = String(assetId).trim()
   const shares = readJsonFile<SharedAssetRecord[]>(getSharesPath(), [])
-  const matches = shares.filter((s) => s.assetKind === assetKind && String(s.assetId).trim() === cleanId)
+  const matches = shares.filter(
+    (s) => s.assetKind === assetKind && String(s.assetId).trim() === cleanId && s.status !== 'rejected',
+  )
   return dedupeAssetShareRecords(matches)
+}
+
+/**
+ * Get outgoing active (non-rejected) share counts grouped by assetId for a given owner & kind.
+ */
+export function getOutgoingSharesByOwner(
+  ownerUserId?: string,
+  assetKind?: ShareAssetKind,
+): Record<string, number> {
+  const cleanOwner = toWesternDigits(ownerUserId || '').trim().toLowerCase()
+  const cleanShortOwner = UUID_RE.test(cleanOwner) ? cleanOwner.slice(0, 12) : cleanOwner
+  const shares = readJsonFile<SharedAssetRecord[]>(getSharesPath(), [])
+  const grouped = new Map<string, SharedAssetRecord[]>()
+
+  for (const s of shares) {
+    if (s.status === 'rejected') continue
+    if (assetKind && s.assetKind !== assetKind) continue
+    if (cleanOwner) {
+      const recOwner = (s.ownerUserId || '').trim().toLowerCase()
+      const recShortOwner = UUID_RE.test(recOwner) ? recOwner.slice(0, 12) : recOwner
+      if (recOwner && recOwner !== cleanOwner && recShortOwner !== cleanShortOwner) continue
+    }
+    const key = String(s.assetId).trim()
+    const bucket = grouped.get(key) ?? []
+    bucket.push(s)
+    grouped.set(key, bucket)
+  }
+
+  const counts: Record<string, number> = {}
+  for (const [assetId, list] of grouped.entries()) {
+    counts[assetId] = dedupeAssetShareRecords(list).length
+  }
+  return counts
 }
 
 /**
@@ -463,7 +498,7 @@ export function shareAssetWithUser(input: {
   const shares = readJsonFile<SharedAssetRecord[]>(getSharesPath(), [])
   const cleanAssetId = String(input.assetId).trim()
   const currentAssetShares = shares.filter(
-    (s) => s.assetKind === input.assetKind && String(s.assetId).trim() === cleanAssetId,
+    (s) => s.assetKind === input.assetKind && String(s.assetId).trim() === cleanAssetId && s.status !== 'rejected',
   )
 
   const isExisting = currentAssetShares.some((s) =>
@@ -609,61 +644,115 @@ export function syncAssetShareDetails(input: {
 }
 
 /**
- * Revoke sharing of an asset from a user.
+ * Revoke sharing of an asset from a user (or all users when granteeUserId is '*').
  */
 export function revokeAssetShare(
   assetKind: ShareAssetKind,
   assetId: string,
   granteeUserId: string,
   shareId?: string,
+  extraIdentifiers?: string[],
 ): { success: boolean; remaining: number } {
   const shares = readJsonFile<SharedAssetRecord[]>(getSharesPath(), [])
-  const cleanGrantee = toWesternDigits(String(granteeUserId)).trim().toLowerCase().replace(/^@+/, '')
   const cleanAssetId = String(assetId).trim()
   const cleanShareId = shareId ? String(shareId).trim() : ''
+  const rawTargets = [granteeUserId, ...(extraIdentifiers ?? [])]
+    .map((v) => toWesternDigits(String(v || '')).trim().toLowerCase().replace(/^@+/, ''))
+    .filter(Boolean)
+  const revokeAll = rawTargets.includes('*')
+  const targetSet = new Set<string>()
+  for (const t of rawTargets) {
+    targetSet.add(t)
+    if (UUID_RE.test(t)) targetSet.add(t.slice(0, 12))
+  }
 
   const filtered = shares.filter((s) => {
-    const gId = (s.granteeUser.userId || '').trim().toLowerCase()
-    const gHandle = (s.granteeUser.handle || '').trim().toLowerCase().replace(/^@+/, '')
-    const matchesGrantee = Boolean(
-      cleanGrantee && ((gId && gId === cleanGrantee) || (gHandle && gHandle === cleanGrantee)),
-    )
+    const isSameAsset = s.assetKind === assetKind && String(s.assetId).trim() === cleanAssetId
+    if (cleanShareId && s.id === cleanShareId) return false
+    if (revokeAll && isSameAsset) return false
+
+    const g = s.granteeUser
+    const gId = (g?.userId || '').trim().toLowerCase()
+    const gShort = UUID_RE.test(gId) ? gId.slice(0, 12) : gId
+    const gHandle = (g?.handle || '').trim().toLowerCase().replace(/^@+/, '')
+    const gEmail = (g?.email || '').trim().toLowerCase()
+
+    const matchesGrantee =
+      (gId && (targetSet.has(gId) || targetSet.has(gShort))) ||
+      (gHandle && targetSet.has(gHandle)) ||
+      (gEmail && targetSet.has(gEmail))
     if (!matchesGrantee) return true
 
-    if (cleanShareId && s.id === cleanShareId) return false
     if (s.id === cleanAssetId) return false
-
-    const isSameAsset = s.assetKind === assetKind && String(s.assetId).trim() === cleanAssetId
     return !isSameAsset
   })
 
   writeJsonFile(getSharesPath(), filtered)
-  const remaining = filtered.filter(
-    (s) => s.assetKind === assetKind && String(s.assetId).trim() === cleanAssetId,
+  const remaining = dedupeAssetShareRecords(
+    filtered.filter(
+      (s) => s.assetKind === assetKind && String(s.assetId).trim() === cleanAssetId && s.status !== 'rejected',
+    ),
   ).length
   return { success: true, remaining }
 }
 
 /**
  * Respond to an incoming asset share (accept or reject).
+ * Rejection persists a tombstone record (`status: 'rejected'`) instead of deleting it,
+ * preventing stale cloud shares from re-appearing as pending invitations.
  */
 export function respondToAssetShare(
   shareId: string,
   action: 'accept' | 'reject',
+  meta?: {
+    assetKind?: ShareAssetKind
+    assetId?: string
+    ownerUserId?: string
+    granteeUserId?: string
+    granteeHandle?: string
+  },
 ): { success: boolean; share?: SharedAssetRecord } {
   const shares = readJsonFile<SharedAssetRecord[]>(getSharesPath(), [])
-  const idx = shares.findIndex((s) => s.id === shareId)
+  let idx = shares.findIndex((s) => s.id === shareId)
+  const now = new Date().toISOString()
+
+  if (idx === -1 && action === 'reject' && meta?.assetKind && meta?.assetId) {
+    const cleanAssetId = String(meta.assetId).trim()
+    const tombstone: SharedAssetRecord = {
+      id: shareId,
+      assetKind: meta.assetKind,
+      assetId: cleanAssetId,
+      assetName: '',
+      ownerUserId: String(meta.ownerUserId || 'cloud_owner'),
+      status: 'rejected',
+      granteeUser: {
+        userId: String(meta.granteeUserId || meta.granteeHandle || 'unknown'),
+        handle: String(meta.granteeHandle || meta.granteeUserId || 'unknown').replace(/^@+/, '').toLowerCase(),
+        displayName: '',
+        status: 'rejected',
+      },
+      sharedAt: now,
+      updatedAt: now,
+    }
+    shares.push(tombstone)
+    writeJsonFile(getSharesPath(), shares)
+    return { success: true, share: tombstone }
+  }
+
   if (idx === -1) {
     return { success: false }
   }
 
   if (action === 'reject') {
-    shares.splice(idx, 1)
+    shares[idx].status = 'rejected'
+    shares[idx].updatedAt = now
+    if (shares[idx].granteeUser) {
+      shares[idx].granteeUser.status = 'rejected'
+    }
     writeJsonFile(getSharesPath(), shares)
-    return { success: true }
+    return { success: true, share: shares[idx] }
   }
 
-  const now = new Date().toISOString()
   shares[idx].status = 'accepted'
   shares[idx].acceptedAt = now
   shares[idx].updatedAt = now
