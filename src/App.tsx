@@ -396,7 +396,6 @@ function Shell() {
               <InstallmentsPage
                 onScroll={onScroll}
                 onCreate={() => setSheet({ type: 'installment-plan' })}
-                onPayItem={(itemId) => setSheet({ type: 'installment-pay', itemId })}
               />
             }
           />

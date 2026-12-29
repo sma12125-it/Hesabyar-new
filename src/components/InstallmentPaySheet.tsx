@@ -28,7 +28,7 @@ export function InstallmentPaySheet({
   const [accountId, setAccountId] = useState(plan.defaultAccountId ?? '')
   const [categoryId, setCategoryId] = useState<string>(plan.categoryId ?? INSTALLMENT_CATEGORY_ID)
   const [note, setNote] = useState(defaultPayNote(plan.name, item.index, plan.totalCount))
-  const [picker, setPicker] = useState<'account' | 'category' | 'note' | null>(null)
+  const [picker, setPicker] = useState<'account' | 'category' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -120,113 +120,153 @@ export function InstallmentPaySheet({
     )
   }
 
+  const paidProgress = plan.totalCount > 0 ? Math.min(100, Math.round((item.index / plan.totalCount) * 100)) : 0
+
   return (
     <WindowPopup
       title={`پرداخت قسط ${toFaDigits(item.index)} از ${toFaDigits(plan.totalCount)}`}
       subtitle={`${plan.name} · سررسید: ${formatPersianDateFull(item.dueDate)}`}
-      icon="🗓️"
+      icon="calendar"
+      iconNode={
+        <span className="qe-head-badge is-expense" aria-hidden="true">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#fff"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect width="18" height="18" x="3" y="4" rx="2" />
+            <path d="M16 2v4" />
+            <path d="M8 2v4" />
+            <path d="M3 10h18" />
+            <path d="m9 16 2 2 4-4" />
+          </svg>
+        </span>
+      }
       isOpen={true}
       onClose={onClose}
       onMinimize={onMinimize}
       defaultWidth={490}
-      defaultHeight={600}
+      defaultHeight={590}
+      footer={
+        <button
+          className={`qe-submit-btn is-expense${disabled ? ' is-disabled' : ''}`}
+          type="button"
+          disabled={disabled}
+          onClick={() => void submit()}
+        >
+          {saving
+            ? 'در حال پرداخت…'
+            : account
+              ? `پرداخت و کسر از حساب (${formatMoney(item.amount)})`
+              : 'ثبت پرداخت قسط (بدون کسر از حساب)'}
+        </button>
+      }
     >
-      <div className="sheet-body-scroll" style={{ padding: '4px 0 16px' }}>
+      <div className="sheet-body-scroll qe-body">
         {(error || insufficient) && (
-          <div className="banner error" style={{ marginBottom: 12 }}>
+          <div className="banner error qe-error-banner">
             <span className="bico">⚠️</span>
             <span>{error || 'موجودی حساب برای پرداخت این قسط کافی نیست'}</span>
           </div>
         )}
 
-        <div className="amount-block" style={{ margin: '4px 0 16px' }}>
-          <div className="hint">مبلغ قسط</div>
-          <div className="big" style={insufficient ? { color: 'var(--hy-expense)' } : undefined}>
-            {formatMoney(item.amount, false)}
-            <span className="cur">{unitLabel}</span>
+        {/* Mode-Tinted Amount Hero Card */}
+        <div className={`qe-amount-card is-expense${insufficient ? ' is-over' : ''}`}>
+          <div className="amount-block">
+            <div className="hint">مبلغ قابل پرداخت قسط {toFaDigits(item.index)}</div>
+            <div className="big">
+              {formatMoney(item.amount, false)}
+              <span className="cur">{unitLabel}</span>
+            </div>
           </div>
-          <div style={{ fontSize: 11, color: 'var(--hy-text-tertiary)', marginTop: 4 }}>
-            مانده کل برنامه: {formatMoney(remaining)}
+
+          <div className="ipay-meta-row">
+            <span className="ipay-meta-pill">
+              مانده کل برنامه: <strong>{formatMoney(remaining)}</strong>
+            </span>
+            <span className="ipay-meta-pill">
+              قسط <strong>{toFaDigits(item.index)}</strong> از <strong>{toFaDigits(plan.totalCount)}</strong> ({toFaDigits(paidProgress)}٪)
+            </span>
           </div>
         </div>
 
-        <div className="field-stack">
+        {/* Grouped Dashboard-Style Ledger Card */}
+        <div className="qe-group-card">
           <button
-            className={`field-chip${insufficient ? ' invalid' : ''}`}
+            className={`qe-row${insufficient ? ' is-invalid' : ''}`}
             type="button"
-            style={{ alignItems: 'flex-start' }}
             onClick={() => setPicker('account')}
           >
-            <span className="ficon">🏦</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">حساب پرداخت (اختیاری)</div>
-              <div className={account ? 'fvalue' : 'fvalue placeholder-val'}>
+            <span className="qe-row-ico tone-blue" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="3" x2="21" y1="22" y2="22" />
+                <line x1="6" x2="6" y1="18" y2="11" />
+                <line x1="10" x2="10" y1="18" y2="11" />
+                <line x1="14" x2="14" y1="18" y2="11" />
+                <line x1="18" x2="18" y1="18" y2="11" />
+                <polygon points="12 2 20 7 4 7" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <span className="qe-row-label">حساب پرداخت (اختیاری)</span>
+              <span className="qe-row-value">
                 {account?.name ?? 'بدون حساب پرداخت (کسر نشود)'}
-              </div>
-              {account ? (
-                <div className="avail-hint">
-                  موجودی قابل پرداخت:{' '}
-                  <strong style={insufficient ? { color: 'var(--hy-expense)' } : undefined}>
-                    {formatMoney(account.balance)}
-                  </strong>
-                </div>
-              ) : (
-                <div className="avail-hint">
-                  در صورت انتخاب حساب، مبلغ قسط از موجودی آن حساب کسر می‌شود
-                </div>
-              )}
+              </span>
+              <span className={`ipay-row-sub${insufficient ? ' is-danger' : ''}`}>
+                {account
+                  ? `موجودی قابل پرداخت: ${formatMoney(account.balance)}`
+                  : 'بدون کسر از موجودی حساب ثبت می‌شود'}
+              </span>
             </div>
-            <span className="fchev">‹</span>
+            <svg className="qe-row-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
           </button>
 
-          {/* Changeable Category */}
-          <button className="field-chip" type="button" onClick={() => setPicker('category')}>
-            <span className="ficon">{category?.icon ?? '🗓️'}</span>
-            <div style={{ flex: 1 }}>
-              <div className="flabel">دسته‌بندی (قابل تغییر)</div>
-              <div className="fvalue">{category?.name ?? 'اقساط'}</div>
-            </div>
-            <span className="fchev">‹</span>
-          </button>
-
-          {!insufficient ? (
-            <button
-              className="field-chip"
-              type="button"
-              onClick={() => setPicker(picker === 'note' ? null : 'note')}
-            >
-              <span className="ficon">📝</span>
-              <div style={{ flex: 1 }}>
-                <div className="flabel">توضیح تراکنش</div>
-                {picker === 'note' ? (
-                  <input
-                    className="field-input"
-                    value={note}
-                    autoFocus
-                    onChange={(e) => setNote(e.target.value)}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                ) : (
-                  <div className="fvalue">{note}</div>
-                )}
-              </div>
-            </button>
-          ) : null}
-        </div>
-
-        <div style={{ marginTop: 20 }}>
           <button
-            className={`cta-confirm expense-cta${disabled ? ' disabled' : ''}`}
+            className="qe-row"
             type="button"
-            disabled={disabled}
-            onClick={() => void submit()}
+            onClick={() => setPicker('category')}
           >
-            {saving
-              ? 'در حال پرداخت…'
-              : account
-                ? `پرداخت و کسر از حساب (${formatMoney(item.amount)})`
-                : `ثبت پرداخت قسط (بدون کسر از حساب)`}
+            <span className="qe-row-ico tone-amber" aria-hidden="true">
+              <span className="qe-row-emoji">{category?.icon ?? '🗓️'}</span>
+            </span>
+            <div className="qe-row-body">
+              <span className="qe-row-label">دسته‌بندی (قابل تغییر)</span>
+              <span className="qe-row-value">{category?.name ?? 'اقساط'}</span>
+            </div>
+            <svg className="qe-row-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
           </button>
+
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-slate" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <path d="M14 2v6h6" />
+                <path d="M16 13H8" />
+                <path d="M16 17H8" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="ipay-note-input">
+                توضیحات تراکنش
+              </label>
+              <input
+                id="ipay-note-input"
+                className="qe-row-input"
+                value={note}
+                placeholder="یادداشت پرداخت قسط…"
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </div>
+          </div>
         </div>
       </div>
     </WindowPopup>

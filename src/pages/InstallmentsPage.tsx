@@ -91,12 +91,10 @@ function InfoIcon() {
 export function InstallmentsPage({
   onScroll,
   onCreate,
-  onPayItem,
   initialTab,
 }: {
   onScroll: (compact: boolean) => void
   onCreate: () => void
-  onPayItem?: (itemId: string) => void
   initialTab?: 'plans' | 'cheques' | 'debts'
 }) {
   const { plans, items, upsertSharedInstallmentPlan } = useStore()
@@ -1006,7 +1004,6 @@ export function InstallmentsPage({
     const isShared = isIncomingSharedAsset(plan, getStableUserId())
     const paid = paidCount(planItems, today)
     const overdue = overdueCount(planItems, today)
-    const nextItem = plan.status === 'active' ? nextPayableItem(planItems, today) : undefined
     const badge = plan.status === 'completed' ? 'ok' : planBadge(planItems, today)
     const isOverdueState = badge === 'overdue' && plan.status === 'active'
     const accentColor = isOverdueState ? '#e11d48' : plan.status === 'completed' ? '#10b981' : '#0d9488'
@@ -1128,38 +1125,6 @@ export function InstallmentsPage({
                 <path d="m15 18-6-6 6-6" />
               </svg>
             </button>
-
-            {!isShared && nextItem ? (
-              <button
-                type="button"
-                role="menuitem"
-                className="chb-ctx-item"
-                style={{ animationDelay: '90ms' }}
-                onClick={() => {
-                  setContextPlan(null)
-                  if (onPayItem) {
-                    onPayItem(nextItem.id)
-                  } else {
-                    navigate(`/installments/${plan.id}`)
-                  }
-                }}
-              >
-                <span className="chb-ctx-ico" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                </span>
-                <span className="chb-ctx-text">
-                  <span className="chb-ctx-label">تسویه</span>
-                  <span className="chb-ctx-sub">
-                    ثبت پرداخت قسط {toFaDigits(nextItem.index)} ({formatPersianDateFull(nextItem.dueDate)})
-                  </span>
-                </span>
-                <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="m15 18-6-6 6-6" />
-                </svg>
-              </button>
-            ) : null}
 
             {!isShared && actions ? (
               <>
@@ -1699,8 +1664,36 @@ export function InstallmentsPage({
             <button
               type="button"
               role="menuitem"
+              className="chb-ctx-item is-primary"
+              style={{ animationDelay: '20ms' }}
+              onClick={() => {
+                setContextBook(null)
+                setSelectedBookId(book.id)
+                setBookLeafFilter('all')
+              }}
+            >
+              <span className="chb-ctx-ico" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </span>
+              <span className="chb-ctx-text">
+                <span className="chb-ctx-label">مشاهده برگ‌های دسته‌چک</span>
+                <span className="chb-ctx-sub">لیست برگ‌ها، صدور و تغییر وضعیت</span>
+              </span>
+              <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </button>
+
+            <div className="chb-ctx-divider" role="separator" />
+
+            <button
+              type="button"
+              role="menuitem"
               className="chb-ctx-item is-edit"
-              style={{ animationDelay: '30ms' }}
+              style={{ animationDelay: '55ms' }}
               onClick={() => {
                 setContextBook(null)
                 setEditingBook(book)
@@ -1725,7 +1718,7 @@ export function InstallmentsPage({
               type="button"
               role="menuitem"
               className="chb-ctx-item is-danger"
-              style={{ animationDelay: '65ms' }}
+              style={{ animationDelay: '90ms' }}
               onClick={() => void handleDeleteBook(book)}
             >
               <span className="chb-ctx-ico" aria-hidden="true">
@@ -3171,7 +3164,7 @@ export function InstallmentsPage({
                     </div>
 
                     <div className="ins-hint-line chb-detail-hint">
-                      <span>برای صدور، ویرایش یا تغییر وضعیت هر برگ، روی آن ضربه طولانی بزنید.</span>
+                      <span>برای صدور، ویرایش یا تغییر وضعیت هر برگ، روی آن کلیک کنید.</span>
                       {bookLeafFilter !== 'all' ? (
                         <button
                           type="button"
@@ -3211,12 +3204,21 @@ export function InstallmentsPage({
                             >
                               <div
                                 className={`chb-leaf-row is-${display.variant}${isMenuOpen ? ' is-menu-open' : ''}`}
+                                role="button"
+                                tabIndex={0}
                                 style={{
                                   background: isUnissued ? undefined : display.cardBg,
                                   borderColor: display.border,
                                   borderRightColor: display.color,
+                                  cursor: 'pointer',
                                 }}
-                                {...makeLongPressHandlers(() => setContextCheque(leaf))}
+                                onClick={() => setContextCheque((prev) => (prev?.id === leaf.id ? null : leaf))}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault()
+                                    setContextCheque((prev) => (prev?.id === leaf.id ? null : leaf))
+                                  }
+                                }}
                               >
                                 <div className="chb-leaf-main">
                                   <div className="chb-leaf-head">
@@ -3323,7 +3325,7 @@ export function InstallmentsPage({
                   </div>
                 </div>
                 <div className="ins-hint-line">
-                  برای ویرایش یا حذف دسته‌چک، روی آن کلیک کنید و نگه دارید.
+                  برای مشاهده برگ‌ها، ویرایش یا حذف دسته‌چک، روی آن کلیک کنید.
                 </div>
                 <div className="chb-books-grid">
                   {chequeBooks.map((book) => {
@@ -3343,21 +3345,13 @@ export function InstallmentsPage({
                           role="button"
                           tabIndex={0}
                           className={`chb-book-card${isBookMenuOpen ? ' is-menu-open' : ''}`}
-                          {...makeLongPressHandlers(() => setContextBook(book))}
                           onClick={() => {
-                            if (consumeSuppressedClick()) return
-                            if (isBookMenuOpen) {
-                              setContextBook(null)
-                              return
-                            }
-                            setSelectedBookId(book.id)
-                            setBookLeafFilter('all')
+                            setContextBook((prev) => (prev?.id === book.id ? null : book))
                           }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault()
-                              setSelectedBookId(book.id)
-                              setBookLeafFilter('all')
+                              setContextBook((prev) => (prev?.id === book.id ? null : book))
                             }
                           }}
                         >
@@ -3680,14 +3674,15 @@ export function InstallmentsPage({
                                 background: display.cardBg,
                                 borderColor: display.border,
                                 borderRightColor: display.color,
-                                cursor: isShared ? 'pointer' : 'default',
+                                cursor: 'pointer',
                               }}
-                              {...(!isShared ? makeLongPressHandlers(() => setContextCheque(c)) : {})}
-                              onClick={
-                                isShared
-                                  ? () => setSelectedSharedAsset({ kind: 'cheque', cheque: c })
-                                  : undefined
-                              }
+                              onClick={() => {
+                                if (isShared) {
+                                  setSelectedSharedAsset({ kind: 'cheque', cheque: c })
+                                } else {
+                                  setContextCheque((prev) => (prev?.id === c.id ? null : c))
+                                }
+                              }}
                             >
                               <div className="ins-item-head">
                                 <div className="ins-item-title-group">

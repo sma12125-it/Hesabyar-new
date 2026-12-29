@@ -498,7 +498,10 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             setIsDongMembersAndGroupsModalOpen(true)
                           }}
                         >
-                          مدیریت اعضا
+                          <span className="dng-menu-row-inner">
+                            <span>اعضا</span>
+                            <span className="dng-menu-badge">{toFaDigits(selectedDongEvent.participants.length)}</span>
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -510,7 +513,10 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             setIsDongMembersAndGroupsModalOpen(true)
                           }}
                         >
-                          مدیریت گروه‌ها
+                          <span className="dng-menu-row-inner">
+                            <span>گروه‌ها</span>
+                            <span className="dng-menu-badge">{toFaDigits(selectedDongEvent.groups?.length || 0)}</span>
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -522,10 +528,16 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             setIsDongMembersAndGroupsModalOpen(true)
                           }}
                         >
-                          تنظیم صندوق مادرخرج
+                          <span className="dng-menu-row-inner">
+                            <span>صندوق مادرخرج</span>
+                            {isMadreKharjEnabled(selectedDongEvent) ? (
+                              <span className="dng-menu-badge is-active">فعال</span>
+                            ) : null}
+                          </span>
                         </button>
                         {!isDongGuest(selectedDongEvent) && (
                           <>
+                            <div className="dng-menu-divider" role="separator" />
                             <button
                               type="button"
                               className="dng-menu-item"
@@ -576,53 +588,21 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                     <DongMoney amount={dongSummary.totalCost} formatMoney={formatMoney} unitLabel={unitLabel} />
                   </div>
                 </div>
-                <span className={`dng-hero-status-chip${selectedDongEvent.settled ? ' is-settled' : ''}`}>
-                  {selectedDongEvent.settled ? '✓ تسویه‌شده' : 'در جریان'}
-                </span>
-              </div>
-
-              {/* Home-style quick action pill strip */}
-              <div className="dng-hero-pills" role="toolbar" aria-label="اقدامات سریع رویداد">
-                <button
-                  type="button"
-                  className="dng-hero-pill is-primary"
-                  onClick={openNewExpenseModal}
-                >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                  <span>ثبت خرج</span>
-                </button>
-                <button
-                  type="button"
-                  className="dng-hero-pill"
-                  onClick={() => {
-                    setMembersModalTab('members')
-                    setIsDongMembersAndGroupsModalOpen(true)
-                  }}
-                >
-                  <span>اعضا</span>
-                </button>
-                <button
-                  type="button"
-                  className="dng-hero-pill"
-                  onClick={() => {
-                    setMembersModalTab('groups')
-                    setIsDongMembersAndGroupsModalOpen(true)
-                  }}
-                >
-                  <span>گروه‌ها</span>
-                </button>
-                <button
-                  type="button"
-                  className={`dng-hero-pill${isMadreKharjEnabled(selectedDongEvent) ? ' is-warn' : ''}`}
-                  onClick={() => {
-                    setMembersModalTab('madre')
-                    setIsDongMembersAndGroupsModalOpen(true)
-                  }}
-                >
-                  <span>مادرخرج</span>
-                </button>
+                <div className="dng-hero-right-stack">
+                  <span className={`dng-hero-status-chip${selectedDongEvent.settled ? ' is-settled' : ''}`}>
+                    {selectedDongEvent.settled ? '✓ تسویه‌شده' : 'در جریان'}
+                  </span>
+                  <button
+                    type="button"
+                    className="dng-hero-pill is-primary dng-hero-single-cta"
+                    onClick={openNewExpenseModal}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                    <span>ثبت خرج</span>
+                  </button>
+                </div>
               </div>
             </>
           )}
@@ -1067,19 +1047,6 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                     ))}
                   </div>
                 )}
-
-                {(!selectedDongEvent.groups || selectedDongEvent.groups.length === 0) && selectedDongEvent.participants.length >= 3 && (
-                  <button
-                    type="button"
-                    className="dng-expand-more-btn"
-                    onClick={() => {
-                      setMembersModalTab('groups')
-                      setIsDongMembersAndGroupsModalOpen(true)
-                    }}
-                  >
-                    + گروه‌بندی اعضا برای ساده‌تر شدن تسویه
-                  </button>
-                )}
               </section>
 
               {/* Card 2: Balances Overview (with proportional visual bars) */}
@@ -1093,16 +1060,6 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                         : 'وضعیت بستانکاری و بدهکاری هر عضو'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className="dng-chip-btn"
-                    onClick={() => {
-                      setMembersModalTab('members')
-                      setIsDongMembersAndGroupsModalOpen(true)
-                    }}
-                  >
-                    مدیریت
-                  </button>
                 </div>
 
                 <div className="dng-bal-list">
@@ -1241,9 +1198,6 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                     </h2>
                     <p className="dng-card-sub">برای ویرایش یا مشاهده جزئیات روی هر خرج ضربه بزنید</p>
                   </div>
-                  <button type="button" className="dng-chip-btn" onClick={openNewExpenseModal}>
-                    + ثبت خرج
-                  </button>
                 </div>
 
                 {selectedDongEvent.expenses.length > 0 && (

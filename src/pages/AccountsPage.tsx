@@ -1181,14 +1181,6 @@ export function AccountsPage({
                 ref={cardDrag.containerRef}
                 className={`card-gallery${cardEditingOrder ? ' is-reorder-mode' : ''}${isCardDraggingAny ? ' is-cards-compact' : ''}`}
               >
-                {activeCardMenuId ? (
-                  <div
-                    className="acc-card-menu-scrim"
-                    onClick={() => setActiveCardMenuId(null)}
-                    aria-hidden="true"
-                  />
-                ) : null}
-
                 {currentTabCards.map((card, idx) => {
                   const isDragging = cardDrag.dragState?.id === card.id
                   const isMenuOpen = !cardEditingOrder && !isCardDraggingAny && activeCardMenuId === card.id
@@ -1203,7 +1195,6 @@ export function AccountsPage({
                     cardDrag.dragState.insertIndex === currentTabCards.length &&
                     cardDrag.dragState.id !== card.id
                   const last4 = (card.pan || '').replace(/\D/g, '').slice(-4)
-                  const linkedAccount = card.accountId ? accounts.find((a) => a.id === card.accountId) : undefined
                   const incoming = isIncomingSharedAsset(card, myUserId)
                   const outgoingSharedCount = incoming ? 0 : cardShareCounts[card.id] ?? 0
 
@@ -1303,185 +1294,6 @@ export function AccountsPage({
                                 </span>
                               ) : null}
                             </div>
-
-                            {isMenuOpen ? (
-                              <div
-                                className="acc-card-pop-menu"
-                                role="menu"
-                                aria-label={`گزینه‌های کارت ${formatCardBankLabel(card.bankName, card.title)}`}
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {/* Linked account header */}
-                                <div className={`acc-card-pop-head${linkedAccount ? ' is-linked' : ''}`}>
-                                  <span className="acc-card-pop-dot" aria-hidden="true" />
-                                  <span className="acc-card-pop-link-text">
-                                    {linkedAccount
-                                      ? `متصل به حساب: ${linkedAccount.name}`
-                                      : card.accountId
-                                        ? 'متصل به حساب: نامشخص'
-                                        : 'متصل به حسابی نیست'}
-                                  </span>
-                                  {linkedAccount ? (
-                                    <button
-                                      type="button"
-                                      className="acc-card-pop-jump"
-                                      onClick={() => {
-                                        setActiveCardMenuId(null)
-                                        navigate(`/accounts/${linkedAccount.id}`)
-                                      }}
-                                    >
-                                      مشاهده
-                                    </button>
-                                  ) : null}
-                                </div>
-
-                                <div className="acc-card-pop-actions">
-                                  <button
-                                    type="button"
-                                    className="acc-card-pop-btn"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      setRevealed((prev) => (prev === card.id ? null : card.id))
-                                      setActiveCardMenuId(null)
-                                    }}
-                                  >
-                                    <span className="acc-card-pop-ico tone-teal" aria-hidden="true">
-                                      {revealed === card.id ? (
-                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                                          <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.8 21.8 0 0 1 5.06-5.94" />
-                                          <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19" />
-                                          <path d="m1 1 22 22" />
-                                        </svg>
-                                      ) : (
-                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                                          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                                          <circle cx="12" cy="12" r="3" />
-                                        </svg>
-                                      )}
-                                    </span>
-                                    <span>{revealed === card.id ? 'پوشاندن اطلاعات' : 'نمایش اطلاعات'}</span>
-                                  </button>
-
-                                  {incoming ? (
-                                    <>
-                                      <button
-                                        type="button"
-                                        className="acc-card-pop-btn"
-                                        role="menuitem"
-                                        onClick={() => {
-                                          setActiveCardMenuId(null)
-                                          setSelectedSharedAsset({ kind: 'card', card })
-                                        }}
-                                      >
-                                        <span className="acc-card-pop-ico tone-emerald" aria-hidden="true">
-                                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                                            <circle cx="9" cy="7" r="4" />
-                                          </svg>
-                                        </span>
-                                        <span>مشخصات اشتراک</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="acc-card-pop-btn is-danger"
-                                        role="menuitem"
-                                        onClick={() => {
-                                          setActiveCardMenuId(null)
-                                          if (confirm('آیا از حذف این کارت مشترک و خروج از اشتراک اطمینان دارید؟')) {
-                                            void deleteCard(card.id)
-                                          }
-                                        }}
-                                      >
-                                        <span className="acc-card-pop-ico tone-red" aria-hidden="true">
-                                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                                          </svg>
-                                        </span>
-                                        <span>حذف کارت مشترک</span>
-                                      </button>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <button
-                                        type="button"
-                                        className="acc-card-pop-btn"
-                                        role="menuitem"
-                                        onClick={() => {
-                                          setActiveCardMenuId(null)
-                                          window.dispatchEvent(
-                                            new CustomEvent('hy-open-share', {
-                                              detail: {
-                                                kind: 'card',
-                                                item: {
-                                                  id: card.id,
-                                                  name: formatCardBankLabel(card.bankName, card.title) || 'کارت بانکی',
-                                                  bankName: card.bankName,
-                                                  pan: card.pan,
-                                                  accountNumber: card.accountNumber,
-                                                },
-                                              },
-                                            }),
-                                          )
-                                        }}
-                                      >
-                                        <span className="acc-card-pop-ico tone-emerald" aria-hidden="true">
-                                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                                            <circle cx="9" cy="7" r="4" />
-                                            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                                          </svg>
-                                        </span>
-                                        <span>
-                                          {outgoingSharedCount > 0
-                                            ? `اشتراک گذاشته (${toFaDigits(outgoingSharedCount)} نفر)`
-                                            : 'اشتراک'}
-                                        </span>
-                                      </button>
-
-                                      <button
-                                        type="button"
-                                        className="acc-card-pop-btn"
-                                        role="menuitem"
-                                        onClick={() => {
-                                          setActiveCardMenuId(null)
-                                          setCardId(card.id)
-                                        }}
-                                      >
-                                        <span className="acc-card-pop-ico tone-amber" aria-hidden="true">
-                                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-                                          </svg>
-                                        </span>
-                                        <span>ویرایش</span>
-                                      </button>
-
-                                      <button
-                                        type="button"
-                                        className="acc-card-pop-btn is-danger"
-                                        role="menuitem"
-                                        onClick={() => {
-                                          setActiveCardMenuId(null)
-                                          if (confirm('آیا از حذف این کارت اطمینان دارید؟')) {
-                                            void deleteCard(card.id)
-                                          }
-                                        }}
-                                      >
-                                        <span className="acc-card-pop-ico tone-red" aria-hidden="true">
-                                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M3 6h18" />
-                                            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                                            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                                          </svg>
-                                        </span>
-                                        <span>حذف</span>
-                                      </button>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-                            ) : null}
                           </>
                         )}
                       </div>
@@ -1545,6 +1357,303 @@ export function AccountsPage({
           onClose={() => setCardId(undefined)}
         />
       ) : null}
+
+      {activeCardMenuId && !cardEditingOrder && !isCardDraggingAny && typeof document !== 'undefined'
+        ? (() => {
+            const card = cards.find((c) => c.id === activeCardMenuId)
+            if (!card) return null
+            const linkedAccount = card.accountId ? accounts.find((a) => a.id === card.accountId) : undefined
+            const incoming = isIncomingSharedAsset(card, myUserId)
+            const outgoingSharedCount = incoming ? 0 : cardShareCounts[card.id] ?? 0
+            const last4 = (card.pan || '').replace(/\D/g, '').slice(-4)
+            const bankLabel = formatCardBankLabel(card.bankName, card.title) || 'کارت بانکی'
+            const classLabel =
+              card.classification === 'credit'
+                ? 'اعتباری'
+                : card.classification === 'investment'
+                  ? 'سرمایه'
+                  : 'نقدی'
+            const accentColor =
+              card.classification === 'credit'
+                ? '#2563eb'
+                : card.classification === 'investment'
+                  ? '#7c3aed'
+                  : '#0d9488'
+
+            return createPortal(
+              <div
+                className="chb-ctx-overlay"
+                role="presentation"
+                onClick={() => setActiveCardMenuId(null)}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <div
+                  className="chb-ctx-card"
+                  role="menu"
+                  aria-label={`منوی کارت ${bankLabel}`}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="chb-ctx-head" style={{ borderRightColor: accentColor }}>
+                    <div className="chb-ctx-head-top">
+                      <span className="chb-ctx-leaf-tag">{classLabel}</span>
+                      {incoming ? (
+                        <span
+                          className="chb-ctx-status-pill"
+                          style={{
+                            color: '#0f766e',
+                            background: 'rgba(13, 148, 136, 0.12)',
+                            borderColor: 'rgba(13, 148, 136, 0.28)',
+                          }}
+                        >
+                          مشترک
+                        </span>
+                      ) : outgoingSharedCount > 0 ? (
+                        <span
+                          className="chb-ctx-status-pill"
+                          style={{
+                            color: '#059669',
+                            background: 'rgba(16, 185, 129, 0.12)',
+                            borderColor: 'rgba(16, 185, 129, 0.28)',
+                          }}
+                        >
+                          اشتراک گذاشته ({toFaDigits(outgoingSharedCount)})
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="chb-ctx-head-main">
+                      <strong className="chb-ctx-party">{bankLabel}</strong>
+                      {last4 ? (
+                        <span className="chb-ctx-amount" dir="ltr">
+                          •••• {toFaDigits(last4)}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div style={{ fontSize: 11, opacity: 0.72, marginTop: 2 }}>
+                      {linkedAccount
+                        ? `متصل به حساب: ${linkedAccount.name}`
+                        : card.accountId
+                          ? 'متصل به حساب: نامشخص'
+                          : 'متصل به حسابی نیست'}
+                    </div>
+                  </div>
+
+                  <div className="chb-ctx-list">
+                    {linkedAccount ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="chb-ctx-item is-primary"
+                        style={{ animationDelay: '20ms' }}
+                        onClick={() => {
+                          setActiveCardMenuId(null)
+                          navigate(`/accounts/${linkedAccount.id}`)
+                        }}
+                      >
+                        <span className="chb-ctx-ico" aria-hidden="true">
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </svg>
+                        </span>
+                        <span className="chb-ctx-text">
+                          <span className="chb-ctx-label">مشاهده حساب متصل</span>
+                          <span className="chb-ctx-sub">{linkedAccount.name}</span>
+                        </span>
+                        <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
+                      </button>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={`chb-ctx-item${!linkedAccount ? ' is-primary' : ''}`}
+                      style={{ animationDelay: '55ms' }}
+                      onClick={() => {
+                        setRevealed((prev) => (prev === card.id ? null : card.id))
+                        setActiveCardMenuId(null)
+                      }}
+                    >
+                      <span className="chb-ctx-ico" aria-hidden="true">
+                        {revealed === card.id ? (
+                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.8 21.8 0 0 1 5.06-5.94" />
+                            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19" />
+                            <path d="m1 1 22 22" />
+                          </svg>
+                        ) : (
+                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </svg>
+                        )}
+                      </span>
+                      <span className="chb-ctx-text">
+                        <span className="chb-ctx-label">
+                          {revealed === card.id ? 'پوشاندن اطلاعات کارت' : 'نمایش اطلاعات کارت'}
+                        </span>
+                        <span className="chb-ctx-sub">شماره کامل و CVV2</span>
+                      </span>
+                      <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="m15 18-6-6 6-6" />
+                      </svg>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="chb-ctx-item"
+                      style={{ animationDelay: '90ms' }}
+                      onClick={() => {
+                        setActiveCardMenuId(null)
+                        if (incoming) {
+                          setSelectedSharedAsset({ kind: 'card', card })
+                        } else {
+                          window.dispatchEvent(
+                            new CustomEvent('hy-open-share', {
+                              detail: {
+                                kind: 'card',
+                                item: {
+                                  id: card.id,
+                                  name: bankLabel,
+                                  bankName: card.bankName,
+                                  pan: card.pan,
+                                  accountNumber: card.accountNumber,
+                                },
+                              },
+                            }),
+                          )
+                        }
+                      }}
+                    >
+                      <span className="chb-ctx-ico" aria-hidden="true">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                          <circle cx="9" cy="7" r="4" />
+                          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                        </svg>
+                      </span>
+                      <span className="chb-ctx-text">
+                        <span className="chb-ctx-label">
+                          {incoming
+                            ? 'مشخصات اشتراک'
+                            : outgoingSharedCount > 0
+                              ? `اشتراک (${toFaDigits(outgoingSharedCount)} نفر)`
+                              : 'اشتراک'}
+                        </span>
+                        <span className="chb-ctx-sub">
+                          {incoming
+                            ? `از طرف ${card.ownerDisplayName || 'کاربر دیگر'}`
+                            : 'اشتراک‌گذاری امن با کاربران حساب‌یار'}
+                        </span>
+                      </span>
+                      <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="m15 18-6-6 6-6" />
+                      </svg>
+                    </button>
+
+                    <div className="chb-ctx-divider" role="separator" />
+
+                    {!incoming ? (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="chb-ctx-item is-edit"
+                          style={{ animationDelay: '125ms' }}
+                          onClick={() => {
+                            setActiveCardMenuId(null)
+                            setCardId(card.id)
+                          }}
+                        >
+                          <span className="chb-ctx-ico" aria-hidden="true">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M12 20h9" />
+                              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                            </svg>
+                          </span>
+                          <span className="chb-ctx-text">
+                            <span className="chb-ctx-label">ویرایش کارت</span>
+                            <span className="chb-ctx-sub">تغییر نام، رنگ، عنوان یا اطلاعات کارت</span>
+                          </span>
+                          <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="m15 18-6-6 6-6" />
+                          </svg>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="chb-ctx-item is-danger"
+                          style={{ animationDelay: '160ms' }}
+                          onClick={() => {
+                            setActiveCardMenuId(null)
+                            if (confirm('آیا از حذف این کارت اطمینان دارید؟')) {
+                              void deleteCard(card.id)
+                            }
+                          }}
+                        >
+                          <span className="chb-ctx-ico" aria-hidden="true">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M3 6h18" />
+                              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                            </svg>
+                          </span>
+                          <span className="chb-ctx-text">
+                            <span className="chb-ctx-label">حذف کارت</span>
+                          </span>
+                          <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="m15 18-6-6 6-6" />
+                          </svg>
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="chb-ctx-item is-danger"
+                        style={{ animationDelay: '125ms' }}
+                        onClick={() => {
+                          setActiveCardMenuId(null)
+                          if (confirm('آیا از حذف این کارت مشترک و خروج از اشتراک اطمینان دارید؟')) {
+                            void deleteCard(card.id)
+                          }
+                        }}
+                      >
+                        <span className="chb-ctx-ico" aria-hidden="true">
+                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M3 6h18" />
+                            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                          </svg>
+                        </span>
+                        <span className="chb-ctx-text">
+                          <span className="chb-ctx-label">حذف کارت مشترک</span>
+                          <span className="chb-ctx-sub">خروج از اشتراک این کارت</span>
+                        </span>
+                        <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="chb-ctx-close-btn"
+                    onClick={() => setActiveCardMenuId(null)}
+                  >
+                    بستن
+                  </button>
+                </div>
+              </div>,
+              document.body,
+            )
+          })()
+        : null}
 
       {selectedSharedAsset ? (
         <SharedAssetDetailSheet
