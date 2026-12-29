@@ -12,6 +12,8 @@ import {
   activeUnlockMethods,
   checkPattern,
   checkPin,
+  getTotpProvider,
+  getTotpProviderLabel,
   loadLock,
   lockEnabled,
   isBiometricActive,
@@ -41,7 +43,6 @@ import {
   notifyUser,
   pullSnapshot,
   recoverWithCode,
-  requestPasswordReset,
   saveRecoveryCode,
   saveSession,
   signIn,
@@ -136,6 +137,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   const lock = loadLock()
   const biometricAvailable = isBiometricActive(lock) && isWebAuthnSupported()
   const totpAvailable = isTotpActive(lock)
+  const totpProviderLabel = getTotpProviderLabel(getTotpProvider(lock))
   const passwordEnabled = isPasswordUnlockEnabled(lock)
 
   const availableMethods = useMemo<UnlockMethod[]>(
@@ -167,6 +169,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   const [otpSentTo, setOtpSentTo] = useState<string | null>(null)
   const [otpCode, setOtpCode] = useState('')
   const [otpVerifiedToken, setOtpVerifiedToken] = useState<string | null>(null)
+  const [otpVerifiedDest, setOtpVerifiedDest] = useState<string | null>(null)
   const [otpCooldown, setOtpCooldown] = useState(0)
   const [providerMissingNote, setProviderMissingNote] = useState<string | null>(null)
   const [recoveryChannel, setRecoveryChannel] = useState<RecoveryChannel>('email')
@@ -206,6 +209,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     setOtpSentTo(null)
     setOtpCode('')
     setOtpVerifiedToken(null)
+    setOtpVerifiedDest(null)
     setProviderMissingNote(null)
     setError(null)
     setInfo(null)
@@ -315,6 +319,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
         return
       }
       setOtpVerifiedToken(res.verificationToken)
+      setOtpVerifiedDest(res.destination)
       setVerifiedContact(channel, res.destination)
       setInfo(channel === 'email' ? 'ایمیل شما با موفقیت تأیید شد.' : 'شماره موبایل شما با موفقیت تأیید شد.')
     } finally {
@@ -514,19 +519,6 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     }
   }
 
-  async function sendSupabaseResetLink() {
-    setError(null)
-    setBusy(true)
-    try {
-      await requestPasswordReset(email.trim())
-      setInfo('لینک بازیابی رمز عبور به ایمیل شما ارسال شد. ایمیل خود را بررسی کنید.')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'ایمیل فرستاده نشد')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function submitResetWithOtp() {
     setError(null)
     if (!otpVerifiedToken) {
@@ -555,7 +547,9 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
         setError(res.error)
         return
       }
-      const dest = recoveryChannel === 'email' ? email.trim() : toE164IranPhone(phone.trim())!
+      const dest =
+        otpVerifiedDest ||
+        (recoveryChannel === 'email' ? email.trim().toLowerCase() : toE164IranPhone(phone.trim())!)
       const session = recoveryChannel === 'email'
         ? await signIn(dest, password)
         : await signInWithPhone(dest, password)
@@ -571,7 +565,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   async function submitResetWithTotp() {
     setError(null)
     if (!totpInput.trim()) {
-      setError('کد ۶ رقمی Google Authenticator یا کد پشتیبان را وارد کنید')
+      setError(`کد ۶ رقمی ${totpProviderLabel} یا کد پشتیبان را وارد کنید`)
       return
     }
     if (password.length < 6 || password !== again) {
@@ -582,17 +576,26 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     try {
       const check = await verifyTotpOrBackup(totpInput)
       if (!check.ok) {
-        setError('کد Google Authenticator نامعتبر یا منقضی است')
+        setError(`کد ${totpProviderLabel} نامعتبر یا منقضی است`)
         return
       }
       const currentSession = loadSession()
       if (currentSession) {
-        await updatePassword(currentSession.accessToken, password).catch(() => undefined)
+        try {
+          await updatePassword(currentSession.accessToken, password)
+        } catch (err) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'تغییر رمز حساب ابری انجام نشد. از روش کد بازیابی ایمیل استفاده کنید.',
+          )
+          return
+        }
         await savePasswordVerifier(currentSession.email, password)
       } else {
         await savePasswordVerifier(email.trim() || 'local@hesabyar', password)
       }
-      notifyUser('هویت با Google Authenticator تأیید و رمز عبور جدید ثبت شد')
+      notifyUser(`هویت با ${totpProviderLabel} تأیید و رمز عبور جدید ثبت شد`)
       enterApp(password)
     } finally {
       setBusy(false)
@@ -1291,7 +1294,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
                     className={`auth-tab${recoveryChannel === 'totp' ? ' is-active' : ''}`}
                     onClick={() => { setRecoveryChannel('totp'); resetOtpFlow(); setTotpInput('') }}
                   >
-                    Authenticator
+                    {totpProviderLabel.replace(' Authenticator', '')} Auth
                   </button>
                 ) : null}
                 <button
@@ -1342,15 +1345,10 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
                         </span>
                       </button>
 
-                      {recoveryChannel === 'email' && !(deliveryStatus?.emailConfigured && deliveryStatus?.cloudAdminConfigured) ? (
-                        <button
-                          className="auth-text-btn"
-                          type="button"
-                          disabled={busy || !email.includes('@')}
-                          onClick={() => void sendSupabaseResetLink()}
-                        >
-                          ارسال لینک بازیابی جایگزین به ایمیل
-                        </button>
+                      {recoveryChannel === 'email' ? (
+                        <p className="auth-hint-line">
+                          کد بازیابی ۶ رقمی انگلیسی از نشانی <span dir="ltr">{SUPPORT_SENDER_EMAIL}</span> به ایمیل شما ارسال می‌شود.
+                        </p>
                       ) : null}
 
                       {otpSentTo ? (
@@ -1409,11 +1407,11 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
                 </div>
               ) : null}
 
-              {/* Google Authenticator Recovery */}
+              {/* Authenticator (Google / Microsoft) Recovery */}
               {recoveryChannel === 'totp' && totpAvailable ? (
                 <div className="auth-form">
                   <div className="auth-totp-head">
-                    <span>کد ۶ رقمی Authenticator یا کد پشتیبان</span>
+                    <span>کد ۶ رقمی {totpProviderLabel} یا کد پشتیبان</span>
                     <TotpCountdown />
                   </div>
                   <div className="auth-input-wrap">
@@ -1530,7 +1528,8 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
               type="button"
               onClick={() => {
                 resetOtpFlow()
-                setRecoveryChannel(totpAvailable ? 'totp' : 'email')
+                if (!email && existing?.email) setEmail(existing.email)
+                setRecoveryChannel('email')
                 setMode('forgot')
               }}
             >

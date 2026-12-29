@@ -4,6 +4,7 @@ const KEY = 'hy-app-lock'
 const OPEN = 'hy-app-open'
 
 export type UnlockMethod = 'biometric' | 'pin' | 'pattern' | 'totp' | 'password'
+export type TotpProvider = 'google' | 'microsoft'
 
 export interface AppLockRecord {
   pinSalt?: string
@@ -18,8 +19,9 @@ export interface AppLockRecord {
   biometricToken?: string
   /** Whether account password unlock is shown/enabled on the lock screen (defaults to true) */
   passwordUnlockEnabled?: boolean
-  /** RFC 6238 Google Authenticator (TOTP) 2FA state */
+  /** RFC 6238 Authenticator (Google / Microsoft TOTP) state — used for password recovery */
   totpEnabled?: boolean
+  totpProvider?: TotpProvider
   totpSecret?: string
   totpAccount?: string
   totpLastStep?: number
@@ -163,13 +165,32 @@ export function isTotpActive(record = loadLock()): boolean {
   return Boolean(record.totpEnabled && record.totpSecret)
 }
 
-export async function enableTotp(secret: string, accountName: string): Promise<string[]> {
+export function getTotpProvider(record = loadLock()): TotpProvider {
+  return record.totpProvider === 'microsoft' ? 'microsoft' : 'google'
+}
+
+export function getTotpProviderLabel(provider?: TotpProvider): string {
+  return provider === 'microsoft' ? 'Microsoft Authenticator' : 'Google Authenticator'
+}
+
+export function setTotpProvider(provider: TotpProvider) {
+  const current = loadLock()
+  if (!isTotpActive(current)) return
+  saveLock({ ...current, totpProvider: provider })
+}
+
+export async function enableTotp(
+  secret: string,
+  accountName: string,
+  provider: TotpProvider = 'google',
+): Promise<string[]> {
   const backupCodes = generateBackupCodes(8)
   const salt = randomHex(16)
   const hashes = await Promise.all(backupCodes.map((c) => hashBackupCode(c, salt)))
   saveLock({
     ...loadLock(),
     totpEnabled: true,
+    totpProvider: provider,
     totpSecret: secret.toUpperCase().replace(/[^A-Z2-7]/g, ''),
     totpAccount: accountName,
     totpLastStep: undefined,
@@ -198,6 +219,7 @@ export function disableTotp() {
   saveLock({
     ...current,
     totpEnabled: false,
+    totpProvider: undefined,
     totpSecret: undefined,
     totpAccount: undefined,
     totpLastStep: undefined,
@@ -252,8 +274,7 @@ export function lockEnabled(record = loadLock()): boolean {
   return Boolean(
     record.pinHash ||
       record.patternHash ||
-      isBiometricActive(record) ||
-      isTotpActive(record),
+      isBiometricActive(record),
   )
 }
 
@@ -266,7 +287,7 @@ export function activeUnlockMethods(
   if (isBiometricActive(record) && bioSupported) list.push('biometric')
   if (record.pinHash) list.push('pin')
   if (record.patternHash) list.push('pattern')
-  if (isTotpActive(record)) list.push('totp')
+  // Authenticator (Google / Microsoft) is reserved for password recovery, not app unlock.
   if (isPasswordUnlockEnabled(record)) list.push('password')
   return list
 }

@@ -5,6 +5,8 @@ import {
   clearPattern,
   disableTotp,
   enableTotp,
+  getTotpProvider,
+  getTotpProviderLabel,
   isBiometricActive,
   isPasswordUnlockEnabled,
   isTotpActive,
@@ -12,9 +14,11 @@ import {
   regenerateTotpBackupCodes,
   setPasswordUnlockEnabled,
   setPattern,
+  setTotpProvider,
   setVerifiedContact,
   verifyTotpOrBackup,
   type AppLockRecord,
+  type TotpProvider,
 } from '../lib/applock'
 import {
   SUPPORT_SENDER_EMAIL,
@@ -60,7 +64,10 @@ export function SecuritySettingsCards({
   const [firstPattern, setFirstPattern] = useState<string>('')
   const [patternStatus, setPatternStatus] = useState<'idle' | 'error' | 'success'>('idle')
 
-  // Google Authenticator (TOTP) setup state
+  // Authenticator (Google / Microsoft TOTP) setup state — strictly for password recovery
+  const currentTotpProvider = getTotpProvider(lock)
+  const currentTotpLabel = getTotpProviderLabel(currentTotpProvider)
+  const [selectedTotpProvider, setSelectedTotpProvider] = useState<TotpProvider>(currentTotpProvider)
   const [totpSetupSecret, setTotpSetupSecret] = useState<string | null>(null)
   const [totpQrUrl, setTotpQrUrl] = useState<string | null>(null)
   const [totpOtpAuthUri, setTotpOtpAuthUri] = useState<string>('')
@@ -113,13 +120,12 @@ export function SecuritySettingsCards({
     bioActive ? 'اثر انگشت / چهره' : null,
     pinActive ? 'پین عددی' : null,
     patternActive ? 'الگو' : null,
-    totpActive ? 'Google Authenticator' : null,
     passwordEnabled ? 'رمز عبور حساب' : null,
   ].filter(Boolean) as string[]
 
   async function togglePasswordUnlock() {
     if (passwordEnabled) {
-      const hasOther = bioActive || pinActive || patternActive || totpActive
+      const hasOther = bioActive || pinActive || patternActive
       if (!hasOther) {
         const ok = await showConfirm({
           title: 'غیرفعال‌سازی کامل قفل ورود؟',
@@ -192,7 +198,8 @@ export function SecuritySettingsCards({
     }
   }
 
-  function startTotpSetup() {
+  function startTotpSetup(provider: TotpProvider = selectedTotpProvider) {
+    setSelectedTotpProvider(provider)
     setTotpError(null)
     setBackupCodes(null)
     const secret = generateTotpSecret(20)
@@ -211,18 +218,19 @@ export function SecuritySettingsCards({
     try {
       const check = await verifyTotpCode({ secret: totpSetupSecret, code: totpVerifyInput })
       if (!check.ok) {
-        setTotpError('کد ۶ رقمی واردشده صحیح نیست. ساعت گوشی را بررسی کرده و کد لحظه‌ای Authenticator را وارد کنید.')
+        setTotpError('کد ۶ رقمی واردشده صحیح نیست. ساعت گوشی را بررسی کرده و کد لحظه‌ای اپلیکیشن را وارد کنید.')
         return
       }
       const label = accountEmail || lock.verifiedEmail || lock.verifiedPhone || 'HesabYar User'
-      const codes = await enableTotp(totpSetupSecret, label)
+      const providerLabel = getTotpProviderLabel(selectedTotpProvider)
+      const codes = await enableTotp(totpSetupSecret, label, selectedTotpProvider)
       setBackupCodes(codes)
       setTotpSetupSecret(null)
       setTotpQrUrl(null)
       setTotpVerifyInput('')
       onLockChange(loadLock())
-      onInfo('Google Authenticator با موفقیت فعال شد. کدهای پشتیبان یک‌بارمصرف را ذخیره کنید.')
-      notifyUser('Google Authenticator فعال شد')
+      onInfo(`${providerLabel} برای بازیابی رمز عبور فعال شد. کدهای پشتیبان یک‌بارمصرف را ذخیره کنید.`)
+      notifyUser(`${providerLabel} فعال شد`)
     } finally {
       setTotpBusy(false)
     }
@@ -482,7 +490,7 @@ export function SecuritySettingsCards({
         )}
       </section>
 
-      {/* Google Authenticator (TOTP) 2FA */}
+      {/* Authenticator (Google / Microsoft TOTP) — strictly for Password Recovery */}
       <section className="lg settings-block" style={{ marginTop: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -496,11 +504,11 @@ export function SecuritySettingsCards({
               📲
             </div>
             <div>
-              <h2 style={{ fontSize: 14, fontWeight: 800, margin: 0 }}>Google Authenticator (دومرحله‌ای)</h2>
+              <h2 style={{ fontSize: 14, fontWeight: 800, margin: 0 }}>اپلیکیشن احراز هویت (کد بازیابی)</h2>
               <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
                 {totpActive
-                  ? 'فعال — کد ۶ رقمی برای ورود و بازیابی رمز عبور استفاده می‌شود'
-                  : 'تولید کد امن آفلاین با Google Authenticator / Authy'}
+                  ? `متصل به ${currentTotpLabel} — فقط برای بازیابی رمز عبور (جایگزین ایمیل)`
+                  : 'انتخاب بین Google Authenticator یا Microsoft Authenticator جهت بازیابی رمز عبور'}
               </div>
             </div>
           </div>
@@ -521,7 +529,7 @@ export function SecuritySettingsCards({
               کدهای پشتیبان یک‌بارمصرف (حتماً ذخیره کنید)
             </div>
             <p className="sheet-sub" style={{ fontSize: 11, margin: '0 0 8px', lineHeight: 1.6 }}>
-              اگر زمانی به Google Authenticator دسترسی نداشتید، هر کدام از این کدها فقط یک‌بار قابل استفاده هستند.
+              اگر زمانی به {currentTotpLabel} دسترسی نداشتید، هر کدام از این کدها فقط یک‌بار برای بازیابی رمز عبور قابل استفاده هستند.
             </p>
             <div className="sec-backup-grid" dir="ltr">
               {backupCodes.map((c) => (
@@ -550,24 +558,66 @@ export function SecuritySettingsCards({
         ) : null}
 
         {!totpActive && !totpSetupSecret ? (
-          <button
-            className="cta-confirm"
-            type="button"
-            style={{ width: '100%', height: 42, justifyContent: 'center', marginTop: 6 }}
-            onClick={startTotpSetup}
-          >
-            فعال‌سازی Google Authenticator
-          </button>
+          <div style={{ marginTop: 6 }}>
+            <div className="seg" role="radiogroup" aria-label="انتخاب اپلیکیشن احراز هویت" style={{ marginBottom: 10 }}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selectedTotpProvider === 'google'}
+                className={`seg-btn${selectedTotpProvider === 'google' ? ' active' : ''}`}
+                onClick={() => setSelectedTotpProvider('google')}
+              >
+                Google Authenticator
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selectedTotpProvider === 'microsoft'}
+                className={`seg-btn${selectedTotpProvider === 'microsoft' ? ' active' : ''}`}
+                onClick={() => setSelectedTotpProvider('microsoft')}
+              >
+                Microsoft Authenticator
+              </button>
+            </div>
+            <button
+              className="cta-confirm"
+              type="button"
+              style={{ width: '100%', height: 42, justifyContent: 'center' }}
+              onClick={() => startTotpSetup(selectedTotpProvider)}
+            >
+              اتصال به {getTotpProviderLabel(selectedTotpProvider)}
+            </button>
+          </div>
         ) : null}
 
         {!totpActive && totpSetupSecret ? (
           <div className="sec-totp-setup">
+            <div className="seg" role="radiogroup" aria-label="اپلیکیشن احراز هویت" style={{ marginBottom: 10 }}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selectedTotpProvider === 'google'}
+                className={`seg-btn${selectedTotpProvider === 'google' ? ' active' : ''}`}
+                onClick={() => setSelectedTotpProvider('google')}
+              >
+                Google Authenticator
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selectedTotpProvider === 'microsoft'}
+                className={`seg-btn${selectedTotpProvider === 'microsoft' ? ' active' : ''}`}
+                onClick={() => setSelectedTotpProvider('microsoft')}
+              >
+                Microsoft Authenticator
+              </button>
+            </div>
             <p className="sheet-sub" style={{ fontSize: 11.5, lineHeight: 1.7, margin: '0 0 10px' }}>
-              ۱. اپلیکیشن <strong>Google Authenticator</strong> را باز کنید و کد QR زیر را اسکن کنید (کاملاً آفلاین روی دستگاه تولید شده است):
+              ۱. اپلیکیشن <strong>{getTotpProviderLabel(selectedTotpProvider)}</strong> را باز کنید و کد QR زیر را اسکن کنید (هر دو اپلیکیشن از یک کد استاندارد آفلاین پشتیبانی می‌کنند):
             </p>
             {totpQrUrl ? (
               <div className="sec-qr-frame">
-                <img src={totpQrUrl} alt="کد QR برای Google Authenticator" width={180} height={180} />
+                <img src={totpQrUrl} alt={`کد QR برای ${getTotpProviderLabel(selectedTotpProvider)}`} width={180} height={180} />
               </div>
             ) : null}
 
@@ -587,7 +637,7 @@ export function SecuritySettingsCards({
               href={totpOtpAuthUri}
               className="sec-deep-link"
             >
-              باز کردن مستقیم در Google Authenticator
+              باز کردن مستقیم در {getTotpProviderLabel(selectedTotpProvider)}
             </a>
 
             <div className="field-stack" style={{ marginTop: 12 }}>
@@ -597,7 +647,7 @@ export function SecuritySettingsCards({
                 inputMode="numeric"
                 maxLength={6}
                 dir="ltr"
-                placeholder="۲. کد ۶ رقمی نمایش‌داده‌شده در اپ را وارد کنید"
+                placeholder="۲. کد ۶ رقمی انگلیسی نمایش‌داده‌شده در اپ"
                 style={{ textAlign: 'center', letterSpacing: 4, fontWeight: 800 }}
                 value={totpVerifyInput}
                 onChange={(e) => setTotpVerifyInput(normalizeDigits(e.target.value).slice(0, 6))}
@@ -631,32 +681,62 @@ export function SecuritySettingsCards({
         ) : null}
 
         {totpActive && !disableTotpOpen ? (
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button
-              className="home-pill ghost"
-              type="button"
-              style={{ flex: 1, height: 40, justifyContent: 'center' }}
-              onClick={() => {
-                void regenerateTotpBackupCodes().then((codes) => {
-                  setBackupCodes(codes)
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+            <div className="seg" role="radiogroup" aria-label="اپلیکیشن متصل">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={currentTotpProvider === 'google'}
+                className={`seg-btn${currentTotpProvider === 'google' ? ' active' : ''}`}
+                onClick={() => {
+                  setTotpProvider('google')
                   onLockChange(loadLock())
-                  notifyUser('کدهای پشتیبان جدید ساخته شد')
-                })
-              }}
-            >
-              تولید کد پشتیبان جدید
-            </button>
-            <button
-              className="home-pill ghost"
-              type="button"
-              style={{ flex: 1, height: 40, justifyContent: 'center', color: '#f87171' }}
-              onClick={() => {
-                setDisableTotpOpen(true)
-                setTotpError(null)
-              }}
-            >
-              غیرفعال‌سازی
-            </button>
+                  notifyUser('Google Authenticator انتخاب شد')
+                }}
+              >
+                Google Authenticator
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={currentTotpProvider === 'microsoft'}
+                className={`seg-btn${currentTotpProvider === 'microsoft' ? ' active' : ''}`}
+                onClick={() => {
+                  setTotpProvider('microsoft')
+                  onLockChange(loadLock())
+                  notifyUser('Microsoft Authenticator انتخاب شد')
+                }}
+              >
+                Microsoft Authenticator
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                className="home-pill ghost"
+                type="button"
+                style={{ flex: 1, height: 40, justifyContent: 'center' }}
+                onClick={() => {
+                  void regenerateTotpBackupCodes().then((codes) => {
+                    setBackupCodes(codes)
+                    onLockChange(loadLock())
+                    notifyUser('کدهای پشتیبان جدید ساخته شد')
+                  })
+                }}
+              >
+                تولید کد پشتیبان جدید
+              </button>
+              <button
+                className="home-pill ghost"
+                type="button"
+                style={{ flex: 1, height: 40, justifyContent: 'center', color: '#f87171' }}
+                onClick={() => {
+                  setDisableTotpOpen(true)
+                  setTotpError(null)
+                }}
+              >
+                غیرفعال‌سازی
+              </button>
+            </div>
           </div>
         ) : null}
 
@@ -729,15 +809,18 @@ export function SecuritySettingsCards({
 
         <div className="sec-contact-summary">
           <div>
-            <span className="sec-contact-lbl">ایمیل تأییدشده:</span>{' '}
-            <strong dir="ltr">{lock.verifiedEmail || 'ثبت نشده'}</strong>
+            <span className="sec-contact-lbl">ایمیل بازیابی حساب:</span>{' '}
+            <strong dir="ltr">{lock.verifiedEmail || accountEmail || 'ایمیل حساب کاربری'}</strong>
           </div>
           {smsEnabled || lock.verifiedPhone ? (
             <div>
-              <span className="sec-contact-lbl">موبایل تأییدشده:</span>{' '}
+              <span className="sec-contact-lbl">موبایل بازیابی:</span>{' '}
               <strong dir="ltr" className="tabular-nums">{lock.verifiedPhone || 'ثبت نشده'}</strong>
             </div>
           ) : null}
+          <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 4, lineHeight: 1.7 }}>
+            نیازی به ثبت دستی نیست؛ در بخش «فراموشی رمز عبور»، کد ۶ رقمی انگلیسی مستقیم از <span dir="ltr">{SUPPORT_SENDER_EMAIL}</span> به ایمیل حساب شما ارسال می‌شود.
+          </div>
         </div>
 
         {smsEnabled ? (

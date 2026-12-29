@@ -3,11 +3,14 @@ import {
   activeUnlockMethods,
   disableTotp,
   enableTotp,
+  getTotpProvider,
+  getTotpProviderLabel,
   isPasswordUnlockEnabled,
   isTotpActive,
   setPasswordUnlockEnabled,
   setPattern,
   setPin,
+  setTotpProvider,
   shouldRequireUnlockOnLaunch,
   verifyTotpOrBackup,
 } from '../lib/applock'
@@ -112,12 +115,19 @@ describe('multi-factor authentication, TOTP, QR, and unlock visibility', () => {
     await setPattern('0-1-2-5')
     expect(activeUnlockMethods(undefined, { biometricSupported: false })).toEqual(['pin', 'pattern'])
 
-    // Enable Google Authenticator -> backup codes work strictly once
+    // Enable Microsoft Authenticator -> backup codes work strictly once; NEVER shown as a login tab
     const secret = generateTotpSecret(20)
-    const backupCodes = await enableTotp(secret, 'user@example.com')
+    const backupCodes = await enableTotp(secret, 'user@example.com', 'microsoft')
     expect(isTotpActive()).toBe(true)
+    expect(getTotpProvider()).toBe('microsoft')
+    expect(getTotpProviderLabel(getTotpProvider())).toBe('Microsoft Authenticator')
     expect(backupCodes).toHaveLength(8)
-    expect(activeUnlockMethods(undefined, { biometricSupported: false })).toEqual(['pin', 'pattern', 'totp'])
+    expect(activeUnlockMethods(undefined, { biometricSupported: false })).toEqual(['pin', 'pattern'])
+
+    // Switching provider label to Google Authenticator preserves active TOTP recovery
+    setTotpProvider('google')
+    expect(getTotpProvider()).toBe('google')
+    expect(getTotpProviderLabel(getTotpProvider())).toBe('Google Authenticator')
 
     const firstUse = await verifyTotpOrBackup(backupCodes[0]!)
     expect(firstUse).toEqual({ ok: true, usedBackup: true })

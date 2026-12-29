@@ -301,51 +301,80 @@ function purposeLabelFa(purpose: OtpPurpose): string {
     case 'reset':
       return 'بازیابی رمز عبور'
     case 'verify_contact':
-      return 'تأیید ایمیل / شماره موبایل'
+      return 'تأیید ایمیل بازیابی'
     default:
-      return 'ورود امن'
+      return 'تأیید امنیت حساب'
   }
 }
 
-async function deliverEmailOtp(to: string, code: string, purpose: OtpPurpose): Promise<void> {
+function toAsciiDigits(value: string): string {
+  return value
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/\D/g, '')
+}
+
+async function deliverEmailOtp(to: string, rawCode: string, purpose: OtpPurpose): Promise<void> {
+  const code = toAsciiDigits(rawCode)
   const label = purposeLabelFa(purpose)
-  const subject = `کد تأیید ${label} در حساب‌یار: ${code}`
+  const subject = `کد ${label} حساب‌یار: ${code}`
   const textBody = [
-    `سلام کاربر گرامی حساب‌یار،`,
+    'سلام کاربر گرامی حساب‌یار،',
     '',
-    `کد یک‌بارمصرف شما برای ${label}:`,
-    `${code}`,
+    `درخواست ${label} برای حساب کاربری شما ثبت شد.`,
+    `کد یک‌بارمصرف شما (با اعداد انگلیسی):`,
     '',
-    `این کد تا ۵ دقیقه معتبر است. لطفاً آن را در اختیار هیچ فردی قرار ندهید.`,
-    `اگر این درخواست توسط شما نبوده است، این ایمیل را نادیده بگیرید.`,
+    `    ${code}`,
     '',
-    `پشتیبانی حساب‌یار: ${SUPPORT_SENDER_EMAIL}`,
+    'این کد فقط تا ۵ دقیقه معتبر است و تنها یک‌بار قابل استفاده خواهد بود.',
+    'لطفاً این کد را در اختیار هیچ فرد دیگری قرار ندهید.',
+    'اگر این درخواست توسط شما انجام نشده است، می‌توانید این ایمیل را نادیده بگیرید.',
+    '',
+    `با احترام،`,
+    `تیم پشتیبانی حساب‌یار`,
+    `${SUPPORT_SENDER_EMAIL}`,
   ].join('\n')
 
   const htmlBody = `<!doctype html>
 <html lang="fa" dir="rtl">
-<body style="margin:0;padding:24px;background:#f4f7fb;font-family:Tahoma,Arial,sans-serif;color:#0f172a;direction:rtl;text-align:right">
-  <div style="max-width:460px;margin:0 auto;background:#ffffff;border-radius:18px;border:1px solid #e2e8f0;overflow:hidden">
-    <div style="background:linear-gradient(155deg,#16656f,#0e4f58);padding:20px 24px;color:#ffffff">
-      <div style="font-size:19px;font-weight:800">حساب‌یار</div>
-      <div style="font-size:12px;opacity:.85;margin-top:4px">${label}</div>
-    </div>
-    <div style="padding:24px">
-      <p style="margin:0 0 14px;font-size:14px;line-height:1.8">
-        برای تکمیل <strong>${label}</strong>، کد تأیید ۶ رقمی زیر را در برنامه وارد کنید:
-      </p>
-      <div style="background:#f0fdfa;border:1.5px solid #0d9488;border-radius:14px;padding:16px;text-align:center;font-size:28px;font-weight:800;letter-spacing:8px;color:#0e4f58;direction:ltr">
-        ${code}
-      </div>
-      <p style="margin:16px 0 0;font-size:12px;color:#64748b;line-height:1.8">
-        این کد فقط تا <strong>۵ دقیقه</strong> معتبر است. هرگز آن را با دیگران به اشتراک نگذارید.
-      </p>
-      <hr style="border:none;border-top:1px solid #e2e8f0;margin:18px 0" />
-      <p style="margin:0;font-size:11px;color:#94a3b8">
-        ارسال شده از پشتیبانی رسمی حساب‌یار: <span dir="ltr">${SUPPORT_SENDER_EMAIL}</span>
-      </p>
-    </div>
-  </div>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>${subject}</title>
+</head>
+<body style="margin:0;padding:24px 12px;background:#eef3f7;font-family:Tahoma,Arial,sans-serif;color:#0f172a;direction:rtl;text-align:right">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:20px;border:1px solid #dce5ec;overflow:hidden">
+    <tr>
+      <td style="background:linear-gradient(155deg,#16656f,#0b444c);padding:26px 28px;color:#ffffff">
+        <div style="font-size:22px;font-weight:800;letter-spacing:-0.3px">حساب‌یار</div>
+        <div style="font-size:13px;opacity:.9;margin-top:6px">سامانه مدیریت مالی شخصی · ${label}</div>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:28px">
+        <p style="margin:0 0 12px;font-size:15px;font-weight:700;color:#0f172a">
+          سلام کاربر گرامی،
+        </p>
+        <p style="margin:0 0 20px;font-size:13.5px;line-height:1.9;color:#334155">
+          درخواست <strong>${label}</strong> برای حساب کاربری شما در <strong>حساب‌یار</strong> ثبت شده است. لطفاً کد ۶ رقمی زیر را در صفحه برنامه وارد کنید:
+        </p>
+        <div style="background:#f0fdfa;border:2px solid #0d9488;border-radius:16px;padding:18px 14px;text-align:center">
+          <span lang="en" dir="ltr" style="display:inline-block;font-family:'Courier New',Consolas,monospace;font-size:32px;font-weight:800;letter-spacing:10px;padding-left:10px;color:#0b444c;font-variant-numeric:lining-nums tabular-nums">${code}</span>
+        </div>
+        <p style="margin:18px 0 0;font-size:12.5px;color:#475569;line-height:1.9">
+          ⏱ این کد تنها تا <strong>۵ دقیقه</strong> معتبر و یک‌بارمصرف است.
+        </p>
+        <div style="margin-top:16px;padding:12px 14px;background:#fef2f2;border:1px solid #fecaca;border-radius:12px;font-size:12px;line-height:1.8;color:#991b1b">
+          برای امنیت حساب خود، این کد را در اختیار هیچ فردی قرار ندهید. اگر این درخواست از طرف شما نبوده است، این پیام را نادیده بگیرید.
+        </div>
+        <hr style="border:none;border-top:1px solid #e2e8f0;margin:22px 0 16px" />
+        <p style="margin:0;font-size:11.5px;color:#64748b;line-height:1.8">
+          ارسال‌شده از ایمیل رسمی پشتیبانی حساب‌یار:<br />
+          <a href="mailto:${SUPPORT_SENDER_EMAIL}" dir="ltr" style="color:#0e4f58;font-weight:700;text-decoration:none">${SUPPORT_SENDER_EMAIL}</a>
+        </p>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`
 
