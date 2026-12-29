@@ -229,7 +229,10 @@ function persianAuthError(message: string) {
 
 export async function requestPasswordReset(email: string) {
   const cfg = supabaseConfig()
-  const redirect = 'https://sma12125-it.github.io/hesabyar/'
+  const redirect =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `${window.location.origin}${window.location.pathname || '/'}`
+      : 'https://sma12125-it.github.io/hesabyar/'
   const res = await fetch(`${cfg.url}/auth/v1/recover`, {
     method: 'POST',
     headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },

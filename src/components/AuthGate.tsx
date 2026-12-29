@@ -1342,14 +1342,14 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
                         </span>
                       </button>
 
-                      {recoveryChannel === 'email' ? (
+                      {recoveryChannel === 'email' && !(deliveryStatus?.emailConfigured && deliveryStatus?.cloudAdminConfigured) ? (
                         <button
                           className="auth-text-btn"
                           type="button"
                           disabled={busy || !email.includes('@')}
                           onClick={() => void sendSupabaseResetLink()}
                         >
-                          ارسال لینک بازیابی ابری به ایمیل
+                          ارسال لینک بازیابی جایگزین به ایمیل
                         </button>
                       ) : null}
 

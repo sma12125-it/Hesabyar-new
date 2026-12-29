@@ -151,6 +151,12 @@ function encodeMimeHeader(text: string): string {
   return `=?UTF-8?B?${Buffer.from(text, 'utf8').toString('base64')}?=`
 }
 
+/** Wrap Base64 payload to 76-character lines per RFC 2045 / RFC 5321 */
+function encodeBase64Wrapped(content: string): string {
+  const b64 = Buffer.from(content, 'utf8').toString('base64')
+  return b64.replace(/(.{76})/g, '$1\r\n')
+}
+
 /** Minimal strict RFC 5321 SMTP-over-TLS sender (port 465) with zero external packages */
 async function sendSmtpEmail(to: string, subject: string, htmlBody: string, textBody: string): Promise<void> {
   const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim()
@@ -183,13 +189,13 @@ async function sendSmtpEmail(to: string, subject: string, htmlBody: string, text
     'Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: base64',
     '',
-    Buffer.from(textBody, 'utf8').toString('base64'),
+    Buffer.from(textBody, 'utf8').length > 0 ? encodeBase64Wrapped(textBody) : '',
     '',
     `--${boundary}`,
     'Content-Type: text/html; charset="UTF-8"',
     'Content-Transfer-Encoding: base64',
     '',
-    Buffer.from(htmlBody, 'utf8').toString('base64'),
+    encodeBase64Wrapped(htmlBody),
     '',
     `--${boundary}--`,
     '.',
@@ -273,11 +279,14 @@ async function sendSmtpEmail(to: string, subject: string, htmlBody: string, text
           sendLine('DATA')
         } else if (step === 7 && code === 354) {
           step = 8
-          socket.write(`${mimeMessage}\r\n`)
+          socket.write(mimeMessage)
         } else if (step === 8 && code === 250) {
           step = 9
           sendLine('QUIT')
           finish()
+          return
+        } else if (step < 9) {
+          finish(new Error(`پاسخ غیرمنتظره سرور ایمیل (${code})`))
           return
         }
       }

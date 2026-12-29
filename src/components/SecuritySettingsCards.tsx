@@ -73,17 +73,33 @@ export function SecuritySettingsCards({
 
   // Recovery contact verification state
   const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus | null>(null)
+  const [deliveryStatusFailed, setDeliveryStatusFailed] = useState(false)
   const [contactChannel, setContactChannel] = useState<OtpChannel>('email')
   const [contactValue, setContactValue] = useState(() => accountEmail || lock.verifiedEmail || '')
   const [contactOtpSentTo, setContactOtpSentTo] = useState<string | null>(null)
   const [contactOtpCode, setContactOtpCode] = useState('')
   const [contactBusy, setContactBusy] = useState(false)
+  const [contactCooldown, setContactCooldown] = useState(0)
+  const [contactFeedback, setContactFeedback] = useState<{ kind: 'info' | 'error'; text: string } | null>(null)
 
   const smsEnabled = Boolean(deliveryStatus?.smsConfigured)
 
   useEffect(() => {
-    void fetchDeliveryStatus().then((st) => setDeliveryStatus(st))
+    void fetchDeliveryStatus().then((st) => {
+      if (st) {
+        setDeliveryStatus(st)
+        setDeliveryStatusFailed(false)
+      } else {
+        setDeliveryStatusFailed(true)
+      }
+    })
   }, [])
+
+  useEffect(() => {
+    if (contactCooldown <= 0) return
+    const id = window.setTimeout(() => setContactCooldown((c) => Math.max(0, c - 1)), 1000)
+    return () => window.clearTimeout(id)
+  }, [contactCooldown])
 
   useEffect(() => {
     if (!smsEnabled && contactChannel === 'sms') {
@@ -235,34 +251,43 @@ export function SecuritySettingsCards({
 
   async function handleSendContactOtp() {
     onInfo(null)
+    setContactFeedback(null)
     const raw = contactValue.trim()
     if (contactChannel === 'email' && !raw.includes('@')) {
-      onInfo('نشانی ایمیل معتبر وارد کنید.')
+      const msg = 'نشانی ایمیل معتبر وارد کنید.'
+      setContactFeedback({ kind: 'error', text: msg })
+      onInfo(msg)
       return
     }
     if (contactChannel === 'sms' && !normalizeIranPhoneClient(raw)) {
-      onInfo('شماره موبایل معتبر وارد کنید (مثال: 09123456789).')
+      const msg = 'شماره موبایل معتبر وارد کنید (مثال: 09123456789).'
+      setContactFeedback({ kind: 'error', text: msg })
+      onInfo(msg)
       return
     }
     setContactBusy(true)
     try {
       const res = await sendOtpCode({ channel: contactChannel, purpose: 'verify_contact', destination: raw })
       if (!res.ok) {
+        setContactFeedback({ kind: 'error', text: res.error })
         onInfo(res.error)
         return
       }
       setContactOtpSentTo(res.maskedDestination)
-      onInfo(
+      setContactCooldown(res.resendAfterSec)
+      const msg =
         contactChannel === 'email'
-          ? `کد تأیید از ${SUPPORT_SENDER_EMAIL} به ${res.maskedDestination} ارسال شد.`
-          : `کد تأیید پیامکی به ${res.maskedDestination} ارسال شد.`,
-      )
+          ? `کد تأیید از ${SUPPORT_SENDER_EMAIL} به ${res.maskedDestination} ارسال شد. لطفاً صندوق ورودی یا پوشه Spam را بررسی کنید.`
+          : `کد تأیید پیامکی به ${res.maskedDestination} ارسال شد.`
+      setContactFeedback({ kind: 'info', text: msg })
+      onInfo(msg)
     } finally {
       setContactBusy(false)
     }
   }
 
   async function handleVerifyContactOtp() {
+    setContactFeedback(null)
     setContactBusy(true)
     try {
       const res = await verifyOtpCode({
@@ -272,6 +297,7 @@ export function SecuritySettingsCards({
         code: normalizeDigits(contactOtpCode),
       })
       if (!res.ok) {
+        setContactFeedback({ kind: 'error', text: res.error })
         onInfo(res.error)
         return
       }
@@ -279,8 +305,10 @@ export function SecuritySettingsCards({
       onLockChange(loadLock())
       setContactOtpSentTo(null)
       setContactOtpCode('')
-      setContactValue('')
-      onInfo(contactChannel === 'email' ? 'ایمیل بازیابی با موفقیت تأیید و ثبت شد.' : 'شماره موبایل بازیابی با موفقیت تأیید و ثبت شد.')
+      setContactCooldown(0)
+      const msg = contactChannel === 'email' ? 'ایمیل بازیابی با موفقیت تأیید و ثبت شد.' : 'شماره موبایل بازیابی با موفقیت تأیید و ثبت شد.'
+      setContactFeedback({ kind: 'info', text: msg })
+      onInfo(msg)
       notifyUser('اطلاعات بازیابی تأیید شد')
     } finally {
       setContactBusy(false)
@@ -687,11 +715,15 @@ export function SecuritySettingsCards({
         {deliveryStatus ? (
           <div className="sec-chip-row" style={{ marginBottom: 10 }}>
             <span className={`badge ${deliveryStatus.emailConfigured ? 'ok' : 'pending'}`}>
-              {deliveryStatus.emailConfigured ? '✓ ارسال ایمیل آماده است' : 'ارسال ایمیل: در انتظار تنظیم SMTP_PASS'}
+              {deliveryStatus.emailConfigured ? '✓ ارسال ایمیل آماده است' : 'ارسال ایمیل: در انتظار تنظیم سرور'}
             </span>
             <span className={`badge ${deliveryStatus.cloudAdminConfigured ? 'ok' : 'pending'}`}>
               {deliveryStatus.cloudAdminConfigured ? '✓ تغییر مستقیم رمز ابری آماده است' : 'تغییر مستقیم رمز ابری: در انتظار کلید سرور'}
             </span>
+          </div>
+        ) : deliveryStatusFailed ? (
+          <div className="auth-alert is-warn" style={{ marginBottom: 10 }}>
+            <span>ارتباط با سرور ارسال کد برقرار نشد. مطمئن شوید برنامه را از آدرس اصلی سرور باز کرده‌اید.</span>
           </div>
         ) : null}
 
@@ -735,11 +767,22 @@ export function SecuritySettingsCards({
           </div>
         ) : null}
 
+        {contactFeedback ? (
+          <div
+            className={`auth-alert ${contactFeedback.kind === 'error' ? 'is-error' : 'is-info'}`}
+            style={{ marginTop: 10 }}
+            role={contactFeedback.kind === 'error' ? 'alert' : undefined}
+          >
+            <span>{contactFeedback.text}</span>
+          </div>
+        ) : null}
+
         <div className="field-stack" style={{ marginTop: 10 }}>
           <input
             className="field-input"
             type={contactChannel === 'email' ? 'email' : 'tel'}
             dir="ltr"
+            disabled={Boolean(contactOtpSentTo)}
             placeholder={contactChannel === 'email' ? 'example@gmail.com' : '09123456789'}
             value={contactValue}
             onChange={(e) =>
@@ -752,11 +795,17 @@ export function SecuritySettingsCards({
             <button
               type="button"
               className="cta-confirm"
-              disabled={contactBusy}
+              disabled={contactBusy || contactCooldown > 0}
               style={{ height: 40 }}
               onClick={() => void handleSendContactOtp()}
             >
-              {contactBusy ? 'در حال ارسال…' : contactChannel === 'email' ? 'ارسال کد به ایمیل' : 'ارسال کد پیامکی'}
+              {contactBusy
+                ? 'در حال ارسال…'
+                : contactCooldown > 0
+                  ? `ارسال مجدد (${contactCooldown}ث)`
+                  : contactChannel === 'email'
+                    ? 'ارسال کد به ایمیل'
+                    : 'ارسال کد پیامکی'}
             </button>
           ) : (
             <>
@@ -779,6 +828,29 @@ export function SecuritySettingsCards({
               >
                 {contactBusy ? 'در حال تأیید…' : 'تأیید و ثبت نهایی'}
               </button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="home-pill ghost"
+                  disabled={contactBusy || contactCooldown > 0}
+                  style={{ flex: 1, height: 36, justifyContent: 'center' }}
+                  onClick={() => void handleSendContactOtp()}
+                >
+                  {contactCooldown > 0 ? `ارسال مجدد (${contactCooldown}ث)` : 'ارسال مجدد کد'}
+                </button>
+                <button
+                  type="button"
+                  className="home-pill ghost"
+                  style={{ height: 36, padding: '0 14px' }}
+                  onClick={() => {
+                    setContactOtpSentTo(null)
+                    setContactOtpCode('')
+                    setContactFeedback(null)
+                  }}
+                >
+                  تغییر ایمیل
+                </button>
+              </div>
             </>
           )}
         </div>
