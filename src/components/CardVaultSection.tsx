@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BankCardFace } from './BankCardFace'
+import { BankCardFace, formatCardBankLabel } from './BankCardFace'
 import { CardLegacySyncBanner } from './CardLegacySyncBanner'
 import { useExtras } from '../store/Extras'
 import type { AccountClassification } from '../types'
@@ -57,7 +57,7 @@ export function CardVaultSection({
                           kind: 'card',
                           item: {
                             id: card.id,
-                            name: card.bankName || 'کارت بانکی',
+                            name: formatCardBankLabel(card.bankName, card.title) || 'کارت بانکی',
                             bankName: card.bankName,
                             pan: card.pan,
                             accountNumber: card.accountNumber,

@@ -9,6 +9,7 @@ import { notifyUser } from '../lib/sync'
 import { getStableUserId, removeSharedUser } from '../lib/userShare'
 import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
+import { formatCardBankLabel } from './BankCardFace'
 import type { Account, BankCard, Cheque, DebtLoan, InstallmentItem, InstallmentPlan, ShareAssetKind } from '../types'
 
 export interface SharedAssetDetailSheetProps {
@@ -47,7 +48,7 @@ export function SharedAssetDetailSheet({
   const headerMeta = KIND_HEADER_META[kind] ?? KIND_HEADER_META.account
   const title =
     kind === 'card'
-      ? card?.bankName || headerMeta.fallbackTitle
+      ? (card ? formatCardBankLabel(card.bankName, card.title) : '') || headerMeta.fallbackTitle
       : kind === 'account'
         ? account?.name || headerMeta.fallbackTitle
         : kind === 'installment'
@@ -254,7 +255,7 @@ export function SharedAssetDetailSheet({
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 12, color: 'var(--hy-text-secondary)' }}>بانک صادرکننده</span>
-                <span style={{ fontSize: 13, fontWeight: 700 }}>{card.bankName}</span>
+                <span style={{ fontSize: 13, fontWeight: 700 }}>{formatCardBankLabel(card.bankName, card.title)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 12, color: 'var(--hy-text-secondary)' }}>صاحب کارت</span>

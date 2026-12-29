@@ -48,47 +48,55 @@ authRouter.get('/delivery-status', (_req: Request, res: Response) => {
  * Sends a 6-digit CSPRNG one-time verification code via real SMTP email or configured SMS provider.
  */
 authRouter.post('/otp/send', async (req: Request, res: Response) => {
-  const parsed = sendOtpSchema.safeParse(req.body)
-  if (!parsed.success) {
-    res.status(400).json({
-      success: false,
-      code: 'INVALID_INPUT',
-      error: 'اطلاعات ارسال کد تأیید نامعتبر است.',
+  try {
+    const parsed = sendOtpSchema.safeParse(req.body)
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        code: 'INVALID_INPUT',
+        error: 'اطلاعات ارسال کد تأیید نامعتبر است.',
+      })
+      return
+    }
+
+    const rate = enforceIpRateLimit(getClientIp(req))
+    if (!rate.allowed) {
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        error: `تعداد درخواست‌ها بیش از حد مجاز است. لطفاً ${rate.retryAfterSec ?? 60} ثانیه دیگر تلاش کنید.`,
+      })
+      return
+    }
+
+    const result = await sendOtpChallenge({
+      channel: parsed.data.channel,
+      purpose: parsed.data.purpose,
+      rawDestination: parsed.data.destination,
     })
-    return
-  }
 
-  const rate = enforceIpRateLimit(getClientIp(req))
-  if (!rate.allowed) {
-    res.status(429).json({
-      success: false,
-      code: 'RATE_LIMITED',
-      error: `تعداد درخواست‌ها بیش از حد مجاز است. لطفاً ${rate.retryAfterSec ?? 60} ثانیه دیگر تلاش کنید.`,
+    if (!result.ok) {
+      res.status(result.status).json({
+        success: false,
+        code: result.code,
+        error: result.error,
+      })
+      return
+    }
+
+    res.json({
+      success: true,
+      maskedDestination: result.maskedDestination,
+      expiresInSec: result.expiresInSec,
+      resendAfterSec: result.resendAfterSec,
     })
-    return
-  }
-
-  const result = await sendOtpChallenge({
-    channel: parsed.data.channel,
-    purpose: parsed.data.purpose,
-    rawDestination: parsed.data.destination,
-  })
-
-  if (!result.ok) {
-    res.status(result.status).json({
+  } catch (err) {
+    res.status(500).json({
       success: false,
-      code: result.code,
-      error: result.error,
+      code: 'INTERNAL_ERROR',
+      error: err instanceof Error ? err.message : 'خطای داخلی سرور هنگام ارسال کد تأیید.',
     })
-    return
   }
-
-  res.json({
-    success: true,
-    maskedDestination: result.maskedDestination,
-    expiresInSec: result.expiresInSec,
-    resendAfterSec: result.resendAfterSec,
-  })
 })
 
 /**
@@ -96,37 +104,45 @@ authRouter.post('/otp/send', async (req: Request, res: Response) => {
  * Verifies a 6-digit OTP code in constant time and issues a single-use HMAC verification token.
  */
 authRouter.post('/otp/verify', (req: Request, res: Response) => {
-  const parsed = verifyOtpSchema.safeParse(req.body)
-  if (!parsed.success) {
-    res.status(400).json({
-      success: false,
-      code: 'INVALID_INPUT',
-      error: 'کد تأیید یا مشخصات مقصد نامعتبر است.',
+  try {
+    const parsed = verifyOtpSchema.safeParse(req.body)
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        code: 'INVALID_INPUT',
+        error: 'کد تأیید یا مشخصات مقصد نامعتبر است.',
+      })
+      return
+    }
+
+    const result = verifyOtpChallenge({
+      channel: parsed.data.channel,
+      purpose: parsed.data.purpose,
+      rawDestination: parsed.data.destination,
+      rawCode: parsed.data.code,
     })
-    return
-  }
 
-  const result = verifyOtpChallenge({
-    channel: parsed.data.channel,
-    purpose: parsed.data.purpose,
-    rawDestination: parsed.data.destination,
-    rawCode: parsed.data.code,
-  })
+    if (!result.ok) {
+      res.status(result.status).json({
+        success: false,
+        code: result.code,
+        error: result.error,
+      })
+      return
+    }
 
-  if (!result.ok) {
-    res.status(result.status).json({
-      success: false,
-      code: result.code,
-      error: result.error,
+    res.json({
+      success: true,
+      verificationToken: result.verificationToken,
+      destination: result.destination,
     })
-    return
+  } catch {
+    res.status(500).json({
+      success: false,
+      code: 'INTERNAL_ERROR',
+      error: 'خطای داخلی سرور هنگام بررسی کد تأیید.',
+    })
   }
-
-  res.json({
-    success: true,
-    verificationToken: result.verificationToken,
-    destination: result.destination,
-  })
 })
 
 /**
@@ -134,46 +150,54 @@ authRouter.post('/otp/verify', (req: Request, res: Response) => {
  * Resets a user's cloud password using a single-use server-verified OTP token.
  */
 authRouter.post('/password/reset-with-otp', async (req: Request, res: Response) => {
-  const parsed = resetWithOtpSchema.safeParse(req.body)
-  if (!parsed.success) {
-    res.status(400).json({
-      success: false,
-      code: 'INVALID_INPUT',
-      error: 'توکن تأیید یا رمز عبور جدید (حداقل ۶ حرف) نامعتبر است.',
-    })
-    return
-  }
+  try {
+    const parsed = resetWithOtpSchema.safeParse(req.body)
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        code: 'INVALID_INPUT',
+        error: 'توکن تأیید یا رمز عبور جدید (حداقل ۶ حرف) نامعتبر است.',
+      })
+      return
+    }
 
-  const claims = consumeVerificationToken(parsed.data.verificationToken, 'reset')
-  if (!claims) {
-    res.status(401).json({
-      success: false,
-      code: 'INVALID_TOKEN',
-      error: 'تأیید هویت منقضی یا نامعتبر است. دوباره کد دریافت کنید.',
-    })
-    return
-  }
+    const claims = consumeVerificationToken(parsed.data.verificationToken, 'reset')
+    if (!claims) {
+      res.status(401).json({
+        success: false,
+        code: 'INVALID_TOKEN',
+        error: 'تأیید هویت منقضی یا نامعتبر است. دوباره کد دریافت کنید.',
+      })
+      return
+    }
 
-  const result = await resetSupabasePasswordAsAdmin(
-    claims.destination,
-    claims.channel,
-    parsed.data.newPassword,
-  )
+    const result = await resetSupabasePasswordAsAdmin(
+      claims.destination,
+      claims.channel,
+      parsed.data.newPassword,
+    )
 
-  if (!result.ok) {
-    res.status(result.status).json({
-      success: false,
-      code: result.status === 503 ? 'CLOUD_ADMIN_NOT_CONFIGURED' : 'RESET_FAILED',
-      error: result.error,
-      verifiedDestination: claims.destination,
+    if (!result.ok) {
+      res.status(result.status).json({
+        success: false,
+        code: result.status === 503 ? 'CLOUD_ADMIN_NOT_CONFIGURED' : 'RESET_FAILED',
+        error: result.error,
+        verifiedDestination: claims.destination,
+        channel: claims.channel,
+      })
+      return
+    }
+
+    res.json({
+      success: true,
+      destination: claims.destination,
       channel: claims.channel,
     })
-    return
+  } catch {
+    res.status(500).json({
+      success: false,
+      code: 'INTERNAL_ERROR',
+      error: 'خطای داخلی سرور هنگام تغییر رمز عبور.',
+    })
   }
-
-  res.json({
-    success: true,
-    destination: claims.destination,
-    channel: claims.channel,
-  })
 })

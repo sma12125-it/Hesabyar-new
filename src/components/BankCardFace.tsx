@@ -23,6 +23,13 @@ export function formatPan(pan: string, revealed: boolean): string {
   return digits.replace(/(\d{4})(?=\d)/g, '$1 ').trim()
 }
 
+export function formatCardBankLabel(bankName: string, title?: string): string {
+  const cleanBank = (bankName || '').trim()
+  const cleanTitle = (title || '').trim()
+  if (!cleanTitle) return cleanBank
+  return cleanBank ? `${cleanBank} (${cleanTitle})` : `(${cleanTitle})`
+}
+
 export function BankCardFace({ card, revealed = false }: { card: BankCard; revealed?: boolean }) {
   const classLabel =
     card.classification === 'credit'
@@ -31,12 +38,13 @@ export function BankCardFace({ card, revealed = false }: { card: BankCard; revea
         ? 'سرمایه'
         : 'نقدی'
   const logoSrc = resolveBankLogoUrl(card.bankName)
+  const bankLabel = formatCardBankLabel(card.bankName, card.title)
 
   return (
     <article
       className="plastic-card"
       style={card.color ? { background: card.color } : undefined}
-      aria-label={`کارت ${card.bankName}`}
+      aria-label={`کارت ${bankLabel}`}
     >
       <div className="plastic-top">
         <div className="plastic-bank-id">
@@ -45,7 +53,7 @@ export function BankCardFace({ card, revealed = false }: { card: BankCard; revea
               <img src={logoSrc} alt="" className="bank-logo-img" />
             </span>
           ) : null}
-          <span className="plastic-bank-name">{card.bankName}</span>
+          <span className="plastic-bank-name">{bankLabel}</span>
           <span className="plastic-class-pill">{classLabel}</span>
         </div>
         <span className="plastic-brand">حساب‌یار</span>

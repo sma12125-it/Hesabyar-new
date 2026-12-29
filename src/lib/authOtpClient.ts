@@ -54,6 +54,15 @@ export interface OtpErrorResponse {
   error: string
 }
 
+function describeHttpFailure(res: Response, json: Record<string, unknown>, fallback: string): string {
+  if (typeof json.error === 'string' && json.error.trim()) return json.error
+  const ctype = (res.headers.get('content-type') || '').toLowerCase()
+  if (res.status === 404 || res.status === 405 || !ctype.includes('application/json')) {
+    return `سرویس ارسال کد روی این آدرس در دسترس نیست (کد ${res.status}). لطفاً برنامه را از آدرس اصلی سرور باز کنید.`
+  }
+  return `${fallback} (کد ${res.status})`
+}
+
 export async function sendOtpCode(input: {
   channel: OtpChannel
   purpose: OtpPurpose
@@ -69,8 +78,8 @@ export async function sendOtpCode(input: {
     if (!res.ok || json.success !== true) {
       return {
         ok: false,
-        code: typeof json.code === 'string' ? json.code : 'REQUEST_FAILED',
-        error: typeof json.error === 'string' ? json.error : 'ارسال کد تأیید انجام نشد.',
+        code: typeof json.code === 'string' ? json.code : `HTTP_${res.status}`,
+        error: describeHttpFailure(res, json, 'ارسال کد تأیید انجام نشد'),
       }
     }
     return {
@@ -104,8 +113,8 @@ export async function verifyOtpCode(input: {
     if (!res.ok || json.success !== true || typeof json.verificationToken !== 'string') {
       return {
         ok: false,
-        code: typeof json.code === 'string' ? json.code : 'VERIFY_FAILED',
-        error: typeof json.error === 'string' ? json.error : 'کد تأیید نادرست یا منقضی است.',
+        code: typeof json.code === 'string' ? json.code : `HTTP_${res.status}`,
+        error: describeHttpFailure(res, json, 'کد تأیید نادرست یا منقضی است'),
       }
     }
     return {
@@ -136,8 +145,8 @@ export async function resetPasswordWithVerifiedOtp(input: {
     if (!res.ok || json.success !== true) {
       return {
         ok: false,
-        code: typeof json.code === 'string' ? json.code : 'RESET_FAILED',
-        error: typeof json.error === 'string' ? json.error : 'بازنشانی رمز عبور انجام نشد.',
+        code: typeof json.code === 'string' ? json.code : `HTTP_${res.status}`,
+        error: describeHttpFailure(res, json, 'بازنشانی رمز عبور انجام نشد'),
       }
     }
     return { ok: true }

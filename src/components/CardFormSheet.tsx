@@ -5,7 +5,7 @@ import { digitsOnly, toFaDigits } from '../lib/money'
 import { notifyUser } from '../lib/sync'
 import { useExtras } from '../store/Extras'
 import { detectBankFromPan } from '../lib/bankDetector'
-import { BankCardFace } from './BankCardFace'
+import { BankCardFace, formatCardBankLabel } from './BankCardFace'
 import { WindowPopup } from './WindowPopup'
 import type { AccountClassification, BankCard } from '../types'
 
@@ -106,6 +106,7 @@ export function CardFormSheet({
   const known = card ? IRAN_BANKS.includes(card.bankName) : true
   const [bankChoice, setBankChoice] = useState(card ? (known ? card.bankName : 'سایر') : IRAN_BANKS[0]!)
   const [customBank, setCustomBank] = useState(card && !known ? card.bankName : '')
+  const [title, setTitle] = useState(card?.title ?? '')
   const [holder, setHolder] = useState(card?.holder ?? '')
   const [pan, setPan] = useState(card ? groupPan(card.pan) : '')
   const [accountNumber, setAccountNumber] = useState(card?.accountNumber ?? '')
@@ -159,6 +160,7 @@ export function CardFormSheet({
       await saveCard({
         id: card?.id,
         bankName,
+        title: title.trim() || undefined,
         holder,
         pan: digitsOnly(pan),
         expiry,
@@ -181,6 +183,7 @@ export function CardFormSheet({
   const previewCard: BankCard = {
     id: card?.id ?? 'preview',
     bankName: bankName.trim() || 'نام بانک',
+    title: title.trim() || undefined,
     holder: holder.trim() || 'نام صاحب کارت',
     pan: digitsOnly(pan).padEnd(16, '•'),
     expiry: `${month}/${year}`,
@@ -193,10 +196,13 @@ export function CardFormSheet({
     createdAt: card?.createdAt ?? 0,
   }
 
+  const popupSubtitleBase = bankChoice !== 'سایر' ? bankChoice : bankName.trim()
+  const popupSubtitle = popupSubtitleBase ? formatCardBankLabel(popupSubtitleBase, title) : title.trim() || undefined
+
   return (
     <WindowPopup
       title={card ? 'ویرایش کارت بانکی' : 'کارت بانکی جدید'}
-      subtitle={bankChoice !== 'سایر' ? bankChoice : bankName || undefined}
+      subtitle={popupSubtitle}
       icon="card"
       iconNode={
         <span className="qe-head-badge is-income" aria-hidden="true">
@@ -302,6 +308,25 @@ export function CardFormSheet({
               </div>
             </div>
           ) : null}
+
+          <div className="qe-row is-input">
+            <span className="qe-row-ico tone-emerald" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </span>
+            <div className="qe-row-body">
+              <label className="qe-row-label" htmlFor="cf-title">عنوان (اختیاری)</label>
+              <input
+                id="cf-title"
+                className="qe-note-input"
+                placeholder="مثال: حقوق، پس‌انداز، منزل…"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </div>
+          </div>
 
           <div className="qe-row is-input">
             <span className="qe-row-ico tone-slate" aria-hidden="true">

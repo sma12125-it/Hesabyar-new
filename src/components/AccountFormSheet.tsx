@@ -4,7 +4,7 @@ import { notifyUser } from '../lib/sync'
 import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
 import { AmountField } from './AmountField'
-import { BankCardFace } from './BankCardFace'
+import { BankCardFace, formatCardBankLabel } from './BankCardFace'
 import { WindowPopup } from './WindowPopup'
 import type { Account, AccountClassification, AccountType, BankCard } from '../types'
 
@@ -118,7 +118,7 @@ export function AccountFormSheet({
         }
       } else {
         const created = await createAccount({
-          name: picked ? `${picked.bankName} ${picked.pan.slice(-4)}` : name,
+          name: picked ? `${formatCardBankLabel(picked.bankName, picked.title)} ${picked.pan.slice(-4)}` : name,
           type: picked ? 'bank' : type,
           classification: picked?.classification ?? classification,
           accountNumber: picked?.accountNumber ?? accountNumber,
@@ -237,7 +237,7 @@ export function AccountFormSheet({
                       setClassification(card.classification ?? 'cash')
                       setAccountNumber(card.accountNumber ?? '')
                       setSmsSendersInput(card.smsSenders?.join('، ') ?? '')
-                      setName(`${card.bankName} ${card.pan.slice(-4)}`)
+                      setName(`${formatCardBankLabel(card.bankName, card.title)} ${card.pan.slice(-4)}`)
                     }}
                   >
                     <div className="af-card-pick-face">
@@ -436,7 +436,7 @@ export function AccountFormSheet({
                             <option value="">بدون کارت متصل</option>
                             {selectableCardsForEdit.map((card) => {
                               const last4 = card.pan ? card.pan.replace(/\D/g, '').slice(-4) : ''
-                              const label = card.bankName || card.holder || 'کارت بانکی'
+                              const label = formatCardBankLabel(card.bankName, card.title) || card.holder || 'کارت بانکی'
                               return (
                                 <option key={card.id} value={card.id}>
                                   {label}

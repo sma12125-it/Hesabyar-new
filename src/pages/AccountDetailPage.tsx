@@ -16,6 +16,7 @@ import { PocketFormSheet } from '../components/PocketFormSheet'
 import { PocketTransferSheet } from '../components/PocketTransferSheet'
 import { SwipeRow } from '../components/SwipeRow'
 import { isIncomingSharedAsset } from '../lib/userShare'
+import { formatCardBankLabel } from '../components/BankCardFace'
 import type { Pocket } from '../types'
 
 export function AccountDetailPage({
@@ -438,7 +439,7 @@ export function AccountDetailPage({
               }}
             >
               <div className="acd-card-top">
-                <span className="acd-card-bank">{linkedCard.bankName || account.name}</span>
+                <span className="acd-card-bank">{formatCardBankLabel(linkedCard.bankName, linkedCard.title) || account.name}</span>
                 <span className="acd-card-holder">{linkedCard.holder}</span>
               </div>
               {linkedCard.pan ? (

@@ -6,7 +6,7 @@ import { useStore } from '../store/Store'
 import { useExtras } from '../store/Extras'
 import { CardFormSheet } from '../components/CardFormSheet'
 import { AccountRow } from '../components/TxRow'
-import { BankCardFace } from '../components/BankCardFace'
+import { BankCardFace, formatCardBankLabel } from '../components/BankCardFace'
 import { CardLegacySyncBanner } from '../components/CardLegacySyncBanner'
 import {
   fetchIncomingShares,
@@ -867,7 +867,7 @@ export function AccountsPage({
                         <div className="chq-filter-scroll">
                           {tabCardsAll.map((card) => {
                             const checked = cardFilter.ids.includes(card.id)
-                            const label = card.bankName || card.holder || 'کارت بانکی'
+                            const label = formatCardBankLabel(card.bankName, card.title) || card.holder || 'کارت بانکی'
                             const last4 = card.pan ? card.pan.replace(/\D/g, '').slice(-4) : ''
                             return (
                               <label key={card.id} className={`chq-check-item${checked ? ' is-checked' : ''}`}>
@@ -1201,7 +1201,7 @@ export function AccountsPage({
                             style={{ background: card.color || 'linear-gradient(135deg, #0d9488 0%, #0f172a 100%)' }}
                           >
                             <span className="acc-slim-card-handle" aria-hidden="true">⋮⋮</span>
-                            <span className="acc-slim-card-name">{card.bankName || 'کارت بانکی'}</span>
+                            <span className="acc-slim-card-name">{formatCardBankLabel(card.bankName, card.title) || 'کارت بانکی'}</span>
                             <span className="acc-slim-card-meta">
                               {last4 ? `•••• ${last4}` : card.holder || ''}
                             </span>
@@ -1223,7 +1223,7 @@ export function AccountsPage({
                                   }
                                 }}
                                 title="بکشید تا جابه‌جا شود"
-                                aria-label={`جابه‌جایی کارت ${card.bankName || ''}`}
+                                aria-label={`جابه‌جایی کارت ${formatCardBankLabel(card.bankName, card.title)}`}
                               >
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                   <circle cx="9" cy="6" r="1.8" />
@@ -1241,7 +1241,7 @@ export function AccountsPage({
                               role={cardEditingOrder ? undefined : 'button'}
                               tabIndex={cardEditingOrder ? undefined : 0}
                               aria-expanded={cardEditingOrder ? undefined : isMenuOpen}
-                              aria-label={cardEditingOrder ? undefined : `منوی کارت ${card.bankName || ''}`}
+                              aria-label={cardEditingOrder ? undefined : `منوی کارت ${formatCardBankLabel(card.bankName, card.title)}`}
                               onClick={() => {
                                 if (cardEditingOrder || cardDrag.dragState) return
                                 setActiveCardMenuId((prev) => (prev === card.id ? null : card.id))
@@ -1261,7 +1261,7 @@ export function AccountsPage({
                               <div
                                 className="acc-card-pop-menu"
                                 role="menu"
-                                aria-label={`گزینه‌های کارت ${card.bankName || ''}`}
+                                aria-label={`گزینه‌های کارت ${formatCardBankLabel(card.bankName, card.title)}`}
                                 onPointerDown={(e) => e.stopPropagation()}
                                 onClick={(e) => e.stopPropagation()}
                               >
@@ -1348,7 +1348,7 @@ export function AccountsPage({
                                                 kind: 'card',
                                                 item: {
                                                   id: card.id,
-                                                  name: card.bankName || 'کارت بانکی',
+                                                  name: formatCardBankLabel(card.bankName, card.title) || 'کارت بانکی',
                                                   bankName: card.bankName,
                                                   pan: card.pan,
                                                   accountNumber: card.accountNumber,
@@ -1460,7 +1460,7 @@ export function AccountsPage({
                   background: dragged.color || 'linear-gradient(135deg, #0d9488 0%, #0f172a 100%)',
                 }}
               >
-                <span className="acc-drag-ghost-name">{dragged.bankName || 'کارت بانکی'}</span>
+                <span className="acc-drag-ghost-name">{formatCardBankLabel(dragged.bankName, dragged.title) || 'کارت بانکی'}</span>
                 <span className="acc-drag-ghost-bal">{dragged.holder || ''}</span>
               </div>,
               document.body,

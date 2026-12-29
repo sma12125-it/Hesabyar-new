@@ -246,6 +246,8 @@ export type CardMarket = 'gold' | 'stock' | 'crypto' | 'fund' | 'bank' | 'cash' 
 export interface BankCard {
   id: string
   bankName: string
+  /** Optional custom title shown next to the bank name in parentheses. */
+  title?: string
   holder: string
   pan: string
   expiry: string

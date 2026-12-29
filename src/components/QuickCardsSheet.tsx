@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BankCardFace, formatPan, formatSheba } from './BankCardFace'
+import { BankCardFace, formatCardBankLabel, formatPan, formatSheba } from './BankCardFace'
 import { CardLegacySyncBanner } from './CardLegacySyncBanner'
 import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
@@ -62,7 +62,7 @@ async function shareCardText(title: string, text: string, fallbackLabel: string)
 
 function buildPanShareText(card: BankCard): string {
   const lines: string[] = []
-  lines.push(`بانک ${card.bankName}`)
+  lines.push(`بانک ${formatCardBankLabel(card.bankName, card.title)}`)
   if (card.pan) lines.push(`شماره کارت: ${formatPan(card.pan, true)}`)
   if (card.holder) lines.push(`به نام: ${card.holder}`)
   return lines.join('\n')
@@ -70,7 +70,7 @@ function buildPanShareText(card: BankCard): string {
 
 function buildAccountShebaShareText(card: BankCard): string {
   const lines: string[] = []
-  lines.push(`بانک ${card.bankName}`)
+  lines.push(`بانک ${formatCardBankLabel(card.bankName, card.title)}`)
   if (card.sheba) lines.push(`شبا: ${formatSheba(card.sheba)}`)
   if (card.accountNumber) lines.push(`شماره حساب: ${card.accountNumber}`)
   if (card.holder) lines.push(`به نام: ${card.holder}`)
@@ -79,7 +79,7 @@ function buildAccountShebaShareText(card: BankCard): string {
 
 function buildFullCardCopyText(card: BankCard): string {
   const lines: string[] = []
-  lines.push(`بانک ${card.bankName}`)
+  lines.push(`بانک ${formatCardBankLabel(card.bankName, card.title)}`)
   if (card.pan) lines.push(`شماره کارت: ${formatPan(card.pan, true)}`)
   if (card.sheba) lines.push(`شبا: ${formatSheba(card.sheba)}`)
   if (card.accountNumber) lines.push(`شماره حساب: ${card.accountNumber}`)
@@ -192,6 +192,7 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
       const panDigits = (c.pan || '').replace(/\D/g, '')
       return (
         (c.bankName || '').toLowerCase().includes(q) ||
+        (c.title || '').toLowerCase().includes(q) ||
         (c.holder || '').toLowerCase().includes(q) ||
         panDigits.includes(q.replace(/\D/g, '') || '__no_match__') ||
         (c.accountNumber || '').toLowerCase().includes(q)
@@ -404,7 +405,7 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
                                     textOverflow: 'ellipsis',
                                   }}
                                 >
-                                  {card.bankName}
+                                  {formatCardBankLabel(card.bankName, card.title)}
                                 </div>
                                 <div
                                   style={{
@@ -672,7 +673,7 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
                                     role="menuitem"
                                     onClick={() => {
                                       void shareCardText(
-                                        `شماره کارت ${card.bankName}`,
+                                        `شماره کارت ${formatCardBankLabel(card.bankName, card.title)}`,
                                         buildPanShareText(card),
                                         'شماره کارت و نام',
                                       )
@@ -705,7 +706,7 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
                                       role="menuitem"
                                       onClick={() => {
                                         void shareCardText(
-                                          `شماره شبا و حساب ${card.bankName}`,
+                                          `شماره شبا و حساب ${formatCardBankLabel(card.bankName, card.title)}`,
                                           buildAccountShebaShareText(card),
                                           'شماره شبا و حساب',
                                         )
@@ -739,7 +740,7 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
                                     role="menuitem"
                                     onClick={() => {
                                       void shareCardText(
-                                        `مشخصات کارت ${card.bankName}`,
+                                        `مشخصات کارت ${formatCardBankLabel(card.bankName, card.title)}`,
                                         buildFullCardCopyText(card),
                                         'مشخصات کامل کارت',
                                       )
@@ -780,7 +781,7 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
                                               kind: 'card',
                                               item: {
                                                 id: card.id,
-                                                name: card.bankName || 'کارت بانکی',
+                                                name: formatCardBankLabel(card.bankName, card.title) || 'کارت بانکی',
                                                 bankName: card.bankName,
                                                 pan: card.pan,
                                                 accountNumber: card.accountNumber,
