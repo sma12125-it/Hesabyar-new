@@ -342,12 +342,21 @@ export function TabBar({
             title={isCollapsed ? 'گسترش منوی ناوبری' : 'جمع کردن منو'}
             aria-label="تغییر وضعیت منو"
           >
-            ☰
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
+              <line x1="4" x2="20" y1="7" y2="7" />
+              <line x1="4" x2="20" y1="12" y2="12" />
+              <line x1="4" x2="20" y1="17" y2="17" />
+            </svg>
           </button>
 
           {!isCollapsed && (
             <div className="desk-brand-info">
-              <span className="desk-brand-logo">💰</span>
+              <span className="desk-brand-logo hy-brand-mark" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+                  <path d="M16 14h2" />
+                </svg>
+              </span>
               <div className="desk-brand-text">
                 <span className="desk-brand-title">حساب‌یار</span>
                 <span className="desk-brand-sub">مدیریت مالی شخصی</span>
@@ -362,22 +371,17 @@ export function TabBar({
           onClick={() => setIsActionMenuOpen(true)}
           title="ثبت سریع و منوی افزودن"
         >
-          <span className="desk-action-icon">＋</span>
+          <span className="desk-action-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </span>
           {!isCollapsed && <span className="desk-action-label">ثبت جدید</span>}
         </button>
 
         <button
           type="button"
-          className="desk-action-btn"
-          style={{
-            background: 'rgba(20, 184, 166, 0.14)',
-            color: 'var(--hy-teal)',
-            border: '1px solid rgba(20, 184, 166, 0.35)',
-            boxShadow: 'none',
-            marginTop: -6,
-            marginBottom: 14,
-            height: 40,
-          }}
+          className="desk-action-btn desk-action-secondary"
           onClick={() => {
             if (onQuickCards) {
               onQuickCards()
@@ -387,7 +391,12 @@ export function TabBar({
           }}
           title="کیف کارت سریع (Alt+C)"
         >
-          <span className="desk-action-icon">💳</span>
+          <span className="desk-action-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="5" width="20" height="14" rx="2.5" />
+              <path d="M2 10h20" />
+            </svg>
+          </span>
           {!isCollapsed && <span className="desk-action-label">کیف کارت سریع</span>}
         </button>
 
@@ -397,7 +406,12 @@ export function TabBar({
             className={() => `desk-nav-item${profileActive ? ' active' : ''}`}
             title="پروفایل و شناسه اختصاصی"
           >
-            <span className="desk-nav-icon">👤</span>
+            <span className="desk-nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
+              </svg>
+            </span>
             {!isCollapsed && <span className="desk-nav-label">پروفایل و شناسه</span>}
           </NavLink>
 
@@ -407,7 +421,12 @@ export function TabBar({
             className={({ isActive }) => `desk-nav-item${isActive ? ' active' : ''}`}
             title="داشبورد و گزارش خانه"
           >
-            <span className="desk-nav-icon">🏠</span>
+            <span className="desk-nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V10Z" />
+                <path d="M9 22V12h6v10" />
+              </svg>
+            </span>
             {!isCollapsed && <span className="desk-nav-label">خانه و داشبورد</span>}
           </NavLink>
 
@@ -416,7 +435,11 @@ export function TabBar({
             className={() => `desk-nav-item${accountsActive ? ' active' : ''}`}
             title="حساب‌های بانکی و کارت‌ها"
           >
-            <span className="desk-nav-icon">🏦</span>
+            <span className="desk-nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3" />
+              </svg>
+            </span>
             {!isCollapsed && <span className="desk-nav-label">حساب‌ها و کارت‌ها</span>}
           </NavLink>
 
@@ -425,7 +448,12 @@ export function TabBar({
             className={() => `desk-nav-item${installmentsActive ? ' active' : ''}`}
             title="مدیریت اقساط، چک‌ها و بدهی‌ها"
           >
-            <span className="desk-nav-icon">🗓️</span>
+            <span className="desk-nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="3" />
+                <path d="M16 2v4M8 2v4M3 10h18M9 15l2 2 4-4" />
+              </svg>
+            </span>
             {!isCollapsed && <span className="desk-nav-label">تعهدات</span>}
           </NavLink>
 
@@ -434,7 +462,14 @@ export function TabBar({
             className={() => `desk-nav-item${dongActive ? ' active' : ''}`}
             title="محاسبه دونگ و هزینه‌های گروهی"
           >
-            <span className="desk-nav-icon">👥</span>
+            <span className="desk-nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="9" cy="8" r="3.5" />
+                <path d="M2.5 20c0-3.2 2.9-5.5 6.5-5.5s6.5 2.3 6.5 5.5" />
+                <circle cx="17.5" cy="9" r="2.5" />
+                <path d="M16 14.5c2.5.4 4.5 2 5 5" />
+              </svg>
+            </span>
             {!isCollapsed && <span className="desk-nav-label">محاسبه دونگ</span>}
           </NavLink>
 
@@ -443,7 +478,11 @@ export function TabBar({
             className={() => `desk-nav-item${reportsActive ? ' active' : ''}`}
             title="بودجه‌بندی ماهانه و اهداف پس‌انداز"
           >
-            <span className="desk-nav-icon">📊</span>
+            <span className="desk-nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 20V10M18 20V4M6 20v-4" />
+              </svg>
+            </span>
             {!isCollapsed && <span className="desk-nav-label">بودجه و اهداف</span>}
           </NavLink>
 
@@ -452,7 +491,12 @@ export function TabBar({
             className={() => `desk-nav-item${settingsActive ? ' active' : ''}`}
             title="تنظیمات، پشتیبان‌گیری و تم"
           >
-            <span className="desk-nav-icon">⚙️</span>
+            <span className="desk-nav-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+              </svg>
+            </span>
             {!isCollapsed && <span className="desk-nav-label">تنظیمات و پشتیبان</span>}
           </NavLink>
         </nav>
@@ -464,7 +508,18 @@ export function TabBar({
             onClick={toggleTheme}
             title={isDark ? 'تغییر به نمای روشن' : 'تغییر به نمای تیره'}
           >
-            <span className="desk-nav-icon">{isDark ? '☀️' : '🌙'}</span>
+            <span className="desk-nav-icon" aria-hidden="true">
+              {isDark ? (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                </svg>
+              ) : (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                </svg>
+              )}
+            </span>
             {!isCollapsed && (
               <span className="desk-nav-label">
                 {isDark ? 'نمای روشن' : 'نمای تیره'}

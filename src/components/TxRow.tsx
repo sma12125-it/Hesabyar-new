@@ -10,6 +10,7 @@ import { SwipeRow } from './SwipeRow'
 import { useUiActions } from './UiActions'
 import { isIncomingSharedAsset } from '../lib/userShare'
 import { getAccountVisual } from '../lib/accountVisual'
+import { MASKED_AMOUNT, useHideAmounts } from '../lib/hideAmounts'
 
 export function txTitle(tx: Transaction, accounts: Account[], categories: Parameters<typeof getCategory>[1] = []): string {
   if (tx.kind === 'transferOut' || tx.kind === 'transferIn') {
@@ -55,6 +56,7 @@ export const TxRow = memo(function TxRow({
   const actions = useUiActions()
   const { customCategories, pockets } = useStore()
   const { formatMoney, unitLabel } = useExtras()
+  const [hideAmounts] = useHideAmounts()
   const account = accounts.find((a) => a.id === tx.accountId)
   const pocket = tx.pocketId ? (pockets ?? []).find((p) => p.id === tx.pocketId) : undefined
   const forPocket = tx.forPocketId ? (pockets ?? []).find((p) => p.id === tx.forPocketId) : undefined
@@ -127,8 +129,14 @@ export const TxRow = memo(function TxRow({
           ) : null}
         </div>
         <div className={`tx-amt ${amtClass}`.trim()}>
-          {formatMoney(tx.amount, false)}
-          <span className="unit">{unitLabel}</span>
+          {hideAmounts ? (
+            MASKED_AMOUNT
+          ) : (
+            <>
+              {formatMoney(tx.amount, false)}
+              <span className="unit">{unitLabel}</span>
+            </>
+          )}
         </div>
       </div>
     </SwipeRow>
@@ -145,6 +153,7 @@ export const AccountRow = memo(function AccountRow({
   const actions = useUiActions()
   const { pockets } = useStore()
   const { formatMoney, unitLabel } = useExtras()
+  const [hideAmounts] = useHideAmounts()
   const canSwipe = !account.archived && Boolean(actions)
   const accountPockets = (pockets ?? []).filter((p) => p.accountId === account.id && !p.archived)
   const visual = getAccountVisual(account)
@@ -194,8 +203,14 @@ export const AccountRow = memo(function AccountRow({
           </div>
         </div>
         <div className={`acct-bal ${balState}`}>
-          <span className="acct-bal-num">{formatMoney(account.balance, false)}</span>
-          <span className="unit">{unitLabel}</span>
+          {hideAmounts ? (
+            <span className="acct-bal-num">{MASKED_AMOUNT}</span>
+          ) : (
+            <>
+              <span className="acct-bal-num">{formatMoney(account.balance, false)}</span>
+              <span className="unit">{unitLabel}</span>
+            </>
+          )}
           <span className="acct-chev" aria-hidden="true">‹</span>
         </div>
       </button>

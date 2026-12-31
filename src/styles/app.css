@@ -25265,5 +25265,322 @@ html[data-theme='cyber-neon'] .qc-card-body {
   background: var(--hy-border-color, rgba(148, 163, 184, 0.22));
 }
 
+/* =====================================================================
+   Shared Audit Polish: Unit fields, separators, brand mark, Reports,
+   RTL typography, single-card span, tablet grid, and touch targets
+   ===================================================================== */
+
+.hy-sep {
+  display: inline-block;
+  margin: 0 6px;
+  opacity: 0.4;
+  font-weight: 400;
+}
+
+.hy-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--hy-teal, #0f766e);
+}
+
+.hy-header-svg-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgba(15, 118, 110, 0.12);
+  color: var(--hy-teal, #0f766e);
+  flex-shrink: 0;
+}
+
+.desk-action-secondary {
+  background: var(--hy-teal-soft, rgba(15, 118, 110, 0.1));
+  color: var(--hy-teal, #0f766e);
+  border: 1px solid rgba(15, 118, 110, 0.22);
+}
+
+.desk-action-secondary:hover {
+  background: rgba(15, 118, 110, 0.16);
+}
+
+.is-profile-header .settings-sub-title,
+.is-profile-header h1,
+.is-profile-header h2 {
+  letter-spacing: 0;
+}
+
+@media (max-width: 640px) {
+  .is-profile-header {
+    padding-inline: 12px;
+    gap: 10px;
+  }
+}
+
+/* AmountField: currency-aware inline field & equivalent caption */
+.hy-amount-field-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.hy-amount-field-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.hy-amount-field-row > input {
+  width: 100%;
+  min-width: 0;
+  padding-inline-end: 58px;
+}
+
+.hy-amount-field-unit {
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--hy-text-secondary, #64748b);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.hy-amount-field-eq {
+  font-size: 11px;
+  color: var(--hy-text-secondary, #64748b);
+  line-height: 1.4;
+  padding-inline-start: 2px;
+}
+
+.hy-amount-hero-eq {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--hy-text-secondary, #64748b);
+  text-align: center;
+}
+
+/* ReportsPage: Month selector, Donut & Legend, Bars, KPI overflow */
+.rep-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.rep-month-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--hy-surface-muted, rgba(148, 163, 184, 0.12));
+  border: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.2));
+}
+
+.rep-month-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--hy-text-primary);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.rep-month-btn:hover {
+  background: rgba(15, 118, 110, 0.12);
+  color: var(--hy-teal, #0f766e);
+}
+
+.rep-month-label {
+  min-width: 96px;
+  padding: 0 10px;
+  height: 32px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--hy-text-primary);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rep-donut-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 210px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+
+.rep-donut-wrap {
+  position: relative;
+  width: 196px;
+  height: 196px;
+  margin: 0 auto;
+}
+
+.rep-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  padding: 0 22px;
+}
+
+.rep-donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rep-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--hy-surface-muted, rgba(148, 163, 184, 0.08));
+}
+
+.rep-legend-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--hy-text-primary);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rep-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.rep-legend-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--hy-text-primary);
+}
+
+.rep-legend-pct {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--hy-text-secondary, #64748b);
+}
+
+.rep-bars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.rep-cat-bar-row {
+  gap: 8px;
+}
+
+.rep-kpi-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+
+@media (max-width: 720px) {
+  .rep-donut-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .rep-month-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .rep-month-label {
+    height: 40px;
+  }
+}
+
+/* Remove excessive letter-spacing on large Persian numbers */
+.ins-kpi-value,
+.hy-hero-amount,
+.hy-kpi-value,
+.acc-class-total,
+.dng-hero-amount,
+.rep-kpi-value {
+  letter-spacing: 0 !important;
+}
+
+/* Prevent dead half-width empty slot when a desktop grid has a single card */
+@media (min-width: 960px) {
+  .settings-grid > :only-child,
+  .ins-hub-grid > :only-child,
+  .rep-kpi-grid > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Tablet (768px - 1099px) balanced 2-column grid polish */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .rep-donut-layout {
+    grid-template-columns: minmax(170px, 190px) minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .ins-kpi-row,
+  .rep-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Touch target comfort on mobile */
+@media (pointer: coarse), (max-width: 640px) {
+  .hy-month-step,
+  .hy-win-ctrl-btn,
+  .drawer-close-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
 
 

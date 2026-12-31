@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { categoriesFor } from '../lib/categories'
-import { monthKey, expenseByCategory, spentInCategory } from '../lib/reports'
+import { expenseByCategory, spentInCategory } from '../lib/reports'
 import { todayIso } from '../lib/iso'
 import { createId } from '../lib/ids'
 import { digitsOnly, formatSeparatedNumber, toFaDigits } from '../lib/money'
@@ -11,6 +11,9 @@ import { useStore } from '../store/Store'
 import { notifyUser } from '../lib/sync'
 import { TSE_INSTRUMENTS, normalizePersian } from '../lib/tseCatalog'
 import { formatPersianDateFull } from '../lib/dates'
+import { JALALI_MONTHS, isoToJalali } from '../lib/jalaali'
+import { stepJalaliMonth } from '../lib/dashboardChart'
+import { MASKED_AMOUNT, useHideAmounts } from '../lib/hideAmounts'
 
 function marketEmoji(market: string): string {
   switch (market) {
@@ -170,10 +173,30 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
     currencyUnit,
   } = useExtras()
 
+  const [hideAmounts] = useHideAmounts()
   const [activeTab, setActiveTab] = useState<ActiveTab>('budget')
   const today = todayIso()
-  const month = monthKey(today) ?? ''
-  const bars = expenseByCategory(transactions, month, customCategories)
+  const todayJ = useMemo(() => isoToJalali(today), [today])
+  const currentYear = todayJ?.jy ?? 1405
+  const currentMonthNum = todayJ?.jm ?? 1
+  const [monthOffset, setMonthOffset] = useState(0)
+  const selectedPeriod = useMemo(
+    () => stepJalaliMonth(currentYear, currentMonthNum, monthOffset),
+    [currentYear, currentMonthNum, monthOffset],
+  )
+  const month = `${selectedPeriod.year}-${String(selectedPeriod.month).padStart(2, '0')}`
+  const monthLabel =
+    monthOffset === 0
+      ? `${JALALI_MONTHS[selectedPeriod.month - 1]} (این ماه)`
+      : `${JALALI_MONTHS[selectedPeriod.month - 1]} ${toFaDigits(selectedPeriod.year)}`
+  const bars = useMemo(
+    () => expenseByCategory(transactions, month, customCategories),
+    [transactions, month, customCategories],
+  )
+  const displayMoney = (amount: number, withUnit = true) =>
+    hideAmounts ? MASKED_AMOUNT : formatMoney(amount, withUnit)
+  const displayCompact = (amount: number) =>
+    hideAmounts ? MASKED_AMOUNT : formatCompactMoney(amount)
 
   // -------------------------
   // Helper: Parse Rial amount
@@ -622,15 +645,15 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                   </span>
                   <span>بودجه ماهانه</span>
                 </div>
-                <div className="ins-kpi-value">
-                  <strong>{formatCompactMoney(totalBudgetSpent)}</strong>
-                  {totalBudgetLimit > 0 ? <small>/ {formatCompactMoney(totalBudgetLimit)}</small> : null}
+                <div className="ins-kpi-value rep-kpi-value">
+                  <strong>{displayCompact(totalBudgetSpent)}</strong>
+                  {!hideAmounts && totalBudgetLimit > 0 ? <small>/ {formatCompactMoney(totalBudgetLimit)}</small> : null}
                 </div>
                 <span className="ins-kpi-sub">
                   {totalBudgetLimit > 0
                     ? budgetOver
                       ? `${toFaDigits(budgetRawPct)}٪ · عبور از سقف`
-                      : `${toFaDigits(budgetRawPct)}٪ مصرف · مانده ${formatCompactMoney(budgetLeft)}`
+                      : `${toFaDigits(budgetRawPct)}٪ مصرف · مانده ${displayCompact(budgetLeft)}`
                     : 'هنوز سقف بودجه‌ای تعیین نشده'}
                 </span>
               </div>
@@ -646,9 +669,9 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                   </span>
                   <span>اهداف پس‌انداز</span>
                 </div>
-                <div className="ins-kpi-value">
-                  <strong>{formatCompactMoney(totalSavedGoals)}</strong>
-                  {totalTargetGoals > 0 ? <small>/ {formatCompactMoney(totalTargetGoals)}</small> : null}
+                <div className="ins-kpi-value rep-kpi-value">
+                  <strong>{displayCompact(totalSavedGoals)}</strong>
+                  {!hideAmounts && totalTargetGoals > 0 ? <small>/ {formatCompactMoney(totalTargetGoals)}</small> : null}
                 </div>
                 <span className="ins-kpi-sub">
                   {totalTargetGoals > 0
@@ -680,7 +703,10 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
           aria-selected={activeTab === 'budget'}
           onClick={() => setActiveTab('budget')}
         >
-          📊 بودجه‌بندی ماهانه
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 20V10M18 20V4M6 20v-4" />
+          </svg>
+          <span>بودجه‌بندی ماهانه</span>
         </button>
         <button
           className={`seg-btn${activeTab === 'goals' ? ' active' : ''}`}
@@ -689,7 +715,12 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
           aria-selected={activeTab === 'goals'}
           onClick={() => setActiveTab('goals')}
         >
-          🎯 اهداف پس‌انداز
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="5" />
+            <circle cx="12" cy="12" r="1.5" />
+          </svg>
+          <span>اهداف پس‌انداز</span>
         </button>
       </div>
 
@@ -698,121 +729,157 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
         <div className="split-wide">
           {/* Visual Expense Distribution Chart */}
           <section className="lg report-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h2>نمودار تحلیلی هزینه‌های این ماه</h2>
-              <span style={{ fontSize: 12, color: 'var(--hy-text-secondary)' }}>
-                کل مخارج: {formatMoney(bars.reduce((sum, b) => sum + b.amount, 0))}
-              </span>
+            <div className="rep-chart-head">
+              <div>
+                <h2>نمودار تحلیلی هزینه‌ها</h2>
+                <span className="rep-chart-total">
+                  کل مخارج: <strong>{displayMoney(bars.reduce((sum, b) => sum + b.amount, 0))}</strong>
+                </span>
+              </div>
+              <div className="rep-month-nav" role="group" aria-label="انتخاب ماه گزارش">
+                <button
+                  type="button"
+                  className="rep-month-btn"
+                  aria-label="ماه قبل"
+                  title="ماه قبل"
+                  onClick={() => setMonthOffset((o) => o - 1)}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m9 18 6-6-6-6" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="rep-month-label"
+                  title={monthOffset !== 0 ? 'بازگشت به ماه جاری' : undefined}
+                  onClick={() => setMonthOffset(0)}
+                >
+                  {monthLabel}
+                </button>
+                <button
+                  type="button"
+                  className="rep-month-btn"
+                  aria-label="ماه بعد"
+                  title="ماه بعد"
+                  onClick={() => setMonthOffset((o) => o + 1)}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
+                </button>
+              </div>
             </div>
 
             {bars.length === 0 ? (
               <p className="sheet-sub" style={{ margin: '20px 0', textAlign: 'center' }}>
-                هزینه‌ای در این ماه ثبت نشده است.
+                هزینه‌ای در {JALALI_MONTHS[selectedPeriod.month - 1]} ثبت نشده است.
               </p>
             ) : (
-              <div>
-                {/* SVG Visual Donut Breakdown */}
-                {(() => {
-                  const totalExp = bars.reduce((sum, b) => sum + b.amount, 0)
-                  if (totalExp === 0) return null
-                  const radius = 60
-                  const circumference = 2 * Math.PI * radius
-                  let accumulatedPercent = 0
+              (() => {
+                const totalExp = bars.reduce((sum, b) => sum + b.amount, 0)
+                if (totalExp === 0) return null
+                const topFive = bars.slice(0, 5)
+                const rest = bars.slice(5)
+                const restTotal = rest.reduce((sum, b) => sum + b.amount, 0)
+                const segments = [
+                  ...topFive.map((bar, idx) => ({
+                    id: bar.id,
+                    name: bar.name,
+                    amount: bar.amount,
+                    color: DONUT_COLORS[idx % DONUT_COLORS.length],
+                  })),
+                  ...(restTotal > 0
+                    ? [{ id: '__other__', name: `سایر (${toFaDigits(rest.length)} دسته)`, amount: restTotal, color: '#64748b' }]
+                    : []),
+                ]
 
-                  return (
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 24,
-                        padding: '16px 8px',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <div style={{ position: 'relative', width: 150, height: 150, flexShrink: 0 }}>
-                        <svg width="150" height="150" viewBox="0 0 160 160" style={{ transform: 'rotate(-90deg)' }}>
-                          <circle cx="80" cy="80" r={radius} fill="transparent" stroke="rgba(255,255,255,0.06)" strokeWidth="18" />
-                          {bars.map((bar, idx) => {
-                            const percent = bar.amount / totalExp
-                            const strokeDasharray = `${percent * circumference} ${circumference}`
-                            const strokeDashoffset = -accumulatedPercent * circumference
-                            accumulatedPercent += percent
-                            const color = DONUT_COLORS[idx % DONUT_COLORS.length]
+                // Largest-remainder rounding so percentages ALWAYS sum to 100%
+                const rawPcts = segments.map((s) => (s.amount / totalExp) * 100)
+                const floorPcts = rawPcts.map((p) => Math.floor(p))
+                let remainder = 100 - floorPcts.reduce((sum, p) => sum + p, 0)
+                const order = rawPcts
+                  .map((p, i) => ({ i, frac: p - Math.floor(p) }))
+                  .sort((a, b) => b.frac - a.frac)
+                for (let k = 0; k < remainder && k < order.length; k += 1) {
+                  floorPcts[order[k]!.i] += 1
+                }
+
+                const radius = 60
+                const circumference = 2 * Math.PI * radius
+                let accumulated = 0
+
+                return (
+                  <div>
+                    <div className="rep-donut-layout">
+                      <div className="rep-donut-wrap">
+                        <svg width="156" height="156" viewBox="0 0 160 160" style={{ transform: 'rotate(-90deg)' }} role="img" aria-label="نمودار دایره‌ای سهم دسته‌های هزینه">
+                          <circle cx="80" cy="80" r={radius} fill="transparent" stroke="rgba(148,163,184,0.14)" strokeWidth="18" />
+                          {segments.map((seg) => {
+                            const frac = seg.amount / totalExp
+                            const segLen = Math.max(0, frac * circumference)
+                            const strokeDasharray = `${segLen} ${circumference}`
+                            const strokeDashoffset = -accumulated * circumference
+                            accumulated += frac
                             return (
                               <circle
-                                key={bar.id}
+                                key={seg.id}
                                 cx="80"
                                 cy="80"
                                 r={radius}
                                 fill="transparent"
-                                stroke={color}
+                                stroke={seg.color}
                                 strokeWidth="18"
                                 strokeDasharray={strokeDasharray}
                                 strokeDashoffset={strokeDashoffset}
-                                strokeLinecap="round"
-                                style={{ transition: 'all 0.4s ease' }}
+                                strokeLinecap="butt"
+                                style={{ transition: 'stroke-dasharray 0.35s ease, stroke-dashoffset 0.35s ease' }}
                               />
                             )
                           })}
                         </svg>
-                        <div
-                          style={{
-                            position: 'absolute',
-                            inset: 0,
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            textAlign: 'center',
-                            pointerEvents: 'none',
-                          }}
-                        >
-                          <span style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)' }}>کل مخارج</span>
-                          <span style={{ fontSize: 12, fontWeight: 800, marginTop: 2 }}>{formatCompactMoney(totalExp)}</span>
+                        <div className="rep-donut-center">
+                          <span>کل مخارج</span>
+                          <strong>{displayCompact(totalExp)}</strong>
                         </div>
                       </div>
 
-                      {/* Legend Grid */}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 160 }}>
-                        {bars.slice(0, 5).map((bar, idx) => {
-                          const percent = Math.round((bar.amount / totalExp) * 100)
-                          const color = DONUT_COLORS[idx % DONUT_COLORS.length]
-                          return (
-                            <div key={bar.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <span style={{ width: 10, height: 10, borderRadius: '50%', background: color }} />
-                                <span style={{ fontWeight: 600 }}>{bar.name}</span>
-                              </div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <span style={{ fontWeight: 700 }}>{formatMoney(bar.amount)}</span>
-                                <span style={{ fontSize: 11.5, opacity: 0.6 }}>({toFaDigits(percent)}٪)</span>
-                              </div>
-                            </div>
-                          )
-                        })}
+                      <div className="rep-donut-legend">
+                        {segments.map((seg, idx) => (
+                          <div key={seg.id} className="rep-legend-row">
+                            <span className="rep-legend-name">
+                              <span className="rep-legend-dot" style={{ background: seg.color }} aria-hidden="true" />
+                              <span>{seg.name}</span>
+                            </span>
+                            <span className="rep-legend-val">
+                              <strong className="tabular-nums">{displayMoney(seg.amount)}</strong>
+                              <span className="rep-legend-pct">({toFaDigits(floorPcts[idx] ?? 0)}٪)</span>
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                  )
-                })()}
 
-                {/* Progress bars list */}
-                <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {bars.map((bar) => {
-                    const maxBar = Math.max(1, ...bars.map((b) => b.amount))
-                    const ratio = Math.min(100, Math.round((bar.amount / maxBar) * 100))
-                    return (
-                      <div key={bar.id} className="cat-bar-row">
-                        <span className="name">{bar.name}</span>
-                        <span className="track">
-                          <span style={{ width: `${ratio}%` }} />
-                        </span>
-                        <span className="amt">{formatMoney(bar.amount)}</span>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
+                    {/* Progress bars colored to match donut segments & scaled as % of TOTAL expenses */}
+                    <div className="rep-bars-list">
+                      {segments.map((seg, idx) => {
+                        const pct = floorPcts[idx] ?? 0
+                        const exactPct = Math.min(100, Math.max(2, (seg.amount / totalExp) * 100))
+                        return (
+                          <div key={seg.id} className="cat-bar-row rep-cat-bar-row">
+                            <span className="name">{seg.name}</span>
+                            <span className="track">
+                              <span style={{ width: `${exactPct}%`, background: seg.color }} />
+                            </span>
+                            <span className="amt tabular-nums">
+                              {hideAmounts ? MASKED_AMOUNT : `${toFaDigits(pct)}٪`}
+                            </span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })()
             )}
           </section>
 
@@ -871,7 +938,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                             {name}
                           </div>
                           <div className="plan-meta" style={{ fontSize: 11, marginTop: 2 }}>
-                            {formatMoney(spent)} از {formatMoney(budget.monthlyLimit)}
+                            {displayMoney(spent)} از {displayMoney(budget.monthlyLimit)}
                             {isOver ? (
                               <span style={{ color: 'var(--hy-expense)', marginRight: 8, fontWeight: 700 }}>
                                 ⚠️ عبور از سقف

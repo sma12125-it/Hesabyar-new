@@ -637,28 +637,31 @@ export function WindowPopup({
               </button>
             ) : null}
 
-            {/* Minimize Button */}
-            <button
-              type="button"
-              className="no-drag"
-              onClick={() => setMinimized(true)}
-              style={{
-                width: 30,
-                height: 30,
-                borderRadius: 8,
-                border: '1px solid var(--hy-border-color)',
-                background: 'var(--hy-hover)',
-                color: 'var(--hy-text)',
-                display: 'grid',
-                placeItems: 'center',
-                fontSize: 13,
-                cursor: 'pointer',
-              }}
-              title="کوچک کردن پنجره"
-              aria-label="کوچک کردن"
-            >
-              ➖
-            </button>
+            {/* Minimize Button — Desktop windowing only */}
+            {isDesktop ? (
+              <button
+                type="button"
+                className="no-drag"
+                onClick={() => setMinimized(true)}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  border: '1px solid var(--hy-border-color)',
+                  background: 'var(--hy-hover)',
+                  color: 'var(--hy-text)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  cursor: 'pointer',
+                }}
+                title="کوچک کردن پنجره"
+                aria-label="کوچک کردن"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+            ) : null}
 
             {/* Maximize / Restore Button on Desktop */}
             {isDesktop ? (
@@ -667,21 +670,28 @@ export function WindowPopup({
                 className="no-drag"
                 onClick={() => setIsMaximized((prev) => !prev)}
                 style={{
-                  width: 30,
-                  height: 30,
+                  width: 32,
+                  height: 32,
                   borderRadius: 8,
                   border: '1px solid var(--hy-border-color)',
                   background: 'var(--hy-hover)',
                   color: 'var(--hy-text)',
                   display: 'grid',
                   placeItems: 'center',
-                  fontSize: 14,
                   cursor: 'pointer',
                 }}
                 title={isMaximized ? 'بازگردانی به پنجره' : 'تمام صفحه'}
                 aria-label="بزرگ کردن"
               >
-                {isMaximized ? '🗗' : '⛶'}
+                {isMaximized ? (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
+                  </svg>
+                ) : (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+                  </svg>
+                )}
               </button>
             ) : null}
 
@@ -691,22 +701,22 @@ export function WindowPopup({
               className="sheet-close no-drag"
               onClick={onClose}
               style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
+                width: 34,
+                height: 34,
+                borderRadius: 9,
                 background: 'var(--hy-danger-soft)',
                 color: 'var(--hy-expense)',
                 border: '1px solid color-mix(in srgb, var(--hy-expense) 40%, transparent)',
                 display: 'grid',
                 placeItems: 'center',
-                fontSize: 14,
-                fontWeight: 700,
                 cursor: 'pointer',
               }}
               title="بستن پنجره"
               aria-label="بستن"
             >
-              ✕
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
             </button>
           </div>
         </div>

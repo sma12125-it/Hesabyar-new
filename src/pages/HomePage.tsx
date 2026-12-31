@@ -8,6 +8,7 @@ import { isoToJalali, JALALI_MONTHS } from '../lib/jalaali'
 import { todayIso } from '../lib/iso'
 import { toFaDigits } from '../lib/money'
 import { NOTIFICATION_CHANGE_EVENT, loadNotificationCenter, unreadHistoryCount } from '../lib/notificationCenter'
+import { useHideAmounts } from '../lib/hideAmounts'
 
 interface HomePageProps {
   onScroll: (compact: boolean) => void
@@ -24,22 +25,7 @@ const PERSIAN_WEEKDAYS = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چ
 export function HomePage({ onScroll, onQuickEntry, onTransfer, onQuickCards, onAll }: HomePageProps) {
   const { pending } = useSmsDrafts()
   const [unreadNotifs, setUnreadNotifs] = useState(() => unreadHistoryCount(loadNotificationCenter()))
-  const [hideAmounts, setHideAmounts] = useState<boolean>(() => {
-    try {
-      const saved = sessionStorage.getItem('hy_session_hide_amounts')
-      return saved === null ? true : saved === '1'
-    } catch {
-      return true
-    }
-  })
-
-  useEffect(() => {
-    try {
-      sessionStorage.setItem('hy_session_hide_amounts', hideAmounts ? '1' : '0')
-    } catch {
-      // ignore sessionStorage restrictions
-    }
-  }, [hideAmounts])
+  const [hideAmounts, setHideAmounts] = useHideAmounts()
   const [editMode, setEditMode] = useState(false)
   const [galleryOpen, setGalleryOpen] = useState(false)
 

@@ -25,6 +25,7 @@ import {
 } from '../lib/monthlyObligations'
 import { todayIso } from '../lib/iso'
 import { toFaDigits } from '../lib/money'
+import { MASKED_AMOUNT, useHideAmounts } from '../lib/hideAmounts'
 import { notifyUser } from '../lib/sync'
 import {
   fetchIncomingShares,
@@ -1819,10 +1820,11 @@ export function InstallmentsPage({
   const debtsPct = totalSummaryWeight > 0 ? (debtsWeight / totalSummaryWeight) * 100 : 0
   const chequesPct = totalSummaryWeight > 0 ? (chequesWeight / totalSummaryWeight) * 100 : 0
 
-  const payableMoneyParts = splitMoneyText(formatMoney(totalPayablePending))
-  const receivableMoneyParts = splitMoneyText(formatMoney(totalReceivablePending))
-  const borrowedMoneyParts = splitMoneyText(formatMoney(totalBorrowedActive))
-  const lentMoneyParts = splitMoneyText(formatMoney(totalLentActive))
+  const [hideAmounts] = useHideAmounts()
+  const payableMoneyParts = hideAmounts ? { value: MASKED_AMOUNT, unit: '' } : splitMoneyText(formatMoney(totalPayablePending))
+  const receivableMoneyParts = hideAmounts ? { value: MASKED_AMOUNT, unit: '' } : splitMoneyText(formatMoney(totalReceivablePending))
+  const borrowedMoneyParts = hideAmounts ? { value: MASKED_AMOUNT, unit: '' } : splitMoneyText(formatMoney(totalBorrowedActive))
+  const lentMoneyParts = hideAmounts ? { value: MASKED_AMOUNT, unit: '' } : splitMoneyText(formatMoney(totalLentActive))
 
   const isBookDetailView = activeTab === 'cheques' && chequeSubView === 'books' && Boolean(selectedBook)
 
@@ -1836,11 +1838,22 @@ export function InstallmentsPage({
           ? 'چک‌ها و دسته‌چک‌ها'
           : 'تعهدات'
 
-  const monthlyPlansParts = splitMoneyText(formatMoney(monthlyPlansTotal))
-  const selectedMonthPlansParts = splitMoneyText(formatMoney(selectedMonthPlanStats.dueTotal))
-  const totalPlansInstallmentsCount = currentMonthPlanStats.totalItemsCount
-  const totalPlansPaidCount = currentMonthPlanStats.paidItemsCount
-  const overallPlansPct = currentMonthPlanStats.progressPct
+  const maskParts = (text: string) =>
+    hideAmounts ? { value: MASKED_AMOUNT, unit: '' } : splitMoneyText(text)
+  const monthlyPlansParts = maskParts(formatMoney(monthlyPlansTotal))
+  const selectedMonthPlansParts = maskParts(formatMoney(selectedMonthPlanStats.dueTotal))
+  const activePlanIdSet = useMemo(() => new Set(activePlans.map((p) => p.id)), [activePlans])
+  const allActivePlanItems = useMemo(
+    () => items.filter((it) => activePlanIdSet.has(it.planId)),
+    [items, activePlanIdSet],
+  )
+  const totalPlansInstallmentsCount = allActivePlanItems.length
+  const totalPlansPaidCount = allActivePlanItems.filter((it) => it.status === 'paid').length
+  const totalPlansRemainingCount = Math.max(0, totalPlansInstallmentsCount - totalPlansPaidCount)
+  const overallPlansPct =
+    totalPlansInstallmentsCount > 0
+      ? Math.min(100, Math.round((totalPlansPaidCount / totalPlansInstallmentsCount) * 100))
+      : 0
   const pendingChequesCount = activeCheques.filter((c) => c.status === 'pending').length
 
   return (
@@ -2159,8 +2172,11 @@ export function InstallmentsPage({
                   <span style={{ width: `${overallPlansPct}%` }} />
                 </div>
                 <div className="ins-hub-progress-meta">
-                  <span>پیشرفت تسویه: {toFaDigits(overallPlansPct)}٪</span>
-                  <span>{toFaDigits(totalPlansPaidCount)} از {toFaDigits(totalPlansInstallmentsCount)} قسط</span>
+                  <span>پیشرفت کل طرح‌ها: {toFaDigits(overallPlansPct)}٪</span>
+                  <span>
+                    {toFaDigits(totalPlansPaidCount)} از {toFaDigits(totalPlansInstallmentsCount)} قسط
+                    {totalPlansRemainingCount > 0 ? ` (${toFaDigits(totalPlansRemainingCount)} مانده)` : ''}
+                  </span>
                 </div>
               </div>
 
@@ -2368,13 +2384,14 @@ export function InstallmentsPage({
                             <path d="m9 11 3 3L22 4" />
                           </svg>
                         </span>
-                        <span>پیشرفت تسویه {isShiftedPlanMonth ? selectedPlanMonthName : ''}</span>
+                        <span>پیشرفت تسویه {isShiftedPlanMonth ? selectedPlanMonthName : 'این ماه'}</span>
                       </div>
                       <div className="ins-kpi-value">
                         <strong>{toFaDigits(selectedMonthPlanStats.progressPct)}٪</strong>
                       </div>
                       <span className="ins-kpi-sub">
-                        {toFaDigits(selectedMonthPlanStats.paidItemsCount)} از {toFaDigits(selectedMonthPlanStats.totalItemsCount)} قسط
+                        {toFaDigits(selectedMonthPlanStats.paidItemsCount)} از {toFaDigits(selectedMonthPlanStats.totalItemsCount)} قسط ماه
+                        {totalPlansRemainingCount > 0 ? ` · کل مانده: ${toFaDigits(totalPlansRemainingCount)}` : ''}
                       </span>
                     </div>
                   </div>

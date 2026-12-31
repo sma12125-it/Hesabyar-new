@@ -7,6 +7,7 @@ import {
   recomputeAsset,
   removeTransaction,
   snapshotAsset,
+  snapshotStockNetOfFees,
   upsertTransaction,
   withCurrentUnitPrice,
   InvestmentLedgerError,
@@ -228,5 +229,32 @@ describe('weighted-average investment ledger', () => {
     expect(rows[1]?.realizedProfit).toBe(80_000)
     expect(rows[1]?.runningQuantity).toBe(750)
     expect(recomputeAsset(asset({ id: 'inv_stock', name: 'فولاد', transactions: rows.map((row) => row.tx) })).quantity).toBe(750)
+  })
+
+  it('accounts for TSE buy/sell commissions and sell tax in net stock snapshot', () => {
+    const base = asset({ id: 'inv_tse', name: 'فولاد', market: 'stock' })
+    const bought = upsertTransaction(base, {
+      id: 'b1',
+      kind: 'buy',
+      quantity: 1000,
+      unitPrice: 2_000,
+      date: shahrivar1,
+      createdAt: 1,
+    })
+    const sold = upsertTransaction(bought, {
+      id: 's1',
+      kind: 'sell',
+      quantity: 1000,
+      unitPrice: 2_500,
+      date: shahrivar12,
+      createdAt: 2,
+    })
+    const gross = snapshotAsset(sold)
+    const net = snapshotStockNetOfFees(sold)
+    expect(gross.realizedProfit).toBe(500_000)
+    expect(net).not.toBeNull()
+    expect(net!.realizedProfit).toBeLessThan(gross.realizedProfit)
+    // 2,500,000*(1-0.0088) - 2,000,000*(1+0.003712) = 2,478,000 - 2,007,424 = 470,576
+    expect(net!.realizedProfit).toBe(470_576)
   })
 })

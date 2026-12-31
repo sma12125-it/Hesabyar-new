@@ -22,7 +22,8 @@ export function parseRialInput(raw: string): number {
   const western = digitsOnly(raw)
   if (!western) return 0
   const n = Number(western)
-  return Number.isFinite(n) ? n : 0
+  if (!Number.isFinite(n) || n <= 0) return 0
+  return Math.min(Math.trunc(n), Number.MAX_SAFE_INTEGER)
 }
 
 /** Short Rial label for dashboard cards: ۱۲٫۴ میلیون، or the full grouped amount. */
@@ -31,7 +32,11 @@ export function formatCompactRial(amount: number): string {
   const isNeg = amount < 0
   const wrap = (num: string) => (isNeg ? `\u2066−${num}\u2069` : num)
   if (abs >= 1_000_000_000) return `${wrap(compactDigits(abs / 1_000_000_000))} میلیارد`
-  if (abs >= 1_000_000) return `${wrap(compactDigits(abs / 1_000_000))} میلیون`
+  if (abs >= 1_000_000) {
+    const millions = Math.round((abs / 1_000_000) * 10) / 10
+    if (millions >= 1000) return `${wrap(compactDigits(abs / 1_000_000_000))} میلیارد`
+    return `${wrap(compactDigits(millions))} میلیون`
+  }
   return wrap(formatRial(abs))
 }
 

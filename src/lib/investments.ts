@@ -19,6 +19,18 @@ export const KIND_LABEL: Record<InvestmentTxKind, string> = {
 const INFLOW: ReadonlySet<InvestmentTxKind> = new Set(['buy', 'issue'])
 const ALL_KINDS: ReadonlySet<string> = new Set(['buy', 'sell', 'issue', 'redeem'])
 
+/** Standard Tehran Stock Exchange (TSE) brokerage + regulatory fee rates for equities. */
+export const TSE_STOCK_BUY_FEE_RATE = 0.003712 // ~0.3712% خرید سهام
+export const TSE_STOCK_SELL_FEE_RATE = 0.0088 // ~0.38% کارمزد + 0.5% مالیات فروش سهام
+export const TSE_STOCK_SELL_TAX_RATE = 0.005 // 0.5% مالیات نقل و انتقال سهام
+
+export interface LedgerFeeOptions {
+  /** Apply buy/sell commissions & sell tax (defaults to false for legacy exact-price ledgers). */
+  includeTseFees?: boolean
+  buyFeeRate?: number
+  sellFeeRate?: number
+}
+
 const QTY_EPS = 1e-6
 
 export class InvestmentLedgerError extends Error {
@@ -142,8 +154,11 @@ function sortTransactions(transactions: InvestmentTransaction[]): InvestmentTran
  * Inflows set a new weighted-average cost. Outflows realize profit against that average
  * and leave the average unchanged.
  */
-export function explainLedger(transactions: InvestmentTransaction[]): LedgerRow[] {
+export function explainLedger(transactions: InvestmentTransaction[], options?: LedgerFeeOptions): LedgerRow[] {
   const ordered = sortTransactions(transactions)
+  const includeFees = Boolean(options?.includeTseFees)
+  const buyFeeRate = includeFees ? (options?.buyFeeRate ?? TSE_STOCK_BUY_FEE_RATE) : 0
+  const sellFeeRate = includeFees ? (options?.sellFeeRate ?? TSE_STOCK_SELL_FEE_RATE) : 0
   let quantity = 0
   let costBasis = 0
   const rows: LedgerRow[] = []
@@ -163,7 +178,9 @@ export function explainLedger(transactions: InvestmentTransaction[]): LedgerRow[
     }
 
     if (isInflowKind(tx.kind)) {
-      costBasis += tx.quantity * tx.unitPrice
+      const grossCost = tx.quantity * tx.unitPrice
+      const buyFee = grossCost * buyFeeRate
+      costBasis += grossCost + buyFee
       quantity = cleanQuantity(quantity + tx.quantity)
       const average = quantity > 0 ? costBasis / quantity : 0
       rows.push({
@@ -182,7 +199,8 @@ export function explainLedger(transactions: InvestmentTransaction[]): LedgerRow[
       )
     }
     const average = quantity > 0 ? costBasis / quantity : 0
-    const realized = tx.quantity * (tx.unitPrice - average)
+    const netUnitProceeds = tx.unitPrice * (1 - sellFeeRate)
+    const realized = tx.quantity * (netUnitProceeds - average)
     quantity = cleanQuantity(quantity - tx.quantity)
     costBasis = quantity > 0 ? average * quantity : 0
     rows.push({
@@ -195,6 +213,34 @@ export function explainLedger(transactions: InvestmentTransaction[]): LedgerRow[
   }
 
   return rows
+}
+
+/**
+ * Net profit snapshot for stock holdings after standard Tehran Stock Exchange
+ * buy/sell commissions and 0.5% transfer tax.
+ */
+export function snapshotStockNetOfFees(asset: InvestmentAsset): AssetSnapshot | null {
+  if (asset.market !== 'stock') return null
+  try {
+    const ready = asset.transactions && asset.transactions.length > 0
+      ? asset
+      : migrateInvestmentAsset(asset).asset
+    const rows = explainLedger(ready.transactions ?? [], { includeTseFees: true })
+    const snap = snapshotFromRows(ready, rows)
+    const netCurrentValue = snap.currentUnitPrice != null
+      ? roundRial(snap.currentValue * (1 - TSE_STOCK_SELL_FEE_RATE))
+      : roundRial(snap.currentValue * (1 - TSE_STOCK_SELL_FEE_RATE))
+    const unrealizedProfit = snap.currentUnitPrice != null
+      ? netCurrentValue - snap.investedAmount
+      : null
+    return {
+      ...snap,
+      currentValue: netCurrentValue,
+      unrealizedProfit,
+    }
+  } catch {
+    return null
+  }
 }
 
 function positive(value: number | undefined): value is number {

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { MASKED_AMOUNT, useHideAmounts } from '../lib/hideAmounts'
 
 const AVATAR_GRADIENTS = [
   'linear-gradient(135deg, #0d9488, #0f766e)', // Teal (Hesabyar brand)
@@ -70,6 +71,14 @@ export function DongMoney({
   showPlus?: boolean
   className?: string
 }) {
+  const [hideAmounts] = useHideAmounts()
+  if (hideAmounts) {
+    return (
+      <span className={`hm-money${className ? ` ${className}` : ''}`}>
+        <span className="hm-num">{MASKED_AMOUNT}</span>
+      </span>
+    )
+  }
   const absNum = formatMoney(Math.abs(amount), false)
   let unitText = unitLabel ?? ''
   if (!unitText) {

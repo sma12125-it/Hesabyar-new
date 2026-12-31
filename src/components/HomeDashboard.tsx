@@ -23,6 +23,7 @@ import {
 import { MonthlyObligationFilterButton } from './MonthlyObligationFilterButton'
 import { LargePickerSheet } from './LargePickerSheet'
 import { MonthWheelButton, MonthYearWheelButton } from './WheelDatePicker'
+import { MASKED_AMOUNT, useHideAmounts } from '../lib/hideAmounts'
 import { KpiLayoutSheet } from './KpiLayoutSheet'
 import {
   DEFAULT_KPI_LAYOUT,
@@ -116,14 +117,7 @@ export function HomeDashboard({
 }) {
   const { transactions, accounts, plans, items, customCategories, activeAccounts } = useStore()
   const { budgets, formatMoney, cheques, debts, currencyUnit, unitLabel } = useExtras()
-  const [localHideAmounts] = useState<boolean>(() => {
-    try {
-      const saved = sessionStorage.getItem('hy_session_hide_amounts')
-      return saved === null ? true : saved === '1'
-    } catch {
-      return true
-    }
-  })
+  const [localHideAmounts] = useHideAmounts()
   const hideAmounts = hideAmountsProp ?? localHideAmounts
   const [showMonthFlowDetail, setShowMonthFlowDetail] = useState(false)
   const [kpiObligationSources, setKpiObligationSources] = useKpiObligationSources()
@@ -1355,7 +1349,9 @@ export function HomeDashboard({
                 : 'var(--hy-income)'
         const isLongPct = ringPctRaw > 999
         const pctLabel = hideAmounts ? '•' : isLongPct ? '۹۹۹+٪' : `${toFaDigits(ringPctRaw)}٪`
-        const isSurplus = hasAssetsData ? isNetPositive : flowTotals.net >= 0
+        // Primary displayed figure on the front card is `flowTotals.net` (income - expense),
+        // so its sign, color, and label must always derive from `flowTotals.net`!
+        const isSurplus = flowTotals.net >= 0
 
         const stepFlowMonth = (delta: number, dir: 'left' | 'right') => {
           setFlowMonthOffset((o) => o + delta)
@@ -1706,7 +1702,7 @@ export function HomeDashboard({
                     {isCompactSlot ? (
                       <div className="home-kpi-assets-stack is-compact">
                         <div className="home-kpi-buying-power is-compact-pill is-gross">
-                          <span className="home-kpi-bp-label">دارایی ناخالص</span>
+                          <span className="home-kpi-bp-label">ورودی ماه</span>
                           <b className="tabular-nums">{displayMoney(grossAssets, false)}</b>
                         </div>
                         <div
@@ -1714,7 +1710,7 @@ export function HomeDashboard({
                             !hasAssetsData ? ' is-empty' : isNetPositive ? ' is-pos' : ' is-neg'
                           }`}
                         >
-                          <span className="home-kpi-bp-label">دارایی خالص</span>
+                          <span className="home-kpi-bp-label">پس از تعهدات</span>
                           <b className="tabular-nums">{displayMoney(netAssets, hasAssetsData)}</b>
                         </div>
                       </div>
@@ -1722,7 +1718,7 @@ export function HomeDashboard({
                       <div className="home-kpi-bp-donut-row">
                         <div className="home-kpi-assets-stack is-wide">
                           <div className="home-kpi-buying-power is-wide-pill is-gross">
-                            <span className="home-kpi-bp-label">دارایی ناخالص</span>
+                            <span className="home-kpi-bp-label">ورودی ماه</span>
                             <b className="tabular-nums">{displayMoney(grossAssets, false)}</b>
                           </div>
                           <div
@@ -1730,12 +1726,12 @@ export function HomeDashboard({
                               !hasAssetsData ? ' is-empty' : isNetPositive ? ' is-pos' : ' is-neg'
                             }`}
                           >
-                            <span className="home-kpi-bp-label">دارایی خالص</span>
+                            <span className="home-kpi-bp-label">مانده پس از تعهدات</span>
                             <b className="tabular-nums">{displayMoney(netAssets, hasAssetsData)}</b>
                           </div>
                         </div>
 
-                        <div className="home-kpi-mini-donut" aria-label={`مصرف از دارایی ناخالص ${toFaDigits(ringPctRaw)} درصد`}>
+                        <div className="home-kpi-mini-donut" aria-label={`مصرف از ورودی ماه ${toFaDigits(ringPctRaw)} درصد`}>
                           <svg viewBox="0 0 60 60" width="52" height="52">
                             <circle
                               cx="30"
@@ -1814,7 +1810,7 @@ export function HomeDashboard({
                       </div>
                     ) : null}
                     <div className="home-kpi-split-row is-gross is-span-full">
-                      <span>دارایی ناخالص</span>
+                      <span>ورودی کل ماه</span>
                       <b className="tabular-nums">{displayMoneyAbs(grossAssets)}</b>
                     </div>
                     <div className="home-kpi-split-row is-expense">
@@ -1830,7 +1826,7 @@ export function HomeDashboard({
                         !hasAssetsData ? 'is-empty' : isNetPositive ? 'is-pos' : 'is-neg'
                       }`}
                     >
-                      <span>دارایی خالص</span>
+                      <span>مانده پس از تعهدات ماه</span>
                       <b className="tabular-nums">
                         {displayMoney(netAssets, hasAssetsData)}
                       </b>
@@ -2058,13 +2054,23 @@ export function HomeDashboard({
           <section className="home-card lg home-insight">
             <header>
               <div>
-                <h2>💡 تحلیل سریع وضعیت</h2>
+                <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--hy-teal)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+                    <path d="M9 18h6M10 22h4" />
+                  </svg>
+                  <span>تحلیل سریع وضعیت</span>
+                </h2>
                 <p>
-                  درآمد ماه: {displayMoneyAbs(totals.income)} · هزینه ماه: {displayMoneyAbs(totals.expense)}
+                  درآمد ماه: {displayMoneyAbs(totals.income)} <span className="hy-sep" aria-hidden="true">|</span> هزینه ماه: {displayMoneyAbs(totals.expense)}
                 </p>
               </div>
             </header>
-            <p>{insightText(baseMonthlySeries, totals.income, totals.expense, totals.net, (a) => formatHomeCompactText(a, false))}</p>
+            <p>
+              {hideAmounts
+                ? 'مبالغ در حالت مخفی هستند؛ برای مشاهده جزئیات تحلیل، آیکون چشم را بزنید.'
+                : insightText(baseMonthlySeries, totals.income, totals.expense, totals.net, (a) => formatHomeCompactText(a, false))}
+            </p>
           </section>
         )
 
@@ -2118,7 +2124,7 @@ export function HomeDashboard({
                     title="ماه قبل"
                     aria-label="ماه قبل"
                   >
-                    ‹
+                    ›
                   </button>
                   <MonthYearWheelButton
                     month={chartMonth}
@@ -2140,7 +2146,7 @@ export function HomeDashboard({
                     title="ماه بعد"
                     aria-label="ماه بعد"
                   >
-                    ›
+                    ‹
                   </button>
                   {(chartYear !== currentJalaliYear || chartMonth !== currentJalaliMonth) ? (
                     <button
@@ -2289,7 +2295,7 @@ export function HomeDashboard({
               <div>
                 <h2>{headingTitle}</h2>
                 <p>
-                  {sel.label} {toFaDigits(catChartYear)} · {toFaDigits(sel.txCount)} تراکنش
+                  {sel.label} {toFaDigits(catChartYear)} <span className="hy-sep" aria-hidden="true">|</span> {toFaDigits(sel.txCount)} تراکنش
                 </p>
               </div>
 
@@ -2301,7 +2307,7 @@ export function HomeDashboard({
                   title="ماه قبل"
                   aria-label="ماه قبل"
                 >
-                  ‹
+                  ›
                 </button>
                 <MonthYearWheelButton
                   month={catChartMonth}
@@ -2323,7 +2329,7 @@ export function HomeDashboard({
                   title="ماه بعد"
                   aria-label="ماه بعد"
                 >
-                  ›
+                  ‹
                 </button>
                 {(catChartYear !== currentJalaliYear || catChartMonth !== currentJalaliMonth) ? (
                   <button
@@ -2875,8 +2881,7 @@ export function HomeDashboard({
                         </small>
                       </span>
                       <b className={positive ? 'up' : 'down'}>
-                        {positive ? '+' : '−'}
-                        {formatMoney(tx.amount)}
+                        {hideAmounts ? MASKED_AMOUNT : `${positive ? '+' : '−'}${formatMoney(tx.amount)}`}
                       </b>
                     </button>
                   )

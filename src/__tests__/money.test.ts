@@ -24,13 +24,15 @@ describe('rial formatting', () => {
   it('compacts large rial amounts for the dashboard', () => {
     expect(formatCompactRial(86_400_000)).toBe('۸۶\u066b۴ میلیون')
     expect(formatCompactRial(52_000_000)).toBe('۵۲ میلیون')
+    expect(formatCompactRial(999_999_999)).toBe('۱ میلیارد')
     expect(formatCompactRial(12_500)).toBe(formatRial(12_500))
   })
 
-  it('parses Persian and Western digit input', () => {
+  it('parses Persian and Western digit input safely', () => {
     expect(parseRialInput('۴۵۰٬۰۰۰')).toBe(450_000)
     expect(parseRialInput(String.fromCharCode(0x0661, 0x0668, 0x0665))).toBe(185)
     expect(parseRialInput('185000000')).toBe(185_000_000)
+    expect(parseRialInput('999999999999999999999')).toBe(Number.MAX_SAFE_INTEGER)
     expect(parseRialInput('')).toBe(0)
   })
 

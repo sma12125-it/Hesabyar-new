@@ -23,6 +23,7 @@ import { AppPageHeader } from '../components/AppPageHeader'
 import { SortMenuButton } from '../components/SortMenuButton'
 import { useUiActions } from '../components/UiActions'
 import { persistSavedFilter } from '../lib/savedFilters'
+import { MASKED_AMOUNT, useHideAmounts } from '../lib/hideAmounts'
 import type { Account, AccountClassification, BankCard } from '../types'
 
 type AccountSortMode = 'balance-desc' | 'balance-asc' | 'usage' | 'name' | 'manual'
@@ -65,6 +66,7 @@ export function AccountsPage({
     deleteCard,
     saveSharedCard,
   } = useExtras()
+  const [hideAmounts] = useHideAmounts()
   const [cardId, setCardId] = useState<string | null | undefined>(undefined)
   const [selectedSharedAsset, setSelectedSharedAsset] = useState<{ kind: 'card' | 'account'; account?: Account; card?: BankCard } | null>(null)
   const [incomingShares, setIncomingShares] = useState<IncomingSharedAsset[]>([])
@@ -699,9 +701,9 @@ export function AccountsPage({
                     )}
                   </span>
                 </span>
-                <span className="acc-class-total">{formatMoney(cls.total, false)}</span>
+                <span className="acc-class-total">{hideAmounts ? MASKED_AMOUNT : formatMoney(cls.total, false)}</span>
                 <span className="acc-class-meta">
-                  {toFaDigits(cls.accountCount)} حساب · {toFaDigits(cls.cardCount)} کارت
+                  {toFaDigits(cls.accountCount)} حساب <span className="hy-sep" aria-hidden="true">|</span> {toFaDigits(cls.cardCount)} کارت
                 </span>
               </button>
             )
@@ -1343,7 +1345,7 @@ export function AccountsPage({
                 }}
               >
                 <span className="acc-drag-ghost-name">{dragged.name}</span>
-                <span className="acc-drag-ghost-bal">{formatMoney(dragged.balance, false)}</span>
+                <span className="acc-drag-ghost-bal">{hideAmounts ? MASKED_AMOUNT : formatMoney(dragged.balance, false)}</span>
               </div>,
               document.body,
             )
@@ -1738,7 +1740,7 @@ export function AccountsPage({
                     <div className="chb-ctx-head-main">
                       <strong className="chb-ctx-party">{account.name}</strong>
                       <span className="chb-ctx-amount tabular-nums">
-                        {formatMoney(account.balance)}
+                        {hideAmounts ? MASKED_AMOUNT : formatMoney(account.balance)}
                       </span>
                     </div>
                     <div style={{ fontSize: 11, opacity: 0.72, marginTop: 2 }}>

@@ -35,7 +35,15 @@ export function QuickEntrySheet({
     transaction?.kind === 'income' ? 'income' : transaction?.kind === 'expense' ? 'expense' : initialKind,
   )
   const [amount, setAmount] = useState(transaction?.amount ?? 0)
-  const [accountId, setAccountId] = useState(transaction?.accountId ?? presetAccountId ?? activeAccounts[0]?.id ?? '')
+  const [accountId, setAccountId] = useState(() => {
+    if (transaction?.accountId) return transaction.accountId
+    if (presetAccountId) return presetAccountId
+    try {
+      const last = localStorage.getItem('hy_last_account_id')
+      if (last && activeAccounts.some((a) => a.id === last)) return last
+    } catch {}
+    return activeAccounts[0]?.id ?? ''
+  })
 
   const accountPockets = useMemo(
     () => (pockets ?? []).filter((p) => p.accountId === accountId && !p.archived),
@@ -238,6 +246,9 @@ export function QuickEntrySheet({
           repayDebtId: kind === 'income' ? repayDebtId : undefined,
         })
       }
+      try {
+        localStorage.setItem('hy_last_account_id', account.id)
+      } catch {}
       onClose()
     } catch (err) {
       const message = err instanceof Error ? err.message : 'ثبت نشد'
@@ -284,6 +295,9 @@ export function QuickEntrySheet({
               account={a}
               onPick={() => {
                 setAccountId(a.id)
+                try {
+                  localStorage.setItem('hy_last_account_id', a.id)
+                } catch {}
                 const nextPockets = (pockets ?? []).filter((p) => p.accountId === a.id && !p.archived)
                 const nextMain = nextPockets.find((p) => p.isMain)
                 setPocketId(nextMain?.id ?? nextPockets[0]?.id)
@@ -529,7 +543,7 @@ export function QuickEntrySheet({
               </span>
             </span>
             {account ? (
-              <span className="qe-row-meta">{formatMoney(account.balance, false)}</span>
+              <span className="qe-row-meta tabular-nums">{formatMoney(account.balance, true)}</span>
             ) : null}
             <span className="qe-row-chev" aria-hidden="true">‹</span>
           </button>
@@ -553,7 +567,7 @@ export function QuickEntrySheet({
                 </span>
                 {selectedPocket && pocketLedger?.entries[selectedPocket.id] ? (
                   <span className="qe-row-meta tabular-nums">
-                    {formatMoney(pocketLedger.entries[selectedPocket.id].displayBalance, false)}
+                    {formatMoney(pocketLedger.entries[selectedPocket.id].displayBalance, true)}
                   </span>
                 ) : null}
                 <span className="qe-row-chev" aria-hidden="true">‹</span>

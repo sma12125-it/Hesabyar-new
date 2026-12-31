@@ -223,7 +223,7 @@ export function KpiLayoutSheet({ open, layout, onChange, onClose }: KpiLayoutShe
                                           )
                                         }
                                       >
-                                        ‹
+                                        ›
                                       </button>
                                       <button
                                         type="button"
@@ -236,7 +236,7 @@ export function KpiLayoutSheet({ open, layout, onChange, onClose }: KpiLayoutShe
                                           )
                                         }
                                       >
-                                        ›
+                                        ‹
                                       </button>
                                     </span>
                                   ) : null}

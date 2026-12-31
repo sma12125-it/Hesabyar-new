@@ -95,7 +95,7 @@ export function MonthlyObligationFilterButton({
         title={title}
         subtitle={
           showIncomeGroup
-            ? 'مواردی که در محاسبه دارایی ناخالص و خالص لحاظ می‌شوند را انتخاب کنید'
+            ? 'مواردی که در محاسبه ورودی ماه و مانده پس از تعهدات لحاظ می‌شوند را انتخاب کنید'
             : 'اقلام تعهدات ماهانه را انتخاب کنید'
         }
         onClose={() => setOpen(false)}
@@ -133,7 +133,7 @@ export function MonthlyObligationFilterButton({
             <section className="hy-picker-filter-section">
               <div className="hy-picker-section-head is-income">
                 <span className="hy-picker-section-dot is-income" aria-hidden="true" />
-                <span>منابع افزاینده درآمد (دارایی ناخالص)</span>
+                <span>منابع افزاینده ورودی ماه</span>
               </div>
               <div className="hy-picker-filter-list">
                 {KPI_INFLOW_SOURCE_META.map((opt) => {

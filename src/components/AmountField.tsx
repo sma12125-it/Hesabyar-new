@@ -34,9 +34,15 @@ export function AmountField({
   style?: CSSProperties
 }) {
   const { currencyUnit } = useExtras()
+  const isToman = currencyUnit === 'IRT'
+  const unitText = isToman ? 'تومان' : 'ریال'
   const inputRef = useRef<HTMLInputElement>(null)
   const pendingDigitsBefore = useRef<number | null>(null)
-  const display = formatRialInput(value)
+
+  const displayValue = isToman ? Math.round(value / 10) : value
+  const display = formatRialInput(displayValue)
+  const resolvedAriaLabel = ariaLabel === 'مبلغ به ریال' ? `مبلغ به ${unitText}` : ariaLabel
+  const resolvedHint = hint === 'مبلغ به ریال' ? `مبلغ به ${unitText}` : hint
 
   useLayoutEffect(() => {
     const el = inputRef.current
@@ -51,15 +57,18 @@ export function AmountField({
     const raw = e.target.value
     const caretPos = e.target.selectionStart ?? raw.length
     const digitsBefore = countRialDigits(raw.slice(0, caretPos))
-    const next = parseRialInput(raw)
-    const masked = formatRialInput(next)
+    const parsedDisplay = parseRialInput(raw)
+    const masked = formatRialInput(parsedDisplay)
     pendingDigitsBefore.current = digitsBefore
     if (raw !== masked) {
       e.target.value = masked
       const pos = caretFromRialDigitCount(masked, digitsBefore)
       e.target.setSelectionRange(pos, pos)
     }
-    if (next !== value) onChange(next)
+    const nextRials = isToman
+      ? Math.min(parsedDisplay * 10, Number.MAX_SAFE_INTEGER)
+      : parsedDisplay
+    if (nextRials !== value) onChange(nextRials)
   }
 
   const input = (
@@ -72,14 +81,26 @@ export function AmountField({
       value={display}
       placeholder={variant === 'field' ? placeholder : undefined}
       onChange={handleChange}
-      aria-label={ariaLabel}
+      aria-label={resolvedAriaLabel}
       style={{ touchAction: 'manipulation' }}
     />
   )
 
-  if (variant === 'field') return input
-
-  const tomanEquivalent = Math.trunc(value / 10)
+  if (variant === 'field') {
+    return (
+      <div className={`hy-amount-field-wrap${className ? ` ${className}` : ''}`} style={style}>
+        <div className="hy-amount-field-row">
+          {input}
+          <span className="hy-amount-field-unit" aria-hidden="true">{unitText}</span>
+        </div>
+        {value > 0 && isToman ? (
+          <div className="hy-amount-field-eq">
+            معادل <bdi dir="ltr">{formatRial(value)}</bdi> ریال
+          </div>
+        ) : null}
+      </div>
+    )
+  }
 
   return (
     <div
@@ -87,7 +108,7 @@ export function AmountField({
       style={{ touchAction: 'manipulation', cursor: 'text', ...style }}
       onClick={() => inputRef.current?.focus()}
     >
-      <div className="hint">{hint}</div>
+      <div className="hint">{resolvedHint}</div>
       <div
         className={`big${value <= 0 ? ' placeholder-val' : ''}`}
         style={over ? { color: 'var(--hy-expense)' } : undefined}
@@ -97,12 +118,12 @@ export function AmountField({
             className={`amount-caret${caret === 'income' ? ' income' : caret === 'transfer' ? ' transfer' : ''}`}
           />
         ) : null}
-        {value > 0 ? formatRial(value) : '۰'}
-        <span className="cur">ریال</span>
+        <bdi dir="ltr">{displayValue > 0 ? formatRial(displayValue) : '۰'}</bdi>
+        <span className="cur">{unitText}</span>
       </div>
-      {value > 0 && currencyUnit === 'IRT' ? (
-        <div style={{ fontSize: '13px', color: 'var(--hy-text-tertiary)', marginTop: '4px', fontWeight: 600 }}>
-          معادل {formatRial(tomanEquivalent)} تومان
+      {value > 0 && isToman ? (
+        <div className="hy-amount-hero-eq">
+          معادل <bdi dir="ltr">{formatRial(value)}</bdi> ریال
         </div>
       ) : null}
       {input}
