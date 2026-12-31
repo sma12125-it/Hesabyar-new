@@ -1549,7 +1549,7 @@ export function InstallmentsPage({
                           {meta.shortLabel}
                         </span>
                         {active ? (
-                          <span className="chb-ctx-sub">وضعیت فعلی · لمس مجدد برای بازگشت</span>
+                          <span className="chb-ctx-sub">وضعیت فعلی | لمس مجدد برای بازگشت</span>
                         ) : null}
                       </span>
                       {active ? (
@@ -2149,7 +2149,7 @@ export function InstallmentsPage({
                   <div>
                     <h2>اقساط و وام‌ها</h2>
                     <span className="ins-hub-sub">
-                      {toFaDigits(activePlans.length)} برنامه فعال · {toFaDigits(finished.length)} بایگانی
+                      {toFaDigits(activePlans.length)} برنامه فعال | {toFaDigits(finished.length)} بایگانی
                     </span>
                   </div>
                 </div>
@@ -2206,7 +2206,7 @@ export function InstallmentsPage({
                   <div>
                     <h2>بدهی و طلب</h2>
                     <span className="ins-hub-sub">
-                      {toFaDigits(activeBorrowedCount + activeLentCount)} مورد جاری · {toFaDigits(settledDebtsCount)} تسویه
+                      {toFaDigits(activeBorrowedCount + activeLentCount)} مورد جاری | {toFaDigits(settledDebtsCount)} تسویه
                     </span>
                   </div>
                 </div>
@@ -2254,7 +2254,7 @@ export function InstallmentsPage({
                   <div>
                     <h2>چک‌ها و دسته‌چک‌ها</h2>
                     <span className="ins-hub-sub">
-                      {toFaDigits(activeCheques.length)} چک جاری · {toFaDigits(chequeBooks.length)} دسته‌چک
+                      {toFaDigits(activeCheques.length)} چک جاری | {toFaDigits(chequeBooks.length)} دسته‌چک
                     </span>
                   </div>
                 </div>
@@ -2363,7 +2363,7 @@ export function InstallmentsPage({
                           </span>
                           <span>مجموع قسط ماهانه</span>
                           <em className={`home-kpi-month-inline${isShiftedPlanMonth ? ' is-shifted' : ''}`}>
-                            · {selectedPlanMonthLabel}
+                            | {selectedPlanMonthLabel}
                           </em>
                         </span>
                       </div>
@@ -2391,7 +2391,7 @@ export function InstallmentsPage({
                       </div>
                       <span className="ins-kpi-sub">
                         {toFaDigits(selectedMonthPlanStats.paidItemsCount)} از {toFaDigits(selectedMonthPlanStats.totalItemsCount)} قسط ماه
-                        {totalPlansRemainingCount > 0 ? ` · کل مانده: ${toFaDigits(totalPlansRemainingCount)}` : ''}
+                        {totalPlansRemainingCount > 0 ? ` | کل مانده: ${toFaDigits(totalPlansRemainingCount)}` : ''}
                       </span>
                     </div>
                   </div>
@@ -2921,11 +2921,11 @@ export function InstallmentsPage({
                                     {d.direction === 'borrowed' ? 'بدهی من' : 'طلب من'}
                                   </span>
                                   {d.autoSyncedFromPocket ? (
-                                    <span className="pk-debt-sync-note">· متصل به جیب</span>
+                                    <span className="pk-debt-sync-note">| متصل به جیب</span>
                                   ) : null}
                                   {isShared ? (
                                     <span className="ins-shared-tag">
-                                      مشترک · {d.ownerDisplayName || 'کاربر'}
+                                      مشترک | {d.ownerDisplayName || 'کاربر'}
                                     </span>
                                   ) : null}
                                 </div>
@@ -2942,10 +2942,10 @@ export function InstallmentsPage({
                               {d.status === 'settled'
                                 ? `تسویه: ${d.settledAt ? formatPersianDateFull(d.settledAt) : 'نامشخص'}`
                                 : isInstallmentDebt
-                                  ? `${toFaDigits(paidInst)} از ${toFaDigits(totalInst)} قسط${nextDue ? (isDueToday ? ' · سررسید امروز' : ` · بعدی: ${formatPersianDateFull(nextDue)}`) : ''}`
+                                  ? `${toFaDigits(paidInst)} از ${toFaDigits(totalInst)} قسط${nextDue ? (isDueToday ? ' | سررسید امروز' : ` | بعدی: ${formatPersianDateFull(nextDue)}`) : ''}`
                                   : d.dueDate
                                     ? isDueToday
-                                      ? `سررسید امروز · ${formatPersianDateFull(d.dueDate)}`
+                                      ? `سررسید امروز | ${formatPersianDateFull(d.dueDate)}`
                                       : `موعد: ${formatPersianDateFull(d.dueDate)}`
                                     : 'بدون موعد مشخص'}
                             </div>
@@ -2980,7 +2980,7 @@ export function InstallmentsPage({
                                   >
                                     <div className="ins-subinst-info">
                                       <strong>قسط {toFaDigits(item.index)}</strong>
-                                      <span>{formatPersianDateFull(item.dueDate)} · {formatMoney(item.amount)}</span>
+                                      <span>{formatPersianDateFull(item.dueDate)} | {formatMoney(item.amount)}</span>
                                     </div>
                                     {!isShared ? (
                                       <button
@@ -3162,7 +3162,7 @@ export function InstallmentsPage({
                         <div>
                           <div className="chb-hero-title">{selectedBook.title}</div>
                           <div className="chb-hero-sub">
-                            {selectedBook.bankName} · سریال{' '}
+                            {selectedBook.bankName} | سریال{' '}
                             <span dir="ltr">{firstSerial} — {lastSerial}</span>
                           </div>
                         </div>
@@ -3278,7 +3278,7 @@ export function InstallmentsPage({
                                   </div>
                                   <div className="chb-leaf-desc">
                                     <strong className={isUnissued ? 'is-muted' : ''}>{primaryDesc}</strong>
-                                    <span className="chb-leaf-note"> · {shortDesc}</span>
+                                    <span className="chb-leaf-note"> | {shortDesc}</span>
                                   </div>
                                 </div>
 
@@ -3755,7 +3755,7 @@ export function InstallmentsPage({
                                       ) : null}
                                       {isShared ? (
                                         <span className="ins-shared-tag">
-                                          مشترک · {c.ownerDisplayName || 'کاربر'}
+                                          مشترک | {c.ownerDisplayName || 'کاربر'}
                                         </span>
                                       ) : null}
                                     </div>
@@ -3795,12 +3795,12 @@ export function InstallmentsPage({
                                   {isCleared
                                     ? `وصول شده: ${c.clearedAt ? formatPersianDateFull(c.clearedAt) : 'نامشخص'}`
                                     : display.isDueOrOverdue
-                                      ? <span style={{ color: display.color, fontWeight: 800 }}>{display.label} · {formatPersianDateFull(c.dueDate)}</span>
+                                      ? <span style={{ color: display.color, fontWeight: 800 }}>{display.label} | {formatPersianDateFull(c.dueDate)}</span>
                                       : c.dueDate
                                         ? `سررسید: ${formatPersianDateFull(c.dueDate)}`
                                         : 'بدون تاریخ سررسید'}
-                                  {c.sayadId ? ` · صیاد ${toFaDigits(c.sayadId.slice(-4))}` : ''}
-                                  {linkedBook ? ` · ${linkedBook.title}` : ''}
+                                  {c.sayadId ? ` | صیاد ${toFaDigits(c.sayadId.slice(-4))}` : ''}
+                                  {linkedBook ? ` | ${linkedBook.title}` : ''}
                                 </div>
 
                                 <div className={`ins-item-amount ${moneyParts ? (c.direction === 'payable' ? 'is-rose' : 'is-emerald') : 'is-muted'}`}>
@@ -4008,7 +4008,7 @@ export function PlanCard({
           <div className="ins-item-name-line">
             <span className="ins-item-name">{plan.name}</span>
             {isShared ? (
-              <span className="ins-shared-tag">مشترک · {plan.ownerDisplayName || 'کاربر'}</span>
+              <span className="ins-shared-tag">مشترک | {plan.ownerDisplayName || 'کاربر'}</span>
             ) : null}
             {overdue > 0 && plan.status === 'active' ? (
               <span className="ins-overdue-chip">{toFaDigits(overdue)} معوق</span>
@@ -4034,7 +4034,7 @@ export function PlanCard({
                 ? 'همه اقساط پرداخت شد'
                 : next
                   ? isDueToday
-                    ? `سررسید امروز · ${formatPersianDateFull(next.dueDate)}`
+                    ? `سررسید امروز | ${formatPersianDateFull(next.dueDate)}`
                     : `سررسید بعدی: ${formatPersianDateFull(next.dueDate)}`
                   : 'بدون سررسید مانده'}
           </div>

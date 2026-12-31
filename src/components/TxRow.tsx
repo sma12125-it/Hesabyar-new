@@ -17,11 +17,11 @@ export function txTitle(tx: Transaction, accounts: Account[], categories: Parame
     if (tx.kind === 'transferIn') {
       const from = accounts.find((a) => a.id === tx.counterpartyAccountId)
       const baseTitle = from ? `واریز از ${from.name}` : 'واریز از بانک'
-      return tx.note ? `${baseTitle} · ${tx.note}` : baseTitle
+      return tx.note ? `${baseTitle} | ${tx.note}` : baseTitle
     }
     const to = accounts.find((a) => a.id === tx.counterpartyAccountId)
     const baseTitle = to ? `انتقال به ${to.name}` : 'انتقال به بانک'
-    return tx.note ? `${baseTitle} · ${tx.note}` : baseTitle
+    return tx.note ? `${baseTitle} | ${tx.note}` : baseTitle
   }
   if (tx.note) return tx.note
   return getCategory(tx.categoryId, categories)?.name ?? 'تراکنش'
@@ -74,7 +74,7 @@ export const TxRow = memo(function TxRow({
     if (other) subBits.push(other.name)
   }
   if (pocket && forPocket && pocket.id !== forPocket.id) {
-    subBits.push(`پرداخت: ${pocket.name} · برای: ${forPocket.name}`)
+    subBits.push(`پرداخت: ${pocket.name} | برای: ${forPocket.name}`)
   } else if (pocket) {
     subBits.push(`جیب: ${pocket.name}`)
   } else if (forPocket) {
@@ -108,7 +108,7 @@ export const TxRow = memo(function TxRow({
             <span>{txTitle(tx, accounts, customCategories)}</span>
             {tx.receiptPhoto ? <span style={{ fontSize: 12 }} title="دارای تصویر رسید">🧾</span> : null}
           </div>
-          <div className="tx-sub">{subBits.join(' · ')}</div>
+          <div className="tx-sub">{subBits.join(' | ')}</div>
           {tx.tags && tx.tags.length > 0 ? (
             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 2 }}>
               {tx.tags.map((t) => (
@@ -190,13 +190,13 @@ export const AccountRow = memo(function AccountRow({
             <span>{account.type === 'cash' ? 'نقد' : 'بانک'}</span>
             {isIncomingSharedAsset(account) ? (
               <>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true">|</span>
                 <span className="acct-sub-shared">مشترک</span>
               </>
             ) : null}
             {accountPockets.length > 1 ? (
               <>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true">|</span>
                 <span className="acct-sub-pockets">{toFaDigits(accountPockets.length)} جیب</span>
               </>
             ) : null}

@@ -167,7 +167,7 @@ export function TransferSheet({
           toPocketId: toPocket?.id,
         })
       } else {
-        const transferNote = hasFee && fee > 0 ? `${note ? note + ' · ' : ''}کارمزد: ${formatMoney(fee)}` : note
+        const transferNote = hasFee && fee > 0 ? `${note ? note + ' | ' : ''}کارمزد: ${formatMoney(fee)}` : note
         await addTransfer({
           amount,
           fromAccountId: fromId,
@@ -225,9 +225,9 @@ export function TransferSheet({
           const entry = fromLedger?.entries[p.id]
           const sub =
             entry && entry.totalOwed > 0
-              ? `موجودی: ${formatMoney(entry.displayBalance, true)} · بدهکار ${formatMoney(entry.totalOwed, true)}`
+              ? `موجودی: ${formatMoney(entry.displayBalance, true)} | بدهکار ${formatMoney(entry.totalOwed, true)}`
               : entry && entry.displayBalance === 0 && !p.isMain
-                ? 'موجودی: ۰ · امکان انتقال با ثبت بدهی به جیب اصلی'
+                ? 'موجودی: ۰ | امکان انتقال با ثبت بدهی به جیب اصلی'
                 : entry
                   ? `موجودی: ${formatMoney(entry.displayBalance, true)}`
                   : p.isMain
@@ -268,7 +268,7 @@ export function TransferSheet({
           const entry = toLedger?.entries[p.id]
           const sub =
             entry && entry.totalOwed > 0
-              ? `موجودی: ${formatMoney(entry.displayBalance, true)} · بدهکار ${formatMoney(entry.totalOwed, true)}`
+              ? `موجودی: ${formatMoney(entry.displayBalance, true)} | بدهکار ${formatMoney(entry.totalOwed, true)}`
               : entry
                 ? `موجودی: ${formatMoney(entry.displayBalance, true)}`
                 : p.isMain

@@ -186,7 +186,7 @@ export function AboutContent({ onClose }: { onClose?: () => void }) {
       >
         <div><strong>سازنده:</strong> محمد احمدی</div>
         <div><strong>محیط توسعه:</strong> React 19 + TypeScript + Vite + PWA Offline First</div>
-        <div><strong>نگارش و تاریخ انتشار:</strong> نسخه {toFaDigits(version)} · {toFaDigits(updateDate)}</div>
+        <div><strong>نگارش و تاریخ انتشار:</strong> نسخه {toFaDigits(version)} | {toFaDigits(updateDate)}</div>
         <div style={{ marginTop: 8, fontSize: 11, opacity: 0.75 }}>
           کلیه حقوق این نرم‌افزار متعلق به توسعه‌دهنده می‌باشد. داده‌های شما با رمزنگاری استاندارد و به‌صورت کاملاً خصوصی ذخیره می‌شوند.
         </div>
@@ -210,7 +210,7 @@ export function AboutPopup({ onClose }: { onClose: () => void }) {
   return (
     <WindowPopup
       title="درباره حساب‌یار"
-      subtitle={`نسخه ${toFaDigits(APP_VERSION)} · تاریخ آخرین به‌روزرسانی: ${toFaDigits(APP_UPDATE_DATE)}`}
+      subtitle={`نسخه ${toFaDigits(APP_VERSION)} | تاریخ آخرین به‌روزرسانی: ${toFaDigits(APP_UPDATE_DATE)}`}
       icon="ℹ️"
       isOpen={true}
       onClose={onClose}

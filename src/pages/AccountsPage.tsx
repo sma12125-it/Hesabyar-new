@@ -1745,7 +1745,7 @@ export function AccountsPage({
                     </div>
                     <div style={{ fontSize: 11, opacity: 0.72, marginTop: 2 }}>
                       {account.type === 'cash' ? 'حساب نقدی' : 'حساب بانکی'}
-                      {account.accountNumber ? ` · ${toFaDigits(account.accountNumber)}` : ''}
+                      {account.accountNumber ? ` | ${toFaDigits(account.accountNumber)}` : ''}
                     </div>
                   </div>
 

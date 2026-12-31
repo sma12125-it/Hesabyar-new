@@ -227,7 +227,7 @@ export function PocketDetailPage({
             <span className="pkd-hero-label">موجودی قابل خرج</span>
             <span className="pkd-hero-sub">
               {pocket.isMain ? 'جیب اصلی' : 'جیب فرعی'}
-              {pocket.openingBalance > 0 ? ` · اولیه: ${formatMoney(pocket.openingBalance, true)}` : ''}
+              {pocket.openingBalance > 0 ? ` | اولیه: ${formatMoney(pocket.openingBalance, true)}` : ''}
             </span>
           </div>
           <span
@@ -372,13 +372,13 @@ export function PocketDetailPage({
                       : linkedDebt.direction === 'borrowed'
                         ? 'بدهی من'
                         : 'طلب من'}
-                    {' · '}
+                    {' | '}
                     <span className="tabular-nums">
                       {linkedDebt.status === 'settled'
                         ? formatMoney(0, true)
                         : formatMoney(Math.max(0, linkedDebt.amount - (linkedDebt.repaidAmount || 0)), true)}
                     </span>
-                    {' · '}
+                    {' | '}
                     همگام‌سازی زنده فعال
                   </small>
                 </div>
@@ -466,7 +466,7 @@ export function PocketDetailPage({
                     <div className="tx-title">{isOut ? `انتقال به ${otherName}` : `دریافت از ${otherName}`}</div>
                     <div className="tx-sub">
                       {formatRelativeFromIso(tr.date)}
-                      {tr.note ? ` · ${tr.note}` : ''}
+                      {tr.note ? ` | ${tr.note}` : ''}
                     </div>
                   </div>
                   <div className="pkd-transfer-end">
@@ -517,7 +517,7 @@ export function PocketDetailPage({
       {convertOpen ? (
         <WindowPopup
           title="تبدیل جیب به بدهی / طلب"
-          subtitle={`جیب «${pocket.name}» · حساب ${account.name}`}
+          subtitle={`جیب «${pocket.name}» | حساب ${account.name}`}
           isOpen={true}
           onClose={() => setConvertOpen(false)}
           defaultWidth={440}
@@ -654,7 +654,7 @@ export function PocketDetailPage({
                             : d.direction === 'borrowed'
                               ? 'بدهی من'
                               : 'طلب من'}
-                          {' · '}
+                          {' | '}
                           فعلی: {formatMoney(rem, true)}
                         </span>
                       </span>
@@ -672,7 +672,7 @@ export function PocketDetailPage({
                 <span>
                   پس از اتصال، مبلغ این رکورد فوراً به وضعیت فعلی جیب (
                   {previewSync.isSettled
-                    ? 'تسویه‌شده · ۰'
+                    ? 'تسویه‌شده | ۰'
                     : `${previewSync.direction === 'borrowed' ? 'بدهی من' : 'طلب من'} ${formatMoney(previewSync.amount, true)}`}
                   ) همگام می‌شود.
                 </span>

@@ -74,7 +74,7 @@ export function PotLedgerList({
                   {row.title}
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                  {inbound ? 'واریز' : 'خرج'} · {row.date ? formatPersianDateFull(row.date) : 'بدون تاریخ'} · {row.detail}
+                  {inbound ? 'واریز' : 'خرج'} | {row.date ? formatPersianDateFull(row.date) : 'بدون تاریخ'} | {row.detail}
                 </div>
               </div>
             </div>
@@ -409,7 +409,7 @@ export function MadreKharjSetup({
               {summary.potActive ? (
                 <DongMoney amount={summary.potBalance} formatMoney={formatMoney} unitLabel={unitLabel} signed />
               ) : (
-                <span style={{ fontSize: 16, fontWeight: 800 }}>غیرفعال · اختیاری</span>
+                <span style={{ fontSize: 16, fontWeight: 800 }}>غیرفعال | اختیاری</span>
               )}
             </div>
           </div>
@@ -548,11 +548,11 @@ export function MadreKharjSetup({
                         <DongAvatar name={pName} seed={deposit.memberId} size="sm" />
                         <div style={{ minWidth: 0 }}>
                           <div style={{ fontWeight: 800, fontSize: 12.5, color: 'var(--hy-text)' }}>
-                            {pName} · <span className="tabular-nums">{formatMoney(deposit.amount)}</span>
+                            {pName} | <span className="tabular-nums">{formatMoney(deposit.amount)}</span>
                           </div>
                           <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
                             {deposit.date ? formatPersianDateFull(deposit.date) : 'بدون تاریخ'}
-                            {deposit.note ? ` · ${deposit.note}` : ''}
+                            {deposit.note ? ` | ${deposit.note}` : ''}
                           </div>
                         </div>
                       </div>

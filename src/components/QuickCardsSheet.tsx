@@ -526,7 +526,7 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
                                 •••• {toFaDigits(last4)}
                               </span>
                             ) : null}
-                            {last4 && card.holder ? <span aria-hidden="true">·</span> : null}
+                            {last4 && card.holder ? <span aria-hidden="true">|</span> : null}
                             {card.holder ? <span className="qc-holder-txt">{card.holder}</span> : null}
                           </div>
                         </div>
@@ -557,7 +557,7 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
                             {linkedAccount ? (
                               <>
                                 <span>حساب متصل: {linkedAccount.name}</span>
-                                <span aria-hidden="true">·</span>
+                                <span aria-hidden="true">|</span>
                                 <strong>
                                   {formatMoney(linkedAccount.balance, false)} {unitLabel}
                                 </strong>
@@ -802,7 +802,7 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
                         <span>{acc.type === 'cash' ? 'نقدی' : 'بانکی'}</span>
                         {acc.accountNumber ? (
                           <>
-                            <span aria-hidden="true">·</span>
+                            <span aria-hidden="true">|</span>
                             <span dir="ltr" className="qc-pan-tail">
                               {acc.accountNumber}
                             </span>
@@ -810,7 +810,7 @@ export function QuickCardsSheet({ initialTab = 'cards', onClose }: QuickCardsShe
                         ) : null}
                         {last4 ? (
                           <>
-                            <span aria-hidden="true">·</span>
+                            <span aria-hidden="true">|</span>
                             <span dir="ltr" className="qc-pan-tail">
                               کارت {toFaDigits(last4)}
                             </span>

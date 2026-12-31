@@ -42,7 +42,7 @@ export function KpiLayoutSheet({ open, layout, onChange, onClose }: KpiLayoutShe
           value: `${row.id}::0`,
           rowId: row.id,
           slotIdx: 0,
-          label: `ردیف ${rNum} · تمام‌عرض`,
+          label: `ردیف ${rNum} | تمام‌عرض`,
         },
       ]
     }
@@ -51,13 +51,13 @@ export function KpiLayoutSheet({ open, layout, onChange, onClose }: KpiLayoutShe
         value: `${row.id}::0`,
         rowId: row.id,
         slotIdx: 0,
-        label: `ردیف ${rNum} · راست`,
+        label: `ردیف ${rNum} | راست`,
       },
       {
         value: `${row.id}::1`,
         rowId: row.id,
         slotIdx: 1,
-        label: `ردیف ${rNum} · چپ`,
+        label: `ردیف ${rNum} | چپ`,
       },
     ]
   })

@@ -119,7 +119,7 @@ export function PendingTransactionsPage({ onScroll }: { onScroll: (compact: bool
               <small>
                 {draft.dateFromMessage ? formatPersianDate(draft.transactionDate) : 'زمان دریافت'}
                 {draft.transactionTime ? ` - ${toFaDigits(draft.transactionTime)}` : ''}
-                {draft.maskedCardNumber ? ` · کارت ${toFaDigits(draft.maskedCardNumber)}` : ''}
+                {draft.maskedCardNumber ? ` | کارت ${toFaDigits(draft.maskedCardNumber)}` : ''}
               </small>
               <em>وضعیت: در انتظار تأیید</em>
               {draft.needsReview ? <em className="warn">اطلاعات این پیام با اطمینان کافی شناسایی نشد.</em> : null}
@@ -304,7 +304,7 @@ function DraftReviewSheet({ draft, onClose }: { draft: TransactionDraft; onClose
             </div>
           ) : null}
           {error ? <div className="banner error"><span>{error}</span></div> : null}
-          <p className="sheet-sub">اطمینان تشخیص {toFaDigits(draft.confidence)}٪ · الگو {draft.parserId}</p>
+          <p className="sheet-sub">اطمینان تشخیص {toFaDigits(draft.confidence)}٪ | الگو {draft.parserId}</p>
           <div className="sms-choice" role="tablist" aria-label="نوع تراکنش">
             {(['EXPENSE', 'INCOME', 'TRANSFER'] as const).map((item) => (
               <button

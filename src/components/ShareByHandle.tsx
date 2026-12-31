@@ -125,7 +125,7 @@ export function ShareByHandle({
             <div key={item.handle} className="share-handle-row">
               <span>
                 <b>{item.handle}</b>
-                {item.displayName ? ` · ${item.displayName}` : ''} · فقط مشاهده
+                {item.displayName ? ` | ${item.displayName}` : ''} | فقط مشاهده
               </span>
               <button className="cat-mini danger" type="button" disabled={busy} onClick={() => void revoke(item)}>
                 قطع
@@ -222,7 +222,7 @@ export function IncomingShares() {
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span>{KIND_BADGES[item.assetKind] || '🤝 مورد مشترک'}</span>
-                <span style={{ color: 'var(--hy-accent)' }}>· {item.assetName}</span>
+                <span style={{ color: 'var(--hy-accent)' }}>| {item.assetName}</span>
               </div>
               <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)', fontWeight: 600 }}>
                 از طرف: {item.ownerDisplayName || 'کاربر حسابیار'}
@@ -236,7 +236,7 @@ export function IncomingShares() {
         {incoming.map((item) => (
           <article key={`${item.kind}:${item.id}`} className="share-incoming-card">
             <div className="share-incoming-title">
-              {KIND_BADGES[item.kind]} · از {item.displayName || item.handle}
+              {KIND_BADGES[item.kind]} | از {item.displayName || item.handle}
               <span>@{item.handle}</span>
             </div>
             <AssetFacts kind={item.kind} payload={item.payload} formatMoney={formatMoney} />

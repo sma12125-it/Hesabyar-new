@@ -140,7 +140,7 @@ export function AccountDetailPage({
     account.archived ? 'آرشیو' : 'فعال',
   ]
     .filter(Boolean)
-    .join(' · ')
+    .join(' | ')
 
   const headerThemeStyle = {
     '--hy-header-bg': visual.bg,
@@ -559,14 +559,14 @@ export function AccountDetailPage({
                       <span>{baseSub}</span>
                       {linkedLabel ? (
                         <>
-                          <span aria-hidden="true"> · </span>
+                          <span aria-hidden="true"> | </span>
                           <span className="pk-inline-linked">{linkedLabel}</span>
                         </>
                       ) : null}
                     </small>
                     {owesTo.length > 0 ? (
                       <small className="acd-pocket-rel is-debt">
-                        {owesTo.map((o) => `بدهکار ${formatMoney(o.amount, false)} ${unitLabel} به ${o.name}`).join(' · ')}
+                        {owesTo.map((o) => `بدهکار ${formatMoney(o.amount, false)} ${unitLabel} به ${o.name}`).join(' | ')}
                       </small>
                     ) : null}
                     {uncov > 0 ? (
@@ -576,7 +576,7 @@ export function AccountDetailPage({
                     ) : null}
                     {owedBy.length > 0 ? (
                       <small className="acd-pocket-rel is-credit">
-                        {owedBy.map((o) => `طلبکار ${formatMoney(o.amount, false)} ${unitLabel} از ${o.name}`).join(' · ')}
+                        {owedBy.map((o) => `طلبکار ${formatMoney(o.amount, false)} ${unitLabel} از ${o.name}`).join(' | ')}
                       </small>
                     ) : null}
                   </span>

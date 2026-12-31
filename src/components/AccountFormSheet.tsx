@@ -441,7 +441,7 @@ export function AccountFormSheet({
                                 <option key={card.id} value={card.id}>
                                   {label}
                                   {last4 ? ` (${last4})` : ''}
-                                  {card.holder && card.bankName ? ` · ${card.holder}` : ''}
+                                  {card.holder && card.bankName ? ` | ${card.holder}` : ''}
                                 </option>
                               )
                             })}

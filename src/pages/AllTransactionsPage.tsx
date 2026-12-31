@@ -505,7 +505,7 @@ export function AllTransactionsPage({
   return (
     <WindowPopup
       title="دفتر کل تمام تراکنش‌ها"
-      subtitle={`${toFaDigits(filteredRows.length)} تراکنش · امکان جستجو، فیلتر و صفحه‌بندی`}
+      subtitle={`${toFaDigits(filteredRows.length)} تراکنش | امکان جستجو، فیلتر و صفحه‌بندی`}
       icon="📄"
       isOpen={true}
       onClose={onBack}

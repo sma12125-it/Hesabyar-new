@@ -380,7 +380,7 @@ export function InvestmentDetailPage({ onScroll }: { onScroll: (compact: boolean
                     </p>
                     <p className="inv-meta">
                       مانده پس از معامله: {formatQuantity(row.runningQuantity)}
-                      {row.realizedProfit != null ? ` · سود تحقق‌یافته: ${signed(formatMoney, row.realizedProfit)}` : ''}
+                      {row.realizedProfit != null ? ` | سود تحقق‌یافته: ${signed(formatMoney, row.realizedProfit)}` : ''}
                     </p>
                     {row.tx.note ? <p className="inv-meta">{row.tx.note}</p> : null}
                   </article>

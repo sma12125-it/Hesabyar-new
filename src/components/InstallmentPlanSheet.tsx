@@ -458,7 +458,7 @@ export function InstallmentPlanSheet({
 
         {lastDiffers ? (
           <p className="ins-hint-line" style={{ textAlign: 'center', margin: 0 }}>
-            قسط آخر برای گرد کردن ریال ممکن است کمی متفاوت باشد · {toFaDigits(schedule!.months)} قسط
+            قسط آخر برای گرد کردن ریال ممکن است کمی متفاوت باشد | {toFaDigits(schedule!.months)} قسط
           </p>
         ) : null}
       </div>

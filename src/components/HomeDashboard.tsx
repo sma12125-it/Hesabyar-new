@@ -1178,7 +1178,7 @@ export function HomeDashboard({
         id: `hint-${hint.plan.id}-${hint.item.id}`,
         title: `قسط ${hint.plan.name}`,
         subtitle: isDueToday
-          ? `سررسید شده (امروز) · ${formatPersianDateFull(hint.item.dueDate)}`
+          ? `سررسید شده (امروز) | ${formatPersianDateFull(hint.item.dueDate)}`
           : `موعد قسط: ${formatPersianDateFull(hint.item.dueDate)}`,
         amount: hint.item.amount || hint.plan.installmentAmount,
         dueDate: hint.item.dueDate,
@@ -1195,8 +1195,8 @@ export function HomeDashboard({
         id: `cheque-${c.id}`,
         title: `چک ${c.bankName} (${c.direction === 'payable' ? 'صادره / پرداختی' : 'دریافتی'})`,
         subtitle: isDueToday
-          ? `طرف‌حساب: ${c.party || 'نامشخص'} · سررسید شده (امروز)`
-          : `طرف‌حساب: ${c.party || 'نامشخص'} · سررسید ${formatPersianDateFull(c.dueDate)}`,
+          ? `طرف‌حساب: ${c.party || 'نامشخص'} | سررسید شده (امروز)`
+          : `طرف‌حساب: ${c.party || 'نامشخص'} | سررسید ${formatPersianDateFull(c.dueDate)}`,
         amount: c.amount,
         dueDate: c.dueDate,
         isOverdue,
@@ -1215,7 +1215,7 @@ export function HomeDashboard({
         title: `${d.direction === 'borrowed' ? 'بدهی من به' : 'طلب من از'} ${d.party}${instLabel}`,
         subtitle: nextDue
           ? isDueToday
-            ? `سررسید شده (امروز) · ${formatPersianDateFull(nextDue)}`
+            ? `سررسید شده (امروز) | ${formatPersianDateFull(nextDue)}`
             : `سررسید: ${formatPersianDateFull(nextDue)}`
           : 'بدون تاریخ سررسید',
         amount: debtRemainingAmount(d),
@@ -1608,7 +1608,7 @@ export function HomeDashboard({
             tabIndex={0}
             aria-pressed={showMonthFlowDetail}
             aria-label={`درآمد و هزینه ${flowMonthLabel}، برای چرخش لمس کنید${allowMonthSwipe ? ' و برای ماه قبل یا بعد به چپ و راست بکشید' : ''}`}
-            title={allowMonthSwipe ? 'لمس برای چرخش کارت · سوایپ چپ/راست برای ماه قبل و بعد' : 'لمس برای چرخش کارت'}
+            title={allowMonthSwipe ? 'لمس برای چرخش کارت | سوایپ چپ/راست برای ماه قبل و بعد' : 'لمس برای چرخش کارت'}
             onPointerDown={allowMonthSwipe && !kpiEditMode ? handleFlowPointerDown : undefined}
             onPointerMove={allowMonthSwipe && !kpiEditMode ? handleFlowPointerMove : undefined}
             onPointerUp={allowMonthSwipe && !kpiEditMode ? (e) => finishFlowPointer(e, false) : undefined}
@@ -1661,7 +1661,7 @@ export function HomeDashboard({
                       <span className="home-kpi-label-text">تراز ماه</span>
                       {!isCompactSlot ? (
                         <em className={`home-kpi-month-inline${isShiftedFlowMonth ? ' is-shifted' : ''}`}>
-                          · {flowMonthYearText}
+                          | {flowMonthYearText}
                         </em>
                       ) : null}
                     </span>
@@ -2101,7 +2101,7 @@ export function HomeDashboard({
                 <p>
                   {chartMode === 'monthly' ? (
                     <>
-                      {sel.label} {toFaDigits(chartYear)} · مجموع سررسید ماه: <b className="tabular-nums">{displayMoney(sel.dueTotal)}</b>
+                      {sel.label} {toFaDigits(chartYear)} | مجموع سررسید ماه: <b className="tabular-nums">{displayMoney(sel.dueTotal)}</b>
                     </>
                   ) : (
                     'خلاصه کل برنامه‌های اقساطی بدون تفکیک ماه'
@@ -2565,7 +2565,7 @@ export function HomeDashboard({
               <div className="cat-chart-table-panel" aria-hidden={!catDetailOpen}>
                 <div className={`cat-chart-table-bar is-${kind}`}>
                   <span>
-                    دفتر {sel.label} {toFaDigits(catChartYear)} · {toFaDigits(categoryMonthTxs.length)} ردیف
+                    دفتر {sel.label} {toFaDigits(catChartYear)} | {toFaDigits(categoryMonthTxs.length)} ردیف
                   </span>
                   <strong className="tabular-nums">{displayMoney(sel.amount)}</strong>
                 </div>
@@ -2877,7 +2877,7 @@ export function HomeDashboard({
                         <strong>{txTitle(tx, accounts, customCategories)}</strong>
                         <small>
                           {formatRelativeFromIso(tx.date)}
-                          {tx.source === 'sms' ? ' · پیامک' : ''}
+                          {tx.source === 'sms' ? ' | پیامک' : ''}
                         </small>
                       </span>
                       <b className={positive ? 'up' : 'down'}>
@@ -3114,7 +3114,7 @@ export function HomeDashboard({
           const vw = typeof window !== 'undefined' ? window.innerWidth : 400
           const gx = Math.max(12, Math.min(vw - 196, kpiDrag.x - 92))
           const gy = Math.max(12, kpiDrag.y - 42)
-          const hint = kpiDrag.zone ? KPI_DROP_ZONE_LABELS[kpiDrag.zone] : 'لبه کناری: ۲‌ستونه · مرکز: ادغام'
+          const hint = kpiDrag.zone ? KPI_DROP_ZONE_LABELS[kpiDrag.zone] : 'لبه کناری: ۲‌ستونه | مرکز: ادغام'
           return (
             <div
               className="kpi-floating-ghost"

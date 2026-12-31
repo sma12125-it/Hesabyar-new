@@ -95,7 +95,7 @@ export function SyncBackupsPanel() {
               <div>
                 <strong style={{ fontSize: 12 }}>{formatTime(backup.at)}</strong>
                 <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>
-                  {backup.reason} · {backup.counts.transactions.toLocaleString('fa-IR')} تراکنش، {backup.counts.accounts.toLocaleString('fa-IR')} حساب
+                  {backup.reason} | {backup.counts.transactions.toLocaleString('fa-IR')} تراکنش، {backup.counts.accounts.toLocaleString('fa-IR')} حساب
                 </div>
               </div>
               <button className="cat-mini" type="button" disabled={busy} onClick={() => void restore(backup)}>

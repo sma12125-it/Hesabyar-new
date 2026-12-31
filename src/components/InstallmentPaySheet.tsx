@@ -125,7 +125,7 @@ export function InstallmentPaySheet({
   return (
     <WindowPopup
       title={`پرداخت قسط ${toFaDigits(item.index)} از ${toFaDigits(plan.totalCount)}`}
-      subtitle={`${plan.name} · سررسید: ${formatPersianDateFull(item.dueDate)}`}
+      subtitle={`${plan.name} | سررسید: ${formatPersianDateFull(item.dueDate)}`}
       icon="calendar"
       iconNode={
         <span className="qe-head-badge is-expense" aria-hidden="true">

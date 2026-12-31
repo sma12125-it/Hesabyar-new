@@ -279,10 +279,10 @@ export function PocketFormSheet({
                     )
                   }
                   const owesText = entry?.owesTo?.length
-                    ? entry.owesTo.map((o) => `بدهکار ${formatMoney(o.amount, false)} به ${o.name}`).join(' · ')
+                    ? entry.owesTo.map((o) => `بدهکار ${formatMoney(o.amount, false)} به ${o.name}`).join(' | ')
                     : null
                   const creditText = entry?.owedBy?.length
-                    ? entry.owedBy.map((o) => `طلبکار ${formatMoney(o.amount, false)} از ${o.name}`).join(' · ')
+                    ? entry.owedBy.map((o) => `طلبکار ${formatMoney(o.amount, false)} از ${o.name}`).join(' | ')
                     : null
                   return (
                     <div key={p.id} className="qe-row pk-list-row">
@@ -304,7 +304,7 @@ export function PocketFormSheet({
                           <span className="qe-row-value qe-row-value-inline">
                             <span>{p.name}</span>
                           </span>
-                          <span className="qe-row-label">{subParts.join(' · ')}</span>
+                          <span className="qe-row-label">{subParts.join(' | ')}</span>
                           {owesText ? <span className="acd-pocket-rel is-debt">{owesText}</span> : null}
                           {creditText ? <span className="acd-pocket-rel is-credit">{creditText}</span> : null}
                         </span>
@@ -370,7 +370,7 @@ export function PocketFormSheet({
                   variant="hero"
                   value={openingBalance}
                   onChange={setOpeningBalance}
-                  hint="موجودی اولیه جیب (به ریال · اختیاری)"
+                  hint="موجودی اولیه جیب (به ریال | اختیاری)"
                   ariaLabel="موجودی اولیه جیب به ریال"
                 />
                 <div className="pk-amount-hint">

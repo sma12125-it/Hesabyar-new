@@ -244,7 +244,7 @@ export function WidgetGallerySheet({
         <header className="wg-head">
           <div>
             <h2>افزودن ویجت</h2>
-            <p>تک‌کلیک: افزودن به انتها · نگه داشتن و کشیدن: جانمایی دلخواه روی داشبورد</p>
+            <p>تک‌کلیک: افزودن به انتها | نگه داشتن و کشیدن: جانمایی دلخواه روی داشبورد</p>
           </div>
           <button
             type="button"

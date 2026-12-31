@@ -652,8 +652,8 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                 <span className="ins-kpi-sub">
                   {totalBudgetLimit > 0
                     ? budgetOver
-                      ? `${toFaDigits(budgetRawPct)}٪ · عبور از سقف`
-                      : `${toFaDigits(budgetRawPct)}٪ مصرف · مانده ${displayCompact(budgetLeft)}`
+                      ? `${toFaDigits(budgetRawPct)}٪ | عبور از سقف`
+                      : `${toFaDigits(budgetRawPct)}٪ مصرف | مانده ${displayCompact(budgetLeft)}`
                     : 'هنوز سقف بودجه‌ای تعیین نشده'}
                 </span>
               </div>
@@ -675,7 +675,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                 </div>
                 <span className="ins-kpi-sub">
                   {totalTargetGoals > 0
-                    ? `${toFaDigits(goalsPct)}٪ تکمیل · ${toFaDigits(activeGoalsList.length)} هدف فعال`
+                    ? `${toFaDigits(goalsPct)}٪ تکمیل | ${toFaDigits(activeGoalsList.length)} هدف فعال`
                     : 'هنوز هدف پس‌اندازی ثبت نشده'}
                 </span>
               </div>
@@ -1210,7 +1210,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                           <div className="plan-meta" style={{ fontSize: 11, marginTop: 4 }}>
                             {formatMoney(goal.saved)} از {formatMoney(goal.target)} ({toFaDigits(ratio)}٪)
                             {remaining > 0 ? (
-                              <span style={{ marginRight: 8, opacity: 0.7 }}>· باقیمانده: {formatMoney(remaining)}</span>
+                              <span style={{ marginRight: 8, opacity: 0.7 }}>| باقیمانده: {formatMoney(remaining)}</span>
                             ) : (
                               <span style={{ marginRight: 8, color: 'var(--hy-income)', fontWeight: 700 }}>
                                 ✓ هدف محقق شد
@@ -1664,7 +1664,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                         </span>
                         {selectedAsset.note && (
                           <span style={{ fontSize: 11, color: 'var(--hy-text-secondary)' }}>
-                            · {selectedAsset.note}
+                            | {selectedAsset.note}
                           </span>
                         )}
                       </div>
@@ -1943,11 +1943,11 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
 
                             <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 4 }}>
                               <span>تاریخ: <b>{formatPersianDateFull(tx.date) || tx.date}</b></span>
-                              <span style={{ margin: '0 6px', opacity: 0.5 }}>·</span>
+                              <span style={{ margin: '0 6px', opacity: 0.5 }}>|</span>
                               <span>ارزش کل معامله: <b>{formatMoney(tx.totalAmount ?? (tx.quantity * tx.unitPrice))}</b></span>
                               {(tx.type === 'sell' || tx.kind === 'sell' || tx.kind === 'redeem') && tx.realizedProfit !== undefined && (
                                 <>
-                                  <span style={{ margin: '0 6px', opacity: 0.5 }}>·</span>
+                                  <span style={{ margin: '0 6px', opacity: 0.5 }}>|</span>
                                   <span style={{ color: tx.realizedProfit >= 0 ? '#10b981' : '#ef4444', fontWeight: 800 }}>
                                     سود حاصل از فروش: {tx.realizedProfit >= 0 ? '+' : ''}{formatMoney(tx.realizedProfit)}
                                   </span>
@@ -1960,7 +1960,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                               )}
                               {tx.note && (
                                 <>
-                                  <span style={{ margin: '0 6px', opacity: 0.5 }}>·</span>
+                                  <span style={{ margin: '0 6px', opacity: 0.5 }}>|</span>
                                   <span>{tx.note}</span>
                                 </>
                               )}
@@ -2159,11 +2159,11 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                           {asset.quantity ? (
                             <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 4 }}>
                               تعداد باقیمانده: <b>{toFaDigits(asset.quantity)}</b>
-                              {asset.unitPrice ? ` · میانگین خرید: ${formatMoney(asset.unitPrice)}` : ''}
-                              {asset.currentUnitPrice ? ` · ارزش روز: ${formatMoney(asset.currentUnitPrice)}` : ''}
+                              {asset.unitPrice ? ` | میانگین خرید: ${formatMoney(asset.unitPrice)}` : ''}
+                              {asset.currentUnitPrice ? ` | ارزش روز: ${formatMoney(asset.currentUnitPrice)}` : ''}
                               {asset.realizedProfit ? (
                                 <span style={{ marginRight: 6, color: asset.realizedProfit >= 0 ? '#10b981' : '#ef4444', fontWeight: 700 }}>
-                                  · سود فروش گذشته: {asset.realizedProfit >= 0 ? '+' : ''}{formatMoney(asset.realizedProfit)}
+                                  | سود فروش گذشته: {asset.realizedProfit >= 0 ? '+' : ''}{formatMoney(asset.realizedProfit)}
                                 </span>
                               ) : null}
                             </div>
@@ -3011,7 +3011,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                                 }}
                               >
                                 <span>{item.category || item.categoryName || 'بورس تهران'}</span>
-                                <span>·</span>
+                                <span>|</span>
                                 <span>کد: {item.inscode}</span>
                               </div>
                             </div>

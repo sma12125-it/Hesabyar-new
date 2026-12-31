@@ -13,6 +13,32 @@ import { PickerSheet } from './PickerSheet'
 import { WindowPopup } from './WindowPopup'
 import type { Account, Category, Transaction } from '../types'
 
+const LAST_ACCOUNT_KEY = 'hy_last_account_id'
+const LAST_POCKET_MAP_KEY = 'hy_last_pocket_by_account'
+
+function readLastPocketForAccount(accId: string): string | undefined {
+  if (!accId) return undefined
+  try {
+    const raw = localStorage.getItem(LAST_POCKET_MAP_KEY)
+    if (!raw) return undefined
+    const parsed = JSON.parse(raw) as Record<string, string>
+    return typeof parsed?.[accId] === 'string' ? parsed[accId] : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function writeLastPocketForAccount(accId: string, pId: string | undefined) {
+  if (!accId) return
+  try {
+    const raw = localStorage.getItem(LAST_POCKET_MAP_KEY)
+    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {}
+    if (pId) map[accId] = pId
+    else delete map[accId]
+    localStorage.setItem(LAST_POCKET_MAP_KEY, JSON.stringify(map))
+  } catch {}
+}
+
 export function QuickEntrySheet({
   initialKind = 'expense',
   presetAccountId,
@@ -39,7 +65,7 @@ export function QuickEntrySheet({
     if (transaction?.accountId) return transaction.accountId
     if (presetAccountId) return presetAccountId
     try {
-      const last = localStorage.getItem('hy_last_account_id')
+      const last = localStorage.getItem(LAST_ACCOUNT_KEY)
       if (last && activeAccounts.some((a) => a.id === last)) return last
     } catch {}
     return activeAccounts[0]?.id ?? ''
@@ -51,9 +77,12 @@ export function QuickEntrySheet({
   )
   const mainPocket = accountPockets.find((p) => p.isMain)
 
-  const [pocketId, setPocketId] = useState<string | undefined>(
-    () => transaction?.pocketId ?? mainPocket?.id ?? accountPockets[0]?.id,
-  )
+  const [pocketId, setPocketId] = useState<string | undefined>(() => {
+    if (transaction?.pocketId) return transaction.pocketId
+    const saved = readLastPocketForAccount(accountId)
+    if (saved && accountPockets.some((p) => p.id === saved)) return saved
+    return mainPocket?.id ?? accountPockets[0]?.id
+  })
   const [forPocketId, setForPocketId] = useState<string | undefined>(
     () => transaction?.forPocketId,
   )
@@ -89,6 +118,28 @@ export function QuickEntrySheet({
   const coarsePointer = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
 
   const cats = useMemo(() => categoriesFor(kind, customCategories), [kind, customCategories])
+  const topCategories = useMemo(() => {
+    if (isEdit || linked) return []
+    const stats = new Map<string, { count: number; lastDate: string }>()
+    for (const tx of transactions) {
+      if (tx.kind !== kind || !tx.categoryId) continue
+      const prev = stats.get(tx.categoryId)
+      const txDate = tx.date ?? ''
+      if (!prev) {
+        stats.set(tx.categoryId, { count: 1, lastDate: txDate })
+      } else {
+        prev.count += 1
+        if (txDate > prev.lastDate) prev.lastDate = txDate
+      }
+    }
+    const validIds = new Set(cats.map((c) => c.id))
+    return [...stats.entries()]
+      .filter(([id]) => validIds.has(id))
+      .sort((a, b) => b[1].count - a[1].count || b[1].lastDate.localeCompare(a[1].lastDate))
+      .slice(0, 3)
+      .map(([id]) => cats.find((c) => c.id === id)!)
+      .filter(Boolean)
+  }, [transactions, kind, cats, isEdit, linked])
   const category = getCategory(categoryId, customCategories) ?? cats[0]
   const account = activeAccounts.find((a) => a.id === accountId)
   const available =
@@ -247,8 +298,9 @@ export function QuickEntrySheet({
         })
       }
       try {
-        localStorage.setItem('hy_last_account_id', account.id)
+        localStorage.setItem(LAST_ACCOUNT_KEY, account.id)
       } catch {}
+      writeLastPocketForAccount(account.id, finalPocketId)
       onClose()
     } catch (err) {
       const message = err instanceof Error ? err.message : 'ثبت نشد'
@@ -296,11 +348,16 @@ export function QuickEntrySheet({
               onPick={() => {
                 setAccountId(a.id)
                 try {
-                  localStorage.setItem('hy_last_account_id', a.id)
+                  localStorage.setItem(LAST_ACCOUNT_KEY, a.id)
                 } catch {}
                 const nextPockets = (pockets ?? []).filter((p) => p.accountId === a.id && !p.archived)
+                const savedPocket = readLastPocketForAccount(a.id)
                 const nextMain = nextPockets.find((p) => p.isMain)
-                setPocketId(nextMain?.id ?? nextPockets[0]?.id)
+                setPocketId(
+                  savedPocket && nextPockets.some((p) => p.id === savedPocket)
+                    ? savedPocket
+                    : nextMain?.id ?? nextPockets[0]?.id,
+                )
                 setForPocketId(undefined)
                 setPicker(null)
               }}
@@ -318,9 +375,9 @@ export function QuickEntrySheet({
           const entry = pocketLedger?.entries[p.id]
           const sub =
             entry && entry.totalOwed > 0
-              ? `موجودی: ${formatMoney(entry.displayBalance, true)} · بدهکار ${formatMoney(entry.totalOwed, true)}`
+              ? `موجودی: ${formatMoney(entry.displayBalance, true)} | بدهکار ${formatMoney(entry.totalOwed, true)}`
               : entry && entry.totalReceivable > 0
-                ? `موجودی: ${formatMoney(entry.displayBalance, true)} · طلبکار ${formatMoney(entry.totalReceivable, true)}`
+                ? `موجودی: ${formatMoney(entry.displayBalance, true)} | طلبکار ${formatMoney(entry.totalReceivable, true)}`
                 : entry
                   ? `موجودی: ${formatMoney(entry.displayBalance, true)}`
                   : p.isMain
@@ -335,6 +392,7 @@ export function QuickEntrySheet({
               className="option-item lg-light"
               onClick={() => {
                 setPocketId(p.id)
+                writeLastPocketForAccount(accountId, p.id)
                 if (forPocketId === p.id) setForPocketId(undefined)
                 setPicker(null)
               }}
@@ -480,9 +538,28 @@ export function QuickEntrySheet({
             autoFocus={!coarsePointer}
             caret={kind === 'income' ? 'income' : 'expense'}
             over={over}
-            ariaLabel="مبلغ به ریال"
           />
         </div>
+
+        {/* One-tap Top 3 Frequent Categories */}
+        {topCategories.length > 0 ? (
+          <div className="qe-quick-cats" role="group" aria-label="دسته‌بندی‌های پرتکرار">
+            <span className="qe-quick-cats-label">پرتکرار:</span>
+            <div className="qe-quick-cats-row">
+              {topCategories.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`qe-quick-cat-chip is-${kind}${categoryId === c.id ? ' is-active' : ''}`}
+                  onClick={() => setCategoryId(c.id)}
+                >
+                  <span aria-hidden="true">{c.icon}</span>
+                  <span>{c.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         {error || over ? (
           <div className="banner error qe-error-banner">

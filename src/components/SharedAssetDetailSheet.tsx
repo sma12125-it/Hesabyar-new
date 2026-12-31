@@ -418,7 +418,7 @@ export function SharedAssetDetailSheet({
                         }}
                       >
                         <span>
-                          قسط {toFaDigits(it.index)} · {formatPersianDateFull(it.dueDate)}
+                          قسط {toFaDigits(it.index)} | {formatPersianDateFull(it.dueDate)}
                         </span>
                         <span style={{ fontWeight: 700, color: it.status === 'paid' ? 'var(--hy-income)' : 'var(--hy-text)' }}>
                           {it.status === 'paid' ? '✓ پرداخت شده' : formatMoney(it.amount)}

@@ -1670,7 +1670,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
           id: 'themes' as const,
           icon: '🎨',
           title: 'شخصی‌سازی',
-          subtitle: `انتخاب تم ظاهری و واحد پول پیش‌فرض برنامه · واحد فعلی: ${currencyUnit === 'IRT' ? 'تومان' : 'ریال'}`,
+          subtitle: `انتخاب تم ظاهری و واحد پول پیش‌فرض برنامه | واحد فعلی: ${currencyUnit === 'IRT' ? 'تومان' : 'ریال'}`,
           badge: currentTheme?.name ? currentTheme.name.split(' ')[0] : '۷ تم',
           badgeClass: 'theme',
         },
@@ -1821,7 +1821,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
 
           {/* Footer credit */}
           <p className="settings-credit">
-            حساب‌یار · توسعه و نگهداری توسط محمد احمدی
+            حساب‌یار | توسعه و نگهداری توسط محمد احمدی
           </p>
         </div>
       )}

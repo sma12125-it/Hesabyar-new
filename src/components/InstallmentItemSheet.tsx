@@ -49,7 +49,7 @@ export function InstallmentItemSheet({
 
   return (
     <WindowPopup
-      title={`مشخصات قسط ${toFaDigits(item.index)}${plan ? ` · ${plan.name}` : ''}`}
+      title={`مشخصات قسط ${toFaDigits(item.index)}${plan ? ` | ${plan.name}` : ''}`}
       subtitle={`سررسید: ${formatPersianDateFull(item.dueDate)}`}
       icon="🗓️"
       isOpen={true}

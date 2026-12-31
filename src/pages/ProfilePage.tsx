@@ -437,7 +437,7 @@ export function ProfilePage({ onScroll }: { onScroll: (compact: boolean) => void
                   </span>
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 4, lineHeight: 1.65 }}>
-                  حساب‌ها و کارت‌های نامحدود · تراکنش‌های نامحدود · محاسبه دونگ و سفر · ذخیره محلی در مرورگر
+                  حساب‌ها و کارت‌های نامحدود | تراکنش‌های نامحدود | محاسبه دونگ و سفر | ذخیره محلی در مرورگر
                 </div>
               </div>
               <button
@@ -481,7 +481,7 @@ export function ProfilePage({ onScroll }: { onScroll: (compact: boolean) => void
                   </span>
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 4, lineHeight: 1.65 }}>
-                  همگام‌سازی ابری چنددستگاهی · استخراج خودکار پیامک بانکی · کارت و دونگ اشتراکی
+                  همگام‌سازی ابری چنددستگاهی | استخراج خودکار پیامک بانکی | کارت و دونگ اشتراکی
                 </div>
               </div>
               <button
@@ -525,7 +525,7 @@ export function ProfilePage({ onScroll }: { onScroll: (compact: boolean) => void
                   </span>
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 4, lineHeight: 1.65 }}>
-                  تمام امکانات برنزی · تحلیل مالی پیشرفته · امنیت بیومتریک دستگاه · پشتیبانی VIP
+                  تمام امکانات برنزی | تحلیل مالی پیشرفته | امنیت بیومتریک دستگاه | پشتیبانی VIP
                 </div>
               </div>
               <button

@@ -145,7 +145,7 @@ export function ChequeSheet({
   }
 
   const popupSubtitle = cheque?.serialNumber
-    ? `سریال ${toFaDigits(cheque.serialNumber)}${cheque.leafIndex ? ` · برگ ${toFaDigits(cheque.leafIndex)}` : ''}`
+    ? `سریال ${toFaDigits(cheque.serialNumber)}${cheque.leafIndex ? ` | برگ ${toFaDigits(cheque.leafIndex)}` : ''}`
     : isGuarantee
       ? 'چک ضمانت'
       : direction === 'payable'
@@ -411,7 +411,7 @@ export function ChequeSheet({
                   disabled={isIncomingShared}
                   onClick={() => setDueDate(todayIso())}
                 >
-                  بدون تاریخ سررسید · برای افزودن کلیک کنید
+                  بدون تاریخ سررسید | برای افزودن کلیک کنید
                 </button>
               ) : (
                 <DateField

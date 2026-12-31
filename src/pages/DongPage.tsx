@@ -409,7 +409,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
         isMadreKharjEnabled(selectedDongEvent) ? 'مادرخرج' : null,
       ]
         .filter(Boolean)
-        .join(' · ')
+        .join(' | ')
     : ''
 
   return (
@@ -690,7 +690,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                           </span>
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <div className="dng-event-card-title">{evt.title}</div>
-                            <div className="dng-event-card-meta">{metaParts.join(' · ')}</div>
+                            <div className="dng-event-card-meta">{metaParts.join(' | ')}</div>
                           </div>
                         </div>
 
@@ -836,7 +836,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                       <DongMoney amount={dongSummary.potBalance} formatMoney={formatMoney} unitLabel={unitLabel} signed />
                     </strong>
                     <span className="dng-kpi-sub">
-                      واریز {formatMoney(dongSummary.totalDeposits, false)} · خرج {formatMoney(dongSummary.potSpent, false)}
+                      واریز {formatMoney(dongSummary.totalDeposits, false)} | خرج {formatMoney(dongSummary.potSpent, false)}
                     </span>
                   </div>
                 ) : (
@@ -846,7 +846,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                       <DongMoney amount={avgPerPerson} formatMoney={formatMoney} unitLabel={unitLabel} />
                     </strong>
                     <span className="dng-kpi-sub">
-                      بین {toFaDigits(selectedDongEvent.participants.length)} نفر · {toFaDigits(selectedDongEvent.expenses.length)} خرج
+                      بین {toFaDigits(selectedDongEvent.participants.length)} نفر | {toFaDigits(selectedDongEvent.expenses.length)} خرج
                     </span>
                   </div>
                 )}
@@ -863,10 +863,10 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                       <div style={{ minWidth: 0, flex: '1 1 180px' }}>
                         <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--hy-text)' }}>
                           {req.action === 'add-expense' ? 'ثبت: ' : 'حذف: '}
-                          {req.expense.title} · <span className="tabular-nums">{formatMoney(req.expense.amount)}</span>
+                          {req.expense.title} | <span className="tabular-nums">{formatMoney(req.expense.amount)}</span>
                         </div>
                         <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                          {req.proposedByName} · پرداخت {dongPayerLabel(selectedDongEvent, req.expense.paidById)}
+                          {req.proposedByName} | پرداخت {dongPayerLabel(selectedDongEvent, req.expense.paidById)}
                         </div>
                         {isSafeReceiptImageUrl(req.expense.receiptPhoto) && (
                           <button
@@ -1091,7 +1091,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                   </span>
                                 </div>
                                 <div className="dng-bal-meta">
-                                  پرداخت {formatMoney(gb.paid, false)} · سهم {formatMoney(gb.share, false)}
+                                  پرداخت {formatMoney(gb.paid, false)} | سهم {formatMoney(gb.share, false)}
                                 </div>
                               </div>
                             </div>
@@ -1127,7 +1127,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                       <div>
                                         <div style={{ fontWeight: 800, color: 'var(--hy-text)' }}>{mb.name}</div>
                                         <div style={{ fontSize: 10.5, color: 'var(--hy-text-secondary)' }}>
-                                          پرداخت {formatMoney(mb.paid, false)} · سهم {formatMoney(mb.share, false)}
+                                          پرداخت {formatMoney(mb.paid, false)} | سهم {formatMoney(mb.share, false)}
                                         </div>
                                       </div>
                                     </div>
@@ -1159,7 +1159,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                             <div style={{ minWidth: 0 }}>
                               <div className="dng-bal-name">{b.name}</div>
                               <div className="dng-bal-meta">
-                                پرداخت {formatMoney(b.paid, false)} · سهم {formatMoney(b.share, false)}
+                                پرداخت {formatMoney(b.paid, false)} | سهم {formatMoney(b.share, false)}
                               </div>
                             </div>
                           </div>
@@ -1276,7 +1276,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                     )}
                                   </div>
                                   <div className="dng-exp-meta">
-                                    پرداخت {payerName} · {toFaDigits(exp.splitAmongIds.length)} نفر · {exp.splitMode === 'custom' ? 'دستی' : 'مساوی'}
+                                    پرداخت {payerName} | {toFaDigits(exp.splitAmongIds.length)} نفر | {exp.splitMode === 'custom' ? 'دستی' : 'مساوی'}
                                   </div>
                                 </div>
                               </div>
@@ -1315,7 +1315,7 @@ export function DongPage({ onScroll }: { onScroll?: (compact: boolean) => void }
                                       return part?.name ?? id
                                     })
                                     .join('، ')}
-                                  {exp.createdByName ? ` · ثبت توسط ${exp.createdByName}` : ''}
+                                  {exp.createdByName ? ` | ثبت توسط ${exp.createdByName}` : ''}
                                 </div>
 
                                 <div className="dng-exp-actions">

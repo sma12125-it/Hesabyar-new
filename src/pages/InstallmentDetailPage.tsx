@@ -273,7 +273,7 @@ export function InstallmentDetailPage({
           >
             <span style={{ color: 'var(--hy-text-secondary)' }}>آخرین قسط پرداخت‌شده:</span>
             <strong style={{ color: 'var(--hy-income)' }}>
-              قسط {toFaDigits(lastPaidItem.index)} · تاریخ پرداخت:{' '}
+              قسط {toFaDigits(lastPaidItem.index)} | تاریخ پرداخت:{' '}
               {formatPersianDateFull(lastPaidTx?.date || lastPaidItem.paidAt || lastPaidItem.dueDate)}
             </strong>
           </div>
@@ -315,7 +315,7 @@ export function InstallmentDetailPage({
       <div className="section-head">
         <h2>جدول اقساط</h2>
         <span className="link">
-          {toFaDigits(unpaidItems.length)} قسط در انتظار · {toFaDigits(paidItems.length)} پرداخت‌شده
+          {toFaDigits(unpaidItems.length)} قسط در انتظار | {toFaDigits(paidItems.length)} پرداخت‌شده
         </span>
       </div>
 
@@ -367,7 +367,7 @@ export function InstallmentDetailPage({
                     بایگانی اقساط پرداخت‌شده
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--hy-text-tertiary)', marginTop: 2 }}>
-                    {toFaDigits(paidItems.length)} قسط تسویه شده · مجموع: {formatMoney(totalPaidAmount)}
+                    {toFaDigits(paidItems.length)} قسط تسویه شده | مجموع: {formatMoney(totalPaidAmount)}
                   </div>
                 </div>
               </div>
@@ -518,14 +518,14 @@ function ItemRow({
               <span>✓ تاریخ پرداخت:</span>
               <strong>{formatPersianDateFull(effectivePaidDate)}</strong>
               {accountName ? (
-                <span style={{ color: 'var(--hy-text-tertiary)', fontWeight: 400 }}>· حساب: {accountName}</span>
+                <span style={{ color: 'var(--hy-text-tertiary)', fontWeight: 400 }}>| حساب: {accountName}</span>
               ) : (
-                <span style={{ color: 'var(--hy-text-tertiary)', fontWeight: 400 }}>· بدون کسر از حساب</span>
+                <span style={{ color: 'var(--hy-text-tertiary)', fontWeight: 400 }}>| بدون کسر از حساب</span>
               )}
             </span>
           ) : status === 'overdue' ? (
             <span style={{ color: 'var(--hy-expense)', fontWeight: 600 }}>
-              ⚠️ {toFaDigits(lateDays)} روز گذشته از موعد · معوق
+              ⚠️ {toFaDigits(lateDays)} روز گذشته از موعد | معوق
             </span>
           ) : isDueToday ? (
             <span style={{ color: '#c2410c', fontWeight: 800 }}>
