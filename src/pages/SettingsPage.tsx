@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AppPageHeader } from '../components/AppPageHeader'
+import { AppIcon, type AppIconName } from '../components/AppIcon'
+import { SegmentedControl } from '../components/SegmentedControl'
 import { SyncSheet } from '../components/SyncSheet'
 import { SyncBackupsPanel } from '../components/SyncBackupsPanel'
 import { restorePayload, syncNow, syncReady } from '../lib/cloudSync'
@@ -107,7 +109,7 @@ function SettingsSubHeader({
   subtitle,
   onBack,
 }: {
-  icon: string
+  icon: AppIconName
   title: string
   subtitle: string
   onBack: () => void
@@ -119,8 +121,8 @@ function SettingsSubHeader({
       onBack={onBack}
       backLabel="بازگشت به فهرست تنظیمات"
       leadingVisual={
-        <span className="settings-sub-icon" aria-hidden="true" style={{ width: 34, height: 34, fontSize: 18 }}>
-          {icon}
+        <span className="settings-sub-icon hy-header-svg-badge" aria-hidden="true">
+          <AppIcon name={icon} size={18} />
         </span>
       }
     />
@@ -462,7 +464,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         return (
           <div className="settings-sub-screen">
             <SettingsSubHeader
-              icon="🎨"
+              icon="palette"
               title="شخصی‌سازی"
               subtitle="انتخاب تم ظاهری و واحد پول پیش‌فرض برنامه"
               onBack={() => setActiveSection(null)}
@@ -481,12 +483,12 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <div className="settings-nav-icon-wrap" aria-hidden="true">
-                    {currentTheme?.icon ?? '🎨'}
+                    <AppIcon name={currentTheme?.iconName ?? 'palette'} size={18} />
                   </div>
                   <div>
                     <h2 style={{ fontSize: '14px', fontWeight: 800, margin: 0 }}>تم ظاهری برنامه</h2>
                     <p style={{ fontSize: '11px', color: 'var(--hy-text-secondary)', margin: '2px 0 0' }}>
-                      تم فعال فعلی: {currentTheme?.name || 'تاریک مات'} (برای تغییر کلیک کنید)
+                      تم فعال فعلی: {currentTheme?.name || 'تیره (Dark)'} (برای تغییر کلیک کنید)
                     </p>
                   </div>
                 </div>
@@ -499,7 +501,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                     setShowThemeGallery((v) => !v)
                   }}
                 >
-                  {showThemeGallery ? 'بستن منوی تم‌ها ▲' : 'انتخاب تم ▼'}
+                  {showThemeGallery ? 'بستن منوی تم‌ها' : 'انتخاب تم'}
                 </button>
               </div>
 
@@ -511,28 +513,23 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
             </section>
 
             <section className="lg settings-block" style={{ marginTop: 14 }}>
-              <h2 style={{ fontSize: '14px', fontWeight: 800 }}>
-                💰 واحد پول پیش‌فرض برنامه
+              <h2 style={{ fontSize: '14px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <AppIcon name="wallet" size={16} />
+                <span>واحد پول پیش‌فرض برنامه</span>
               </h2>
               <p className="sheet-sub" style={{ marginTop: 4 }}>
                 نحوه نمایش مبالغ در تمام حساب‌ها، تراکنش‌ها، بودجه و گزارش‌ها
               </p>
-              <div className="seg" role="tablist" style={{ marginTop: 10 }}>
-                <button
-                  className={`seg-btn${currencyUnit === 'IRT' ? ' active' : ''}`}
-                  type="button"
-                  onClick={() => void setCurrencyUnit('IRT')}
-                >
-                  تومان (رایج در بازار)
-                </button>
-                <button
-                  className={`seg-btn${currencyUnit === 'IRR' ? ' active' : ''}`}
-                  type="button"
-                  onClick={() => void setCurrencyUnit('IRR')}
-                >
-                  ریال (رسمی بانکی)
-                </button>
-              </div>
+              <SegmentedControl
+                ariaLabel="واحد پول پیش‌فرض"
+                fullWidth
+                value={currencyUnit}
+                onChange={(next) => void setCurrencyUnit(next)}
+                options={[
+                  { value: 'IRT', label: 'تومان (رایج در بازار)' },
+                  { value: 'IRR', label: 'ریال (بانکی)' },
+                ]}
+              />
             </section>
           </div>
         )
@@ -594,7 +591,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         return (
           <div className="settings-sub-screen">
             <SettingsSubHeader
-              icon="☁️"
+              icon="cloud"
               title="همگام‌سازی ابری و دیتابیس"
               subtitle="ذخیره‌سازی محلی، میرور آنلاین و اتصال حساب کاربری"
               onBack={() => setActiveSection(null)}
@@ -705,7 +702,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         return (
           <div className="settings-sub-screen">
             <SettingsSubHeader
-              icon="🛡️"
+              icon="shield"
               title="امنیت"
               subtitle="رمز عبور حساب، ورود سریع و بیومتریک و اشتراک با شناسه کاربر"
               onBack={() => setActiveSection(null)}
@@ -1104,7 +1101,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         return (
           <div className="settings-sub-screen">
             <SettingsSubHeader
-              icon="📩"
+              icon="message"
               title="خواندن خودکار پیامک بانکی"
               subtitle="استخراج خودکار واریز و برداشت از پیامک‌های شتاب"
               onBack={() => setActiveSection(null)}
@@ -1120,7 +1117,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         return (
           <div className="settings-sub-screen">
             <SettingsSubHeader
-              icon="💾"
+              icon="database"
               title="پشتیبان‌گیری و خروجی داده‌ها"
               subtitle="دانلود فایل پشتیبان آفلاین JSON و خروجی اکسل CSV"
               onBack={() => setActiveSection(null)}
@@ -1388,7 +1385,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         return (
           <div className="settings-sub-screen">
             <SettingsSubHeader
-              icon="🤖"
+              icon="sparkles"
               title="اتصال به ChatGPT و API (MCP)"
               subtitle="پیکربندی اتصال مستقیم حساب شخصی شما به ابزارهای گفت‌وگو و تحلیل"
               onBack={() => setActiveSection(null)}
@@ -1402,7 +1399,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         return (
           <div className="settings-sub-screen">
             <SettingsSubHeader
-              icon="ℹ️"
+              icon="info"
               title="درباره حساب‌یار"
               subtitle="مشخصات، امکانات و راهنمای کامل"
               onBack={() => setActiveSection(null)}
@@ -1418,7 +1415,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         return (
           <div className="settings-sub-screen">
             <SettingsSubHeader
-              icon="🔄"
+              icon="swap"
               title="بروزرسانی"
               subtitle="بررسی وضعیت نسخه و اعمال جدیدترین تغییرات"
               onBack={() => setActiveSection(null)}
@@ -1662,16 +1659,26 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
 
   const SHOW_DEV_CLOUD_SETTINGS = true
 
-  const SETTINGS_GROUPS = [
+  const SETTINGS_GROUPS: Array<{
+    groupTitle: string
+    items: Array<{
+      id: Exclude<SettingsSection, null>
+      icon: AppIconName
+      title: string
+      subtitle: string
+      badge: string
+      badgeClass: string
+    }>
+  }> = [
     {
       groupTitle: 'ظاهری و شخصی‌سازی',
       items: [
         {
           id: 'themes' as const,
-          icon: '🎨',
+          icon: 'palette',
           title: 'شخصی‌سازی',
           subtitle: `انتخاب تم ظاهری و واحد پول پیش‌فرض برنامه | واحد فعلی: ${currencyUnit === 'IRT' ? 'تومان' : 'ریال'}`,
-          badge: currentTheme?.name ? currentTheme.name.split(' ')[0] : '۷ تم',
+          badge: currentTheme?.name ? currentTheme.name.split(' ')[0] : '۴ تم',
           badgeClass: 'theme',
         },
       ],
@@ -1681,7 +1688,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
       items: [
         {
           id: 'security' as const,
-          icon: '🛡️',
+          icon: 'shield',
           title: 'امنیت',
           subtitle: 'رمز عبور حساب، ورود سریع و بیومتریک و اشتراک با شناسه کاربر',
           badge: isBiometricActive(lock) ? 'بیومتریک فعال' : 'رمز حساب',
@@ -1696,7 +1703,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
           ? [
               {
                 id: 'cloud' as const,
-                icon: onlineSyncEnabled && session ? '☁️' : '📱',
+                icon: (onlineSyncEnabled && session ? 'cloud' : 'database') as AppIconName,
                 title: 'حالت آفلاین / آنلاین و همگام‌سازی ابری',
                 subtitle:
                   onlineSyncEnabled && session
@@ -1709,7 +1716,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
           : []),
         {
           id: 'sms' as const,
-          icon: '📩',
+          icon: 'message' as AppIconName,
           title: 'خواندن خودکار پیامک بانکی',
           subtitle: 'استخراج خودکار تراکنش‌ها از پیامک‌های واریز و برداشت بانک‌های کشور',
           badge: 'خودکار',
@@ -1717,7 +1724,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         },
         {
           id: 'api' as const,
-          icon: '🤖',
+          icon: 'sparkles' as AppIconName,
           title: 'اتصال به ChatGPT و API (MCP)',
           subtitle: 'اتصال حساب‌یار به ChatGPT، دریافت توکن و مشخصات سرور MCP',
           badge: 'API',
@@ -1730,7 +1737,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
       items: [
         {
           id: 'backup' as const,
-          icon: '💾',
+          icon: 'database',
           title: 'پشتیبان‌گیری و خروجی داده‌ها',
           subtitle: 'دانلود نسخه پشتیبان JSON، خروجی اکسل CSV و بازیابی فایل',
           badge: 'آفلاین',
@@ -1738,7 +1745,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         },
         {
           id: 'update' as const,
-          icon: '🔄',
+          icon: 'swap',
           title: 'بروزرسانی',
           subtitle: 'بررسی و اعمال آخرین نسخه وب‌اپ و دریافت نسخه نصبی اندروید (APK)',
           badge: `نسخه ${toFaDigits(APP_VERSION)}`,
@@ -1746,7 +1753,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         },
         {
           id: 'about' as const,
-          icon: 'ℹ️',
+          icon: 'info',
           title: 'درباره حساب‌یار',
           subtitle: 'مشاهده مشخصات کامل برنامه، امکانات و راهنما',
           badge: 'مشاهده',
@@ -1770,7 +1777,9 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
 
           <Link to="/profile" className="settings-hero-card lg" style={{ textDecoration: 'none', marginBottom: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span className="hero-theme-icon">👤</span>
+              <span className="hero-theme-icon hy-header-svg-badge" aria-hidden="true">
+                <AppIcon name="user" size={18} />
+              </span>
               <div>
                 <div className="hero-theme-title">پروفایل و اشتراک نرم‌افزار</div>
                 <div className="hero-theme-sub">مشاهده مشخصات، مدیریت اشتراک و شناسه کاربری</div>
@@ -1798,7 +1807,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                     >
                       <div className="settings-nav-left">
                         <div className="settings-nav-icon-wrap" aria-hidden="true">
-                          {sec.icon}
+                          <AppIcon name={sec.icon} size={18} />
                         </div>
                         <div className="settings-nav-text">
                           <div className="settings-nav-title">{sec.title}</div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { getCurrentTheme, applyTheme, THEMES, type ThemeId } from '../lib/theme'
 import { ActionMenuModal, type ActionMenuItem } from './ActionMenuModal'
+import { AppIcon } from './AppIcon'
 
 type MobileTabId = 'home' | 'accounts' | 'installments' | 'dong'
 
@@ -184,7 +185,6 @@ export function TabBar({
   })
 
   const [currentTheme, setCurrentThemeState] = useState<ThemeId>(() => getCurrentTheme())
-  const isDark = THEMES.find((t) => t.id === currentTheme)?.isDark ?? true
 
   const actionMenuItems: ActionMenuItem[] = [
     {
@@ -318,13 +318,33 @@ export function TabBar({
     try {
       localStorage.setItem('hy_sidebar_collapsed', String(isCollapsed))
     } catch {}
-    document.documentElement.style.setProperty('--desktop-nav-w', isCollapsed ? '76px' : '240px')
+    document.documentElement.classList.toggle('hy-sidebar-collapsed', isCollapsed)
   }, [isCollapsed])
 
+  useEffect(() => {
+    const onThemeChange = (e: Event) => {
+      const custom = e as CustomEvent<{ theme: ThemeId }>
+      if (custom.detail?.theme) setCurrentThemeState(custom.detail.theme)
+    }
+    window.addEventListener('hy-theme-change', onThemeChange)
+    return () => window.removeEventListener('hy-theme-change', onThemeChange)
+  }, [])
+
+  const currentThemeIndex = Math.max(0, THEMES.findIndex((t) => t.id === currentTheme))
+  const currentThemeMeta = THEMES[currentThemeIndex] ?? THEMES[0]!
+  const nextThemeMeta = THEMES[(currentThemeIndex + 1) % THEMES.length] ?? THEMES[0]!
+  const shortThemeLabel = (id: ThemeId) =>
+    id === 'dark-obsidian'
+      ? 'تیره'
+      : id === 'minimal-paper'
+        ? 'مینیمال کاغذی'
+        : id === 'glass'
+          ? 'شیشه‌ای'
+          : 'زمرد سلطنتی'
+
   const toggleTheme = () => {
-    const next: ThemeId = isDark ? 'glass' : 'dark-obsidian'
-    applyTheme(next)
-    setCurrentThemeState(next)
+    applyTheme(nextThemeMeta.id)
+    setCurrentThemeState(nextThemeMeta.id)
   }
 
   return (
@@ -506,23 +526,14 @@ export function TabBar({
             type="button"
             className="desk-theme-toggle"
             onClick={toggleTheme}
-            title={isDark ? 'تغییر به نمای روشن' : 'تغییر به نمای تیره'}
+            title={`تغییر به تم ${shortThemeLabel(nextThemeMeta.id)}`}
           >
             <span className="desk-nav-icon" aria-hidden="true">
-              {isDark ? (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-                </svg>
-              ) : (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-                </svg>
-              )}
+              <AppIcon name={currentThemeMeta.iconName} size={18} />
             </span>
             {!isCollapsed && (
               <span className="desk-nav-label">
-                {isDark ? 'نمای روشن' : 'نمای تیره'}
+                {`تم: ${shortThemeLabel(currentThemeMeta.id)}`}
               </span>
             )}
           </button>

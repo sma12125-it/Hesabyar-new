@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { PhoneShell } from './components/PhoneShell'
 import { TabBar } from './components/TabBar'
+import { AppIcon, type AppIconName } from './components/AppIcon'
 import { Toast } from './components/Toast'
 import { ConfirmModalHost } from './components/ConfirmModal'
 import { AppUpdatePrompt } from './components/AppUpdatePrompt'
@@ -22,6 +23,7 @@ import { DongPage } from './pages/DongPage'
 import { InvestmentDetailPage } from './pages/InvestmentDetailPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { AuthGate } from './components/AuthGate'
+import { OnboardingWizard } from './components/OnboardingWizard'
 import { SplashScreen } from './components/SplashScreen'
 import { VoiceSheet } from './components/VoiceSheet'
 import { MobileDrawer } from './components/MobileDrawer'
@@ -81,6 +83,13 @@ function Shell() {
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [minimizedSheets, setMinimizedSheets] = useState<Sheet[]>([])
   const [showSecurityOnboardingModal, setShowSecurityOnboardingModal] = useState(() => shouldShowSecurityOnboarding())
+  const [showOnboardingWizard, setShowOnboardingWizard] = useState(() => {
+    try {
+      return sessionStorage.getItem('hy-open-onboarding') === '1'
+    } catch {
+      return false
+    }
+  })
 
   const sheetRef = useRef<Sheet | null>(null)
   sheetRef.current = sheet
@@ -183,45 +192,45 @@ function Shell() {
     setMinimizedSheets((prev) => prev.filter((_, i) => i !== index))
   }, [])
 
-  const getSheetMeta = useCallback((s: Sheet) => {
+  const getSheetMeta = useCallback((s: Sheet): { icon: AppIconName; title: string } => {
     switch (s.type) {
       case 'quick':
         return {
-          icon: s.kind === 'income' ? '🟢' : '🔴',
+          icon: s.kind === 'income' ? 'trendingUp' : 'receipt',
           title: s.kind === 'income' ? 'ثبت سریع درآمد' : 'ثبت سریع هزینه',
         }
       case 'account':
-        return { icon: '💳', title: s.accountId ? 'ویرایش حساب' : 'حساب جدید' }
+        return { icon: 'card', title: s.accountId ? 'ویرایش حساب' : 'حساب جدید' }
       case 'transfer':
-        return { icon: '🔄', title: 'انتقال وجه بین حساب‌ها' }
+        return { icon: 'swap', title: 'انتقال وجه بین حساب‌ها' }
       case 'installment-plan':
-        return { icon: '📅', title: s.planId ? 'ویرایش برنامه اقساط' : 'برنامه اقساط جدید' }
+        return { icon: 'calendar', title: s.planId ? 'ویرایش برنامه اقساط' : 'برنامه اقساط جدید' }
       case 'installment-item':
-        return { icon: '🗓️', title: 'ویرایش قسط' }
+        return { icon: 'calendar', title: 'ویرایش قسط' }
       case 'installment-pay':
-        return { icon: '💰', title: 'پرداخت قسط' }
+        return { icon: 'wallet', title: 'پرداخت قسط' }
       case 'tx-edit':
-        return { icon: '✏️', title: 'ویرایش تراکنش' }
+        return { icon: 'edit', title: 'ویرایش تراکنش' }
       case 'all-tx':
-        return { icon: '📒', title: 'دفتر کل تمام تراکنش‌ها' }
+        return { icon: 'receipt', title: 'دفتر کل تمام تراکنش‌ها' }
       case 'voice':
-        return { icon: '🎙️', title: 'دستیار صوتی' }
+        return { icon: 'mic', title: 'دستیار صوتی' }
       case 'cheque':
-        return { icon: '🧾', title: 'چک صیادی جدید' }
+        return { icon: 'receipt', title: 'چک صیادی جدید' }
       case 'debt':
-        return { icon: '🤝', title: 'بدهی / طلب جدید' }
+        return { icon: 'swap', title: 'بدهی / طلب جدید' }
       case 'dong-create':
-        return { icon: '👥', title: 'رویداد دونگ جدید' }
+        return { icon: 'users', title: 'رویداد دونگ جدید' }
       case 'sync':
-        return { icon: '☁️', title: 'همگام‌سازی ابری' }
+        return { icon: 'cloud', title: 'همگام‌سازی ابری' }
       case 'quick-cards':
-        return { icon: '💳', title: 'کیف کارت سریع' }
+        return { icon: 'card', title: 'کیف کارت سریع' }
       case 'settings':
-        return { icon: '⚙️', title: 'داده محلی' }
+        return { icon: 'settings', title: 'داده محلی' }
       case 'confirm':
-        return { icon: '⚠️', title: s.title || 'تأیید عملیات' }
+        return { icon: 'warning', title: s.title || 'تأیید عملیات' }
       default:
-        return { icon: '🗂️', title: 'پنجره باز' }
+        return { icon: 'layers', title: 'پنجره باز' }
     }
   }, [])
 
@@ -699,7 +708,9 @@ function Shell() {
                 onClick={() => restoreMinimizedSheet(idx)}
                 title="کلیک برای بازگشت پنجره (ری‌استور)"
               >
-                <span style={{ fontSize: 18, lineHeight: 1 }}>{meta.icon}</span>
+                <span className="hy-dock-ico" aria-hidden="true">
+                  <AppIcon name={meta.icon} size={16} />
+                </span>
                 <span
                   style={{
                     fontSize: 13,
@@ -720,7 +731,7 @@ function Shell() {
                     restoreMinimizedSheet(idx)
                   }}
                 >
-                  <span>🗖</span>
+                  <AppIcon name="restore" size={14} />
                   <span>باز کردن</span>
                 </button>
                 <button
@@ -733,7 +744,7 @@ function Shell() {
                   title="بستن پنجره"
                   aria-label="بستن"
                 >
-                  ✕
+                  <AppIcon name="close" size={14} />
                 </button>
               </div>
             )
@@ -768,7 +779,9 @@ function Shell() {
                 className="chb-ctx-item is-primary"
                 onClick={() => dismissSecurityOnboarding(true)}
               >
-                <span className="chb-ctx-ico">⚙️</span>
+                <span className="chb-ctx-ico" aria-hidden="true">
+                  <AppIcon name="settings" size={18} />
+                </span>
                 <span className="chb-ctx-copy">
                   <strong>رفتن به تنظیمات آنلاین و امنیت</strong>
                   <small>فعالسازی کد تأیید و همگام‌سازی ابری</small>
@@ -784,6 +797,17 @@ function Shell() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {showOnboardingWizard ? (
+        <OnboardingWizard
+          onComplete={() => {
+            try {
+              sessionStorage.removeItem('hy-open-onboarding')
+            } catch {}
+            setShowOnboardingWizard(false)
+          }}
+        />
       ) : null}
 
       {toast ? <Toast message={toast} onDone={() => setToast(null)} /> : null}
@@ -830,12 +854,18 @@ function InstallmentDetailRoute({
   )
 }
 
-function AppRoot() {
+function AppRoot({
+  forceOpen = false,
+  onAccountSwitch,
+}: {
+  forceOpen?: boolean
+  onAccountSwitch: () => void
+}) {
   const { ready } = useStore()
   const [open, setOpen] = useState(() => {
+    if (forceOpen) return true
     try {
       if (sessionStorage.getItem('hy-just-entered') === '1' && getActiveAccountId()) {
-        sessionStorage.removeItem('hy-just-entered')
         return true
       }
     } catch {
@@ -844,11 +874,26 @@ function AppRoot() {
     const hasAccount = Boolean(loadSession()) || (Boolean(getActiveAccountId()) && hasPasswordVerifier())
     return !shouldRequireUnlockOnLaunch(hasAccount)
   })
-  const [splashVisible, setSplashVisible] = useState(true)
+  const [splashVisible, setSplashVisible] = useState(!forceOpen)
+
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem('hy-just-entered')
+    } catch {
+      // ignore sessionStorage errors
+    }
+  }, [])
 
   return (
     <PhoneShell>
-      {open ? <Shell /> : <AuthGate onUnlock={() => setOpen(true)} />}
+      {open ? (
+        <Shell />
+      ) : (
+        <AuthGate
+          onUnlock={() => setOpen(true)}
+          onAccountSwitch={onAccountSwitch}
+        />
+      )}
       {splashVisible ? (
         <SplashScreen ready={ready} onDone={() => setSplashVisible(false)} />
       ) : null}
@@ -859,14 +904,19 @@ function AppRoot() {
 }
 
 export default function App() {
+  const [sessionKey, setSessionKey] = useState(0)
+  const handleAccountSwitch = useCallback(() => {
+    setSessionKey((k) => k + 1)
+  }, [])
+
   useEffect(() => {
     const theme = getCurrentTheme()
     applyTheme(theme)
   }, [])
   return (
-    <StoreProvider>
-      <ExtrasProvider>
-        <AppRoot />
+    <StoreProvider key={`store-${sessionKey}`}>
+      <ExtrasProvider key={`extras-${sessionKey}`}>
+        <AppRoot forceOpen={sessionKey > 0} onAccountSwitch={handleAccountSwitch} />
       </ExtrasProvider>
     </StoreProvider>
   )

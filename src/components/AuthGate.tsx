@@ -10,6 +10,7 @@ import {
   savePasswordVerifier,
 } from '../lib/account'
 import {
+  DEMO_ACCOUNT_ID,
   getActiveAccountId,
   registerLocalAccount,
   registerOrUpdateCloudAccount,
@@ -18,6 +19,7 @@ import {
   verifyLocalAccountCredentials,
 } from '../lib/accountRegistry'
 import * as db from '../db/db'
+import { demoDataset } from '../db/seed'
 import {
   activeUnlockMethods,
   checkPattern,
@@ -130,7 +132,13 @@ function TotpCountdown() {
   )
 }
 
-export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
+export function AuthGate({
+  onUnlock,
+  onAccountSwitch,
+}: {
+  onUnlock: () => void
+  onAccountSwitch?: () => void
+}) {
   const store = useStore()
   const extras = useExtras()
   const existing = loadSession()
@@ -267,9 +275,46 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     }, 0)
   }
 
-  function enterFreshAccountReload() {
-    sessionStorage.setItem('hy-just-entered', '1')
+  function switchAccountAndEnter() {
+    if (onAccountSwitch) {
+      onAccountSwitch()
+      return
+    }
+    try {
+      sessionStorage.setItem('hy-just-entered', '1')
+    } catch {}
     window.location.reload()
+  }
+
+  async function enterDemoMode() {
+    setError(null)
+    setBusy(true)
+    try {
+      saveSession(null)
+      setActiveAccountId(DEMO_ACCOUNT_ID)
+      setOnlineSyncEnabled(false)
+      clearCloudDirty()
+      db.resetDbConnection()
+      try {
+        sessionStorage.setItem('hy-demo-mode', '1')
+        sessionStorage.removeItem('hy-open-onboarding')
+      } catch {}
+      const existingAccounts = await db.listAccounts().catch(() => [])
+      if (existingAccounts.length === 0) {
+        const demo = demoDataset()
+        await withoutSync(async () => {
+          await db.replaceAllData(demo.accounts, demo.transactions, demo.plans, demo.items)
+          await db.putPockets(demo.pockets)
+          await db.putPocketTransfers([])
+          await db.setKv('seeded', true)
+        })
+      }
+      switchAccountAndEnter()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ورود به حالت دمو انجام نشد')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function finish(session: CloudSession, kind: 'in' | 'up', phrase: string) {
@@ -279,7 +324,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     saveSession(session)
     if (prevAccountId !== record.id) {
       db.resetDbConnection()
-      enterFreshAccountReload()
+      switchAccountAndEnter()
       return
     }
     rememberAccountPassword(phrase)
@@ -371,7 +416,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
           setActiveAccountId(localMatch.id)
           db.resetDbConnection()
           rememberAccountPassword(password)
-          enterFreshAccountReload()
+          switchAccountAndEnter()
           return
         }
         // If it's a registered cloud account on this device, try cloud login first, fallback offline if unreachable.
@@ -384,7 +429,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
             setActiveAccountId(localMatch.id)
             db.resetDbConnection()
             rememberAccountPassword(password)
-            enterFreshAccountReload()
+            switchAccountAndEnter()
             return
           }
         }
@@ -452,8 +497,8 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
       setShowSecurityOnboarding(true)
       rememberAccountPassword(password)
 
-      // 4. Reload cleanly so React memory never carries over a single row from the previous account.
-      enterFreshAccountReload()
+      // 4. Switch cleanly into the new isolated account without reloading the iframe.
+      switchAccountAndEnter()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ساخت حساب محلی ناموفق بود')
     } finally {
@@ -1164,6 +1209,18 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
                   >
                     رمز عبور را فراموش کرده‌ام
                   </button>
+
+                  <div className="hy-auth-demo-divider">
+                    <span>یا بدون ثبت‌نام امتحان کنید</span>
+                  </div>
+                  <button
+                    className="auth-secondary-btn hy-auth-demo-btn"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void enterDemoMode()}
+                  >
+                    <span>ورود به حالت دمو (مشاهده صفحات داخلی)</span>
+                  </button>
                 </div>
               ) : (
                 <div className="auth-form">
@@ -1241,6 +1298,18 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
                   >
                     {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
                     <span>{busy ? 'در حال ساخت حساب…' : 'ساخت حساب و ورود'}</span>
+                  </button>
+
+                  <div className="hy-auth-demo-divider">
+                    <span>یا برای بررسی سریع ظاهر برنامه</span>
+                  </div>
+                  <button
+                    className="auth-secondary-btn hy-auth-demo-btn"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void enterDemoMode()}
+                  >
+                    <span>ورود به حالت دمو (مشاهده صفحات داخلی)</span>
                   </button>
                 </div>
               )}
@@ -1519,6 +1588,14 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
               }}
             >
               فراموشی رمز عبور
+            </button>
+            <button
+              className="auth-text-btn"
+              type="button"
+              disabled={busy}
+              onClick={() => void enterDemoMode()}
+            >
+              ورود به حالت دمو
             </button>
             <button
               className="auth-logout-btn"

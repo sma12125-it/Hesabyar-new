@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export const HIDE_AMOUNTS_KEY = 'hy_session_hide_amounts'
 export const HIDE_AMOUNTS_EVENT = 'hy-hide-amounts-changed'
@@ -31,22 +31,25 @@ export function maskMoney(text: string, hide: boolean): string {
 /** Shared privacy state synchronized across all pages and dashboard widgets. */
 export function useHideAmounts(): [boolean, (next: boolean | ((prev: boolean) => boolean)) => void] {
   const [hideAmounts, setHideAmountsState] = useState<boolean>(() => readHideAmounts())
+  const latestRef = useRef(hideAmounts)
+  latestRef.current = hideAmounts
 
   useEffect(() => {
     const onChange = (e: Event) => {
       const custom = e as CustomEvent<boolean>
-      setHideAmountsState(typeof custom.detail === 'boolean' ? custom.detail : readHideAmounts())
+      const resolved = typeof custom.detail === 'boolean' ? custom.detail : readHideAmounts()
+      latestRef.current = resolved
+      setHideAmountsState(resolved)
     }
     window.addEventListener(HIDE_AMOUNTS_EVENT, onChange)
     return () => window.removeEventListener(HIDE_AMOUNTS_EVENT, onChange)
   }, [])
 
   const setHideAmounts = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
-    setHideAmountsState((prev) => {
-      const resolved = typeof next === 'function' ? next(prev) : next
-      writeHideAmounts(resolved)
-      return resolved
-    })
+    const resolved = typeof next === 'function' ? next(latestRef.current) : next
+    latestRef.current = resolved
+    setHideAmountsState(resolved)
+    writeHideAmounts(resolved)
   }, [])
 
   return [hideAmounts, setHideAmounts]

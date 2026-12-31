@@ -5,6 +5,7 @@ import { todayIso } from '../lib/iso'
 import { createId } from '../lib/ids'
 import { digitsOnly, formatSeparatedNumber, toFaDigits } from '../lib/money'
 import { AppPageHeader } from '../components/AppPageHeader'
+import { SegmentedControl } from '../components/SegmentedControl'
 import { WindowPopup } from '../components/WindowPopup'
 import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
@@ -695,34 +696,17 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
       })()}
 
       {/* Tab Segment Switcher */}
-      <div className="seg bud-tab-seg" role="tablist">
-        <button
-          className={`seg-btn${activeTab === 'budget' ? ' active' : ''}`}
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'budget'}
-          onClick={() => setActiveTab('budget')}
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 20V10M18 20V4M6 20v-4" />
-          </svg>
-          <span>بودجه‌بندی ماهانه</span>
-        </button>
-        <button
-          className={`seg-btn${activeTab === 'goals' ? ' active' : ''}`}
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'goals'}
-          onClick={() => setActiveTab('goals')}
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <circle cx="12" cy="12" r="5" />
-            <circle cx="12" cy="12" r="1.5" />
-          </svg>
-          <span>اهداف پس‌انداز</span>
-        </button>
-      </div>
+      <SegmentedControl
+        className="bud-tab-seg"
+        ariaLabel="بخش‌های بودجه و اهداف"
+        fullWidth
+        value={activeTab}
+        onChange={(next) => setActiveTab(next)}
+        options={[
+          { value: 'budget', label: 'بودجه‌بندی ماهانه', icon: 'chart' },
+          { value: 'goals', label: 'اهداف پس‌انداز', icon: 'target' },
+        ]}
+      />
 
       {/* ────────────────── 1. BUDGETING TAB ────────────────── */}
       {activeTab === 'budget' && (

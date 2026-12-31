@@ -17,6 +17,9 @@ const LEGACY_DB_NAME = 'hesabyar'
 const LEGACY_VERIFIER_KEY = 'hy-account-verifier'
 const LEGACY_SESSION_KEY = 'hy-cloud-session'
 
+export const DEMO_ACCOUNT_ID = 'demo-guest-local'
+export const DEMO_DB_NAME = 'hesabyar_demo_guest'
+
 const PBKDF2_ITERATIONS = 100_000
 
 export interface LocalAccountRecord {
@@ -164,6 +167,7 @@ export function ensureLegacyAccountMigrated(): void {
   if (!hasStorage()) return
   const records = loadAccountRegistry()
   const active = localStorage.getItem(ACTIVE_ACCOUNT_KEY)
+  if (active === DEMO_ACCOUNT_ID) return
   if (active && records.some((r) => r.id === active)) return
 
   const session = readLegacySession()
@@ -245,7 +249,9 @@ export function setActiveAccountId(id: string | null): void {
  * Pre-existing legacy accounts keep `hesabyar`.
  */
 export function getActiveDbName(): string {
-  const record = getActiveAccountRecord()
+  const activeId = getActiveAccountId()
+  if (activeId === DEMO_ACCOUNT_ID) return DEMO_DB_NAME
+  const record = activeId ? loadAccountRegistry().find((r) => r.id === activeId) ?? null : null
   if (record?.dbName) return record.dbName
   return LEGACY_DB_NAME
 }
@@ -257,9 +263,13 @@ export function getActiveDbName(): string {
  */
 export function scopedKey(baseKey: string, explicitAccountId?: string | null): string {
   if (!hasStorage()) return baseKey
-  const record = explicitAccountId
-    ? loadAccountRegistry().find((r) => r.id === explicitAccountId) ?? null
-    : getActiveAccountRecord()
+  const targetId = explicitAccountId ?? getActiveAccountId()
+  if (targetId === DEMO_ACCOUNT_ID) {
+    return `${baseKey}::${DEMO_ACCOUNT_ID}`
+  }
+  const record = targetId
+    ? loadAccountRegistry().find((r) => r.id === targetId) ?? null
+    : null
   if (!record || record.dbName === LEGACY_DB_NAME) {
     return baseKey
   }
