@@ -9,7 +9,9 @@ import {
   clearCloudDirty,
   cloudDirty,
   ensureSession,
+  getLastSyncStatus,
   isOnlineSyncEnabled,
+  mirrorSnapshotOnly,
   notifyUser,
   pullSnapshot,
   pushSnapshot,
@@ -148,6 +150,8 @@ export interface SyncResult {
 }
 
 let chain: Promise<unknown> = Promise.resolve()
+let mirrorRetryAfter = 0
+const MIRROR_RETRY_BACKOFF_MS = 15_000
 
 /** Run sync steps one at a time so two merges never interleave. */
 function serial<T>(run: () => Promise<T>): Promise<T> {
@@ -184,11 +188,25 @@ export function syncNow(
             : remote
               ? remoteVersion
               : null
-      const needsMirrorHeal = Boolean(
-        remote && (remote.source === 'server' || (remote.source === 'supabase' && remote.serverUpdatedAt === null)),
+      const needsSupabaseHeal = Boolean(
+        remote && (remote.source === 'server' || remote.targetsDiffer),
       )
+      const needsMirrorHeal = Boolean(
+        remote && (remote.supabaseOnlyMissingMirror || remote.source === 'supabase' && remote.serverUpdatedAt === null || remote.targetsDiffer),
+      )
+      const canRetryMirrorNow = Boolean(opts.force || Date.now() >= mirrorRetryAfter)
       const dirty = cloudDirty()
-      if (!opts.force && !dirty && !needsMirrorHeal && remote && remoteVersion === lastSeenVersion() && attempt === 0) {
+      const lastStatus = getLastSyncStatus()
+      const shouldSkipUnchanged =
+        !opts.force &&
+        !dirty &&
+        !needsSupabaseHeal &&
+        !(needsMirrorHeal && canRetryMirrorNow) &&
+        !(lastStatus.supabaseOk === false) &&
+        remote &&
+        remoteVersion === lastSeenVersion() &&
+        attempt === 0
+      if (shouldSkipUnchanged) {
         return { status: 'unchanged' as const }
       }
 
@@ -214,14 +232,29 @@ export function syncNow(
         window.dispatchEvent(new CustomEvent('hy-cloud-updated', { detail: { time: remoteVersion } }))
       }
 
-      if (report.changedRemote || !remote || needsMirrorHeal) {
+      const shouldPushSupabase =
+        report.changedRemote || !remote || needsSupabaseHeal || lastStatus.supabaseOk === false
+
+      if (shouldPushSupabase) {
         try {
           const version = await pushSnapshot(
             session,
             { updatedAt: Date.now(), data: { ...merged, origin: need().deviceId } },
             supabaseBaseVersion,
           )
-          setSeen(version)
+          const postStatus = getLastSyncStatus()
+          if (postStatus.supabaseOk) {
+            setSeen(version)
+            clearCloudDirty()
+            if (postStatus.mirrorOk === false) {
+              mirrorRetryAfter = Date.now() + MIRROR_RETRY_BACKOFF_MS
+            } else {
+              mirrorRetryAfter = 0
+            }
+          } else {
+            // Keep dirty flag so the next poll retries pushing to Supabase for other devices.
+            localStorage.setItem(scopedKey('hy-cloud-dirty'), '1')
+          }
         } catch (err) {
           if (err instanceof SnapshotConflictError) continue
           const message = !navigator.onLine
@@ -232,11 +265,19 @@ export function syncNow(
           updateLastSyncStatus({ lastError: message })
           throw new Error(message)
         }
+      } else if (needsMirrorHeal && canRetryMirrorNow) {
+        const ok = await mirrorSnapshotOnly(session, {
+          updatedAt: remote?.supabaseUpdatedAt ?? remoteVersion ?? Date.now(),
+          data: { ...merged, origin: need().deviceId },
+        })
+        mirrorRetryAfter = ok ? 0 : Date.now() + MIRROR_RETRY_BACKOFF_MS
+        setSeen(remoteVersion)
+        clearCloudDirty()
       } else {
         setSeen(remoteVersion)
         updateLastSyncStatus({ lastSyncAt: Date.now(), lastError: '' })
+        clearCloudDirty()
       }
-      clearCloudDirty()
       return { status: report.changedLocal || report.changedRemote ? ('synced' as const) : ('unchanged' as const), report }
     }
     const conflictMsg = 'ابر هم‌زمان از دستگاه دیگری تغییر می‌کرد؛ دوباره تلاش می‌شود'

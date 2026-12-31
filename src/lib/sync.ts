@@ -15,6 +15,8 @@ export interface CloudSnapshot<T> {
   supabaseUpdatedAt?: number | null
   serverUpdatedAt?: number | null
   source?: 'supabase' | 'server' | 'merged'
+  targetsDiffer?: boolean
+  supabaseOnlyMissingMirror?: boolean
 }
 
 export interface SyncStatusRecord {
@@ -432,12 +434,87 @@ function mirrorFailureMessage(status: number, bodyError?: string): string {
   return `خطا در میرور سرور (کد ${status})`
 }
 
-function supabaseFailureMessage(status: number): string {
-  if (status === 401 || status === 403) return 'نشست ابری منقضی شده یا دسترسی به جدول snapshots مسدود است.'
-  if (status === 404) return 'جدول snapshots روی Supabase پیدا نشد.'
+function extractRemoteErrorDetail(text: string): string {
+  if (!text) return ''
+  try {
+    const json = JSON.parse(text) as Record<string, unknown>
+    const raw = json.message || json.error_description || json.error || json.hint || ''
+    if (typeof raw !== 'string') return ''
+    return raw.replace(/\s+/g, ' ').trim().slice(0, 140)
+  } catch {
+    return ''
+  }
+}
+
+function supabaseFailureMessage(status: number, detail?: string): string {
+  const suffix = detail ? ` (${detail})` : ''
+  if (status === 401 || status === 403) return `نشست ابری منقضی شده یا دسترسی به جدول snapshots مسدود است.${suffix}`
+  if (status === 404) return `جدول snapshots روی Supabase پیدا نشد.${suffix}`
   if (status === 413) return 'حجم اطلاعات از سقف مجاز Supabase بیشتر است.'
-  if (status >= 500) return 'خطای سرور Supabase هنگام همگام‌سازی.'
-  return `خطا در ارتباط با Supabase (کد ${status})`
+  if (status >= 500) return `خطای سرور Supabase هنگام همگام‌سازی.${suffix}`
+  return `خطا در ارتباط با Supabase (کد ${status})${suffix}`
+}
+
+/**
+ * Push a snapshot to the HesabYar server mirror only (used when Supabase already holds
+ * the exact merged copy and only the mirror server is missing or behind).
+ */
+export async function mirrorSnapshotOnly<T>(
+  session: CloudSession,
+  snapshot: CloudSnapshot<T>,
+): Promise<boolean> {
+  let activeSession = session
+  let refreshedOnce = false
+
+  const tryRefresh = async (): Promise<boolean> => {
+    if (refreshedOnce || !activeSession.refreshToken) return false
+    refreshedOnce = true
+    const refreshed = await refreshSessionNow()
+    if (!refreshed || refreshed.accessToken === activeSession.accessToken) return false
+    activeSession = refreshed
+    return true
+  }
+
+  const send = async (): Promise<{ ok: boolean; authFailed: boolean; error: string }> => {
+    const sRes = await fetch('/api/v1/sync/snapshot', {
+      method: 'POST',
+      headers: snapshotMirrorHeaders(activeSession, true),
+      body: JSON.stringify({ updatedAt: snapshot.updatedAt, data: snapshot.data }),
+    })
+    if (!isJsonResponse(sRes)) {
+      return {
+        ok: false,
+        authFailed: false,
+        error: 'پاسخ JSON از سرور میرور دریافت نشد (ممکن است روی هاست استاتیک اجرا شده باشد).',
+      }
+    }
+    const body = (await sRes.json().catch(() => ({}))) as { success?: boolean; error?: string }
+    if (sRes.ok && body.success) {
+      return { ok: true, authFailed: false, error: '' }
+    }
+    return {
+      ok: false,
+      authFailed: sRes.status === 401 || sRes.status === 403,
+      error: mirrorFailureMessage(sRes.status, typeof body.error === 'string' ? body.error : undefined),
+    }
+  }
+
+  try {
+    let res = await send()
+    if (!res.ok && res.authFailed && (await tryRefresh())) {
+      res = await send()
+    }
+    const now = Date.now()
+    if (res.ok) {
+      updateLastSyncStatus({ mirrorOk: true, mirrorError: '', lastMirrorAt: now })
+      return true
+    }
+    updateLastSyncStatus({ mirrorOk: false, mirrorError: res.error })
+    return false
+  } catch {
+    updateLastSyncStatus({ mirrorOk: false, mirrorError: 'ارتباط با سرور میرور برقرار نشد.' })
+    return false
+  }
 }
 
 export async function pushSnapshot<T>(
@@ -464,13 +541,14 @@ export async function pushSnapshot<T>(
 
   // 1. Push to Supabase first so conflicts never corrupt the server mirror.
   const cfg = supabaseConfig()
-  const pushToSupabase = async (): Promise<{ ok: boolean; authFailed: boolean; status: number }> => {
+  const pushToSupabase = async (): Promise<{ ok: boolean; authFailed: boolean; status: number; detail?: string }> => {
     const headers = {
       apikey: cfg.key,
       Authorization: `Bearer ${activeSession.accessToken}`,
       'Content-Type': 'application/json',
     }
     let lastStatus = 0
+    let lastDetail = ''
     if (rpcAvailable !== false) {
       const rpcRes = await fetch(`${cfg.url}/rest/v1/rpc/push_snapshot`, {
         method: 'POST',
@@ -490,8 +568,9 @@ export async function pushSnapshot<T>(
         if (Number.isFinite(serverTime)) version = serverTime
         return { ok: true, authFailed: false, status: rpcRes.status }
       }
+      lastDetail = extractRemoteErrorDetail(await rpcRes.text().catch(() => ''))
       if (rpcRes.status === 401 || rpcRes.status === 403) {
-        return { ok: false, authFailed: true, status: rpcRes.status }
+        return { ok: false, authFailed: true, status: rpcRes.status, detail: lastDetail }
       }
       if (rpcRes.status === 404 || rpcRes.status === 400) {
         rpcAvailable = false
@@ -508,6 +587,9 @@ export async function pushSnapshot<T>(
       }),
     })
     lastStatus = res.status
+    if (!res.ok) {
+      lastDetail = extractRemoteErrorDetail(await res.text().catch(() => ''))
+    }
     if (!res.ok && res.status !== 401 && res.status !== 403) {
       const patchRes = await fetch(`${cfg.url}/rest/v1/snapshots?user_id=eq.${activeSession.userId}`, {
         method: 'PATCH',
@@ -517,8 +599,24 @@ export async function pushSnapshot<T>(
           payload: snapshot.data,
         }),
       })
-      if (patchRes.ok) res = patchRes
-      else lastStatus = patchRes.status
+      if (patchRes.ok) {
+        const patchText = await patchRes.text().catch(() => '')
+        try {
+          const rows = JSON.parse(patchText) as Array<{ updated_at?: string }>
+          if (Array.isArray(rows) && rows.length > 0) {
+            const serverTime = rows[0]?.updated_at ? Date.parse(rows[0].updated_at) : NaN
+            if (Number.isFinite(serverTime)) version = serverTime
+            return { ok: true, authFailed: false, status: patchRes.status }
+          }
+          lastStatus = 404
+          lastDetail = 'ردیف کاربر در جدول snapshots یافت نشد.'
+        } catch {
+          lastStatus = patchRes.status
+        }
+      } else {
+        lastStatus = patchRes.status
+        lastDetail = extractRemoteErrorDetail(await patchRes.text().catch(() => '')) || lastDetail
+      }
     }
     if (res.ok) {
       try {
@@ -530,7 +628,7 @@ export async function pushSnapshot<T>(
       }
       return { ok: true, authFailed: false, status: res.status }
     }
-    return { ok: false, authFailed: res.status === 401 || res.status === 403, status: lastStatus }
+    return { ok: false, authFailed: res.status === 401 || res.status === 403, status: lastStatus, detail: lastDetail }
   }
 
   try {
@@ -539,7 +637,7 @@ export async function pushSnapshot<T>(
       supaRes = await pushToSupabase()
     }
     if (supaRes.ok) supabaseOk = true
-    else supabaseError = supabaseFailureMessage(supaRes.status)
+    else supabaseError = supabaseFailureMessage(supaRes.status, supaRes.detail)
   } catch (err) {
     if (err instanceof SnapshotConflictError) throw err
     supabaseError = 'ارتباط با Supabase برقرار نشد.'
@@ -709,21 +807,25 @@ export async function pullSnapshot<T>(session: CloudSession): Promise<CloudSnaps
   }
 
   if (serverSnapshot && supabaseSnapshot) {
-    const { mergePayload } = await import('./syncMerge')
-    const { merged } = mergePayload(
-      supabaseSnapshot.data as unknown as Record<string, unknown>,
-      serverSnapshot.data as unknown as Record<string, unknown>,
-    )
+    const { mergePayload, payloadsEqual } = await import('./syncMerge')
+    const supaData = supabaseSnapshot.data as unknown as Record<string, unknown>
+    const srvData = serverSnapshot.data as unknown as Record<string, unknown>
+    const targetsDiffer = !payloadsEqual(supaData, srvData)
+    const { merged } = targetsDiffer ? mergePayload(supaData, srvData) : { merged: supaData }
     return {
       updatedAt: supabaseSnapshot.updatedAt,
       supabaseUpdatedAt: supabaseSnapshot.updatedAt,
       serverUpdatedAt: serverSnapshot.updatedAt,
       source: 'merged',
+      targetsDiffer,
       data: merged as unknown as T,
     }
   }
   if (!serverSnapshot && !supabaseSnapshot && supabaseFailed) {
     throw new Error('دریافت از ابر ناموفق بود؛ لطفاً وضعیت اتصال یا نشست حساب ابری را بررسی کنید.')
+  }
+  if (supabaseSnapshot && !serverSnapshot) {
+    return { ...supabaseSnapshot, supabaseOnlyMissingMirror: true }
   }
   return supabaseSnapshot || serverSnapshot || null
 }

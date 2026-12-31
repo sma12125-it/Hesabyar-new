@@ -20,6 +20,8 @@ export function LiveSync() {
   useEffect(() => {
     let closed = false
     let timer = 0
+    let reconnectTimer = 0
+    let reconnectAttempt = 0
     let socket: WebSocket | null = null
     let toldSignedOut = false
     let lastFail = ''
@@ -67,6 +69,14 @@ export function LiveSync() {
       }, 250)
     }
 
+    function closeSocket() {
+      window.clearTimeout(reconnectTimer)
+      reconnectTimer = 0
+      const old = socket
+      socket = null
+      old?.close()
+    }
+
     function connect(session: { accessToken: string; userId: string }) {
       const cfg = supabaseConfig()
       const host = new URL(cfg.url).host
@@ -78,6 +88,7 @@ export function LiveSync() {
         ws.send(JSON.stringify({ topic, event, payload, ref: String(ref) }))
       }
       ws.onopen = () => {
+        reconnectAttempt = 0
         send(`realtime:snapshots:${session.userId}`, 'phx_join', {
           config: {
             broadcast: { ack: false, self: false },
@@ -88,27 +99,41 @@ export function LiveSync() {
         })
       }
       ws.onmessage = (message) => {
-        const frame = JSON.parse(String(message.data)) as { event?: string; payload?: { status?: string } }
-        if (frame.event === 'phx_reply' && frame.payload?.status === 'error') fail(new Error('اتصال زنده به ابر برقرار نشد'))
-        if (frame.event === 'postgres_changes') void round().catch(fail)
+        try {
+          const frame = JSON.parse(String(message.data)) as { event?: string; payload?: { status?: string } }
+          if (frame.event === 'phx_reply' && frame.payload?.status === 'error') {
+            fail(new Error('اتصال زنده به ابر برقرار نشد'))
+          }
+          if (frame.event === 'postgres_changes') void round().catch(fail)
+        } catch {
+          // ignore malformed realtime frame
+        }
       }
       const beat = window.setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) send('phoenix', 'heartbeat', {})
       }, 25000)
-      ws.onclose = () => window.clearInterval(beat)
+      ws.onclose = () => {
+        window.clearInterval(beat)
+        if (closed || socket !== ws || !navigator.onLine || !isOnlineSyncEnabled()) return
+        const delay = Math.min(5000 * 2 ** reconnectAttempt, 30_000)
+        reconnectAttempt += 1
+        window.clearTimeout(reconnectTimer)
+        reconnectTimer = window.setTimeout(() => {
+          void start().catch(fail)
+        }, delay)
+      }
     }
 
     async function start() {
       if (!isOnlineSyncEnabled()) {
-        socket?.close()
-        socket = null
+        closeSocket()
         return
       }
       if (!navigator.onLine || closed) return
       const session = await ensureSession()
       if (!session || closed || !isOnlineSyncEnabled()) return
       await round(true)
-      socket?.close()
+      closeSocket()
       connect(session)
     }
 
@@ -124,16 +149,19 @@ export function LiveSync() {
     }
     const stopListen = onLocalChange(schedulePush)
     const onSession = () => {
-      socket?.close()
-      socket = null
+      reconnectAttempt = 0
+      closeSocket()
       void start().catch(fail)
     }
     const onSyncToggle = () => {
-      socket?.close()
-      socket = null
+      reconnectAttempt = 0
+      closeSocket()
       if (isOnlineSyncEnabled()) void start().catch(fail)
     }
-    const onOnline = () => void start().catch(fail)
+    const onOnline = () => {
+      reconnectAttempt = 0
+      void start().catch(fail)
+    }
     window.addEventListener('hy-cloud-session', onSession)
     window.addEventListener('hy-online-sync-changed', onSyncToggle)
     window.addEventListener('online', onOnline)
@@ -146,15 +174,21 @@ export function LiveSync() {
       registerSyncAccessors(null)
       window.clearInterval(poll)
       window.clearTimeout(timer)
+      closeSocket()
       stopListen()
       window.removeEventListener('hy-cloud-session', onSession)
       window.removeEventListener('hy-online-sync-changed', onSyncToggle)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('focus', onFocus)
-      socket?.close()
     }
   }, [])
+
+  // Trigger an initial sync round once IndexedDB finishes hydrating (mount effect may run earlier).
+  useEffect(() => {
+    if (!store.ready || !navigator.onLine || !isOnlineSyncEnabled()) return
+    void syncNow({ force: true }).catch(() => undefined)
+  }, [store.ready])
 
   return null
 }
