@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { lastSeenVersion, registerSyncAccessors, syncNow } from '../lib/cloudSync'
-import { ensureSession, notifyUser, onLocalChange, supabaseConfig } from '../lib/sync'
+import { ensureSession, isOnlineSyncEnabled, notifyUser, onLocalChange, supabaseConfig } from '../lib/sync'
 import { useExtras } from '../store/Extras'
 import { readLiveStore, useStore } from '../store/Store'
 
@@ -45,8 +45,9 @@ export function LiveSync() {
     }
 
     async function round(force = false) {
-      if (closed || !storeRef.current.ready || !navigator.onLine) return
+      if (closed || !storeRef.current.ready || !navigator.onLine || !isOnlineSyncEnabled()) return
       const result = await syncNow({ force })
+      if (result.status === 'disabled') return
       if (result.status === 'signed-out') {
         if (!toldSignedOut && force) {
           toldSignedOut = true
@@ -98,9 +99,14 @@ export function LiveSync() {
     }
 
     async function start() {
+      if (!isOnlineSyncEnabled()) {
+        socket?.close()
+        socket = null
+        return
+      }
       if (!navigator.onLine || closed) return
       const session = await ensureSession()
-      if (!session || closed) return
+      if (!session || closed || !isOnlineSyncEnabled()) return
       await round(true)
       socket?.close()
       connect(session)
@@ -108,19 +114,28 @@ export function LiveSync() {
 
     // round() without force returns early when the cloud version is the one we last saw.
     const poll = window.setInterval(() => {
-      if (navigator.onLine && lastSeenVersion() >= 0) void round().catch(fail)
+      if (isOnlineSyncEnabled() && navigator.onLine && lastSeenVersion() >= 0) void round().catch(fail)
     }, 2500)
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') void round().catch(fail)
+      if (document.visibilityState === 'visible' && isOnlineSyncEnabled()) void round().catch(fail)
     }
-    const onFocus = () => void round().catch(fail)
+    const onFocus = () => {
+      if (isOnlineSyncEnabled()) void round().catch(fail)
+    }
     const stopListen = onLocalChange(schedulePush)
     const onSession = () => {
       socket?.close()
+      socket = null
       void start().catch(fail)
+    }
+    const onSyncToggle = () => {
+      socket?.close()
+      socket = null
+      if (isOnlineSyncEnabled()) void start().catch(fail)
     }
     const onOnline = () => void start().catch(fail)
     window.addEventListener('hy-cloud-session', onSession)
+    window.addEventListener('hy-online-sync-changed', onSyncToggle)
     window.addEventListener('online', onOnline)
     window.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('focus', onFocus)
@@ -133,6 +148,7 @@ export function LiveSync() {
       window.clearTimeout(timer)
       stopListen()
       window.removeEventListener('hy-cloud-session', onSession)
+      window.removeEventListener('hy-online-sync-changed', onSyncToggle)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('focus', onFocus)

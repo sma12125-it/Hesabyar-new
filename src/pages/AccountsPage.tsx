@@ -21,6 +21,7 @@ import { notifyUser } from '../lib/sync'
 import { usePointerReorder } from '../hooks/usePointerReorder'
 import { AppPageHeader } from '../components/AppPageHeader'
 import { SortMenuButton } from '../components/SortMenuButton'
+import { useUiActions } from '../components/UiActions'
 import { persistSavedFilter } from '../lib/savedFilters'
 import type { Account, AccountClassification, BankCard } from '../types'
 
@@ -68,22 +69,28 @@ export function AccountsPage({
   const [selectedSharedAsset, setSelectedSharedAsset] = useState<{ kind: 'card' | 'account'; account?: Account; card?: BankCard } | null>(null)
   const [incomingShares, setIncomingShares] = useState<IncomingSharedAsset[]>([])
   const [cardShareCounts, setCardShareCounts] = useState<Record<string, number>>({})
+  const [accountShareCounts, setAccountShareCounts] = useState<Record<string, number>>({})
   const [activeTab, setActiveTab] = useState<AccountClassification>('cash')
   const [subTab, setSubTab] = useState<'accounts' | 'cards'>('accounts')
   const navigate = useNavigate()
+  const ui = useUiActions()
   const myUserId = getStableUserId()
 
   const [revealed, setRevealed] = useState<string | null>(null)
   const [activeCardMenuId, setActiveCardMenuId] = useState<string | null>(null)
+  const [activeAccountMenuId, setActiveAccountMenuId] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!activeCardMenuId) return
+    if (!activeCardMenuId && !activeAccountMenuId) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActiveCardMenuId(null)
+      if (e.key === 'Escape') {
+        setActiveCardMenuId(null)
+        setActiveAccountMenuId(null)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [activeCardMenuId])
+  }, [activeCardMenuId, activeAccountMenuId])
 
   useEffect(() => {
     if (subTab === 'cards' && !unlocked) {
@@ -206,24 +213,29 @@ export function AccountsPage({
   }
 
   const cardIdsKey = useMemo(() => cards.map((c) => c.id).join(','), [cards])
+  const accountIdsKey = useMemo(() => accounts.map((a) => a.id).join(','), [accounts])
 
-  const loadCardShareCounts = async () => {
+  const loadShareCounts = async () => {
     try {
-      const counts = await getOutgoingShareCounts('card', cards.map((c) => c.id))
-      setCardShareCounts(counts)
+      const [cCounts, aCounts] = await Promise.all([
+        getOutgoingShareCounts('card', cards.map((c) => c.id)),
+        getOutgoingShareCounts('account', accounts.map((a) => a.id)),
+      ])
+      setCardShareCounts(cCounts)
+      setAccountShareCounts(aCounts)
     } catch {}
   }
 
   useEffect(() => {
     void loadIncoming()
-    void loadCardShareCounts()
+    void loadShareCounts()
     const onShareUpdate = () => {
       void loadIncoming()
-      void loadCardShareCounts()
+      void loadShareCounts()
     }
     window.addEventListener('hy-share-assets-updated', onShareUpdate)
     return () => window.removeEventListener('hy-share-assets-updated', onShareUpdate)
-  }, [cardIdsKey])
+  }, [cardIdsKey, accountIdsKey])
 
   const pendingShares = useMemo(() => {
     const myIdLower = myUserId.trim().toLowerCase()
@@ -516,7 +528,16 @@ export function AccountsPage({
     },
   ]
 
-  const activeClassMeta = classifications.find((c) => c.key === activeTab) ?? classifications[0]
+  const nonEmptyClassifications = classifications.filter((c) => c.accountCount > 0 || c.cardCount > 0)
+  const visibleClassifications = nonEmptyClassifications.length > 0 ? nonEmptyClassifications : classifications
+
+  useEffect(() => {
+    if (!visibleClassifications.some((c) => c.key === activeTab)) {
+      setActiveTab(visibleClassifications[0].key)
+    }
+  }, [activeTab, visibleClassifications])
+
+  const activeClassMeta = visibleClassifications.find((c) => c.key === activeTab) ?? visibleClassifications[0]
 
   const handleCreatePrimary = () => {
     if (subTab === 'accounts') {
@@ -634,10 +655,15 @@ export function AccountsPage({
         </section>
       ) : null}
 
-      {/* Unified 3-Column Vibrant Classification Strip */}
+      {/* Unified Dynamic Classification Strip (hides empty classifications) */}
       <div className="acc-class-wrap">
-        <div className="acc-class-strip" role="tablist" aria-label="طبقه‌بندی حساب‌ها">
-          {classifications.map((cls) => {
+        <div
+          className="acc-class-strip"
+          role="tablist"
+          aria-label="طبقه‌بندی حساب‌ها"
+          style={{ gridTemplateColumns: `repeat(${Math.max(1, visibleClassifications.length)}, minmax(0, 1fr))` }}
+        >
+          {visibleClassifications.map((cls) => {
             const isActive = activeTab === cls.key
             const count = subTab === 'accounts' ? cls.accountCount : cls.cardCount
             return (
@@ -1055,7 +1081,7 @@ export function AccountsPage({
                             account={account}
                             onClick={() => {
                               if (accountDrag.dragState || accountEditingOrder) return
-                              navigate(`/accounts/${account.id}`)
+                              setActiveAccountMenuId(account.id)
                             }}
                           />
                         </div>
@@ -1270,29 +1296,23 @@ export function AccountsPage({
                                 }
                               }}
                             >
-                              <BankCardFace card={card} revealed={revealed === card.id} />
-                              {!isCardDraggingAny && (incoming || outgoingSharedCount > 0) ? (
-                                <span
-                                  className={`hy-card-shared-badge${incoming ? ' is-incoming' : ''}`}
-                                  aria-label={
-                                    incoming
-                                      ? `کارت مشترک از طرف ${card.ownerDisplayName || 'کاربر'}`
-                                      : `اشتراک گذاشته با ${toFaDigits(outgoingSharedCount)} نفر`
-                                  }
-                                >
-                                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                                    <circle cx="9" cy="7" r="4" />
-                                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                                  </svg>
-                                  <span>
-                                    {incoming
-                                      ? 'مشترک'
-                                      : `اشتراک گذاشته (${toFaDigits(outgoingSharedCount)})`}
-                                  </span>
-                                </span>
-                              ) : null}
+                              <BankCardFace
+                                card={card}
+                                revealed={revealed === card.id}
+                                sharedBadge={
+                                  !isCardDraggingAny && (incoming || outgoingSharedCount > 0)
+                                    ? {
+                                        label: incoming
+                                          ? 'مشترک'
+                                          : `اشتراک گذاشته (${toFaDigits(outgoingSharedCount)})`,
+                                        incoming,
+                                        ariaLabel: incoming
+                                          ? `کارت مشترک از طرف ${card.ownerDisplayName || 'کاربر'}`
+                                          : `اشتراک گذاشته با ${toFaDigits(outgoingSharedCount)} نفر`,
+                                      }
+                                    : undefined
+                                }
+                              />
                             </div>
                           </>
                         )}
@@ -1645,6 +1665,244 @@ export function AccountsPage({
                     type="button"
                     className="chb-ctx-close-btn"
                     onClick={() => setActiveCardMenuId(null)}
+                  >
+                    بستن
+                  </button>
+                </div>
+              </div>,
+              document.body,
+            )
+          })()
+        : null}
+
+      {activeAccountMenuId && !accountEditingOrder && typeof document !== 'undefined'
+        ? (() => {
+            const account = accounts.find((a) => a.id === activeAccountMenuId)
+            if (!account) return null
+            const incoming = isIncomingSharedAsset(account, myUserId)
+            const outgoingSharedCount = incoming ? 0 : accountShareCounts[account.id] ?? 0
+            const cls = account.classification ?? 'cash'
+            const classLabel =
+              cls === 'credit'
+                ? 'اعتباری'
+                : cls === 'investment'
+                  ? 'سرمایه'
+                  : 'نقدی'
+            const accentColor =
+              cls === 'credit'
+                ? '#2563eb'
+                : cls === 'investment'
+                  ? '#7c3aed'
+                  : '#0d9488'
+
+            return createPortal(
+              <div
+                className="chb-ctx-overlay"
+                role="presentation"
+                onClick={() => setActiveAccountMenuId(null)}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <div
+                  className="chb-ctx-card"
+                  role="menu"
+                  aria-label={`منوی حساب ${account.name}`}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="chb-ctx-head" style={{ borderRightColor: accentColor }}>
+                    <div className="chb-ctx-head-top">
+                      <span className="chb-ctx-leaf-tag">{classLabel}</span>
+                      {incoming ? (
+                        <span
+                          className="chb-ctx-status-pill"
+                          style={{
+                            color: '#0f766e',
+                            background: 'rgba(13, 148, 136, 0.12)',
+                            borderColor: 'rgba(13, 148, 136, 0.28)',
+                          }}
+                        >
+                          مشترک
+                        </span>
+                      ) : outgoingSharedCount > 0 ? (
+                        <span
+                          className="chb-ctx-status-pill"
+                          style={{
+                            color: '#059669',
+                            background: 'rgba(16, 185, 129, 0.12)',
+                            borderColor: 'rgba(16, 185, 129, 0.28)',
+                          }}
+                        >
+                          اشتراک گذاشته ({toFaDigits(outgoingSharedCount)})
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="chb-ctx-head-main">
+                      <strong className="chb-ctx-party">{account.name}</strong>
+                      <span className="chb-ctx-amount tabular-nums">
+                        {formatMoney(account.balance)}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11, opacity: 0.72, marginTop: 2 }}>
+                      {account.type === 'cash' ? 'حساب نقدی' : 'حساب بانکی'}
+                      {account.accountNumber ? ` · ${toFaDigits(account.accountNumber)}` : ''}
+                    </div>
+                  </div>
+
+                  <div className="chb-ctx-list">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="chb-ctx-item is-primary"
+                      style={{ animationDelay: '20ms' }}
+                      onClick={() => {
+                        setActiveAccountMenuId(null)
+                        navigate(`/accounts/${account.id}`)
+                      }}
+                    >
+                      <span className="chb-ctx-ico" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      </span>
+                      <span className="chb-ctx-text">
+                        <span className="chb-ctx-label">مشاهده</span>
+                        <span className="chb-ctx-sub">تراکنش‌ها و جزئیات حساب</span>
+                      </span>
+                      <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="m15 18-6-6 6-6" />
+                      </svg>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="chb-ctx-item"
+                      style={{ animationDelay: '55ms' }}
+                      onClick={() => {
+                        setActiveAccountMenuId(null)
+                        if (incoming) {
+                          setSelectedSharedAsset({ kind: 'account', account })
+                        } else {
+                          window.dispatchEvent(
+                            new CustomEvent('hy-share-account', { detail: account.id }),
+                          )
+                        }
+                      }}
+                    >
+                      <span className="chb-ctx-ico" aria-hidden="true">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                          <circle cx="9" cy="7" r="4" />
+                          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                        </svg>
+                      </span>
+                      <span className="chb-ctx-text">
+                        <span className="chb-ctx-label">
+                          {incoming
+                            ? 'مشخصات اشتراک'
+                            : outgoingSharedCount > 0
+                              ? `اشتراک (${toFaDigits(outgoingSharedCount)} نفر)`
+                              : 'اشتراک'}
+                        </span>
+                        <span className="chb-ctx-sub">
+                          {incoming
+                            ? `از طرف ${account.ownerDisplayName || 'کاربر دیگر'}`
+                            : 'اشتراک‌گذاری امن با کاربران حساب‌یار'}
+                        </span>
+                      </span>
+                      <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="m15 18-6-6 6-6" />
+                      </svg>
+                    </button>
+
+                    <div className="chb-ctx-divider" role="separator" />
+
+                    {!incoming ? (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="chb-ctx-item is-edit"
+                          style={{ animationDelay: '90ms' }}
+                          onClick={() => {
+                            setActiveAccountMenuId(null)
+                            ui?.editAccount(account.id)
+                          }}
+                        >
+                          <span className="chb-ctx-ico" aria-hidden="true">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M12 20h9" />
+                              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                            </svg>
+                          </span>
+                          <span className="chb-ctx-text">
+                            <span className="chb-ctx-label">ویرایش</span>
+                            <span className="chb-ctx-sub">تغییر نام، موجودی اولیه و نوع حساب</span>
+                          </span>
+                          <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="m15 18-6-6 6-6" />
+                          </svg>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="chb-ctx-item is-danger"
+                          style={{ animationDelay: '125ms' }}
+                          onClick={() => {
+                            setActiveAccountMenuId(null)
+                            ui?.deleteAccount(account.id)
+                          }}
+                        >
+                          <span className="chb-ctx-ico" aria-hidden="true">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M3 6h18" />
+                              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                            </svg>
+                          </span>
+                          <span className="chb-ctx-text">
+                            <span className="chb-ctx-label">حذف حساب</span>
+                          </span>
+                          <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="m15 18-6-6 6-6" />
+                          </svg>
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="chb-ctx-item is-danger"
+                        style={{ animationDelay: '90ms' }}
+                        onClick={() => {
+                          setActiveAccountMenuId(null)
+                          setSelectedSharedAsset({ kind: 'account', account })
+                        }}
+                      >
+                        <span className="chb-ctx-ico" aria-hidden="true">
+                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M3 6h18" />
+                            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                          </svg>
+                        </span>
+                        <span className="chb-ctx-text">
+                          <span className="chb-ctx-label">حذف حساب مشترک</span>
+                          <span className="chb-ctx-sub">خروج از اشتراک این حساب</span>
+                        </span>
+                        <svg className="chb-ctx-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="chb-ctx-close-btn"
+                    onClick={() => setActiveAccountMenuId(null)}
                   >
                     بستن
                   </button>

@@ -171,20 +171,24 @@ export function InstallmentsPage({
     initialTab || pathTab || queryTab || 'hub',
   )
 
+  useEffect(() => {
+    const nextTab = initialTab || pathTab || queryTab || 'hub'
+    setActiveTabState((prev) => (prev === nextTab ? prev : nextTab))
+  }, [initialTab, pathTab, queryTab])
+
   const setActiveTab = (tab: 'hub' | 'plans' | 'cheques' | 'debts') => {
+    if (tab === activeTab && !searchParams.get('book')) return
     setActiveTabState(tab)
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (tab === 'hub') {
-          next.delete('tab')
-        } else {
-          next.set('tab', tab)
-        }
-        return next
-      },
-      { replace: true },
-    )
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete('book')
+      if (tab === 'hub') {
+        next.delete('tab')
+      } else {
+        next.set('tab', tab)
+      }
+      return next
+    })
   }
 
   // Modals
@@ -197,7 +201,25 @@ export function InstallmentsPage({
   const [contextPlan, setContextPlan] = useState<{ plan: InstallmentPlan; items: InstallmentItem[] } | null>(null)
   const [contextDebt, setContextDebt] = useState<DebtLoan | null>(null)
   const [chequeSubView, setChequeSubView] = useState<'cheques' | 'books'>('cheques')
-  const [selectedBookId, setSelectedBookId] = useState<string | null>(null)
+  const queryBookId = searchParams.get('book')
+  const [selectedBookId, setSelectedBookIdState] = useState<string | null>(queryBookId)
+
+  useEffect(() => {
+    setSelectedBookIdState((prev) => (prev === queryBookId ? prev : queryBookId))
+  }, [queryBookId])
+
+  const setSelectedBookId = (bookId: string | null) => {
+    setSelectedBookIdState(bookId)
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (bookId) {
+        next.set('book', bookId)
+      } else {
+        next.delete('book')
+      }
+      return next
+    })
+  }
   const [bookLeafFilter, setBookLeafFilter] = useState<'all' | ChequeStatus>('all')
   const [bookHeaderMenuOpen, setBookHeaderMenuOpen] = useState(false)
   const [chequeFilterMenuOpen, setChequeFilterMenuOpen] = useState(false)

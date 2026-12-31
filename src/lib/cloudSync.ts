@@ -8,9 +8,11 @@ import {
   clearCloudDirty,
   cloudDirty,
   ensureSession,
+  isOnlineSyncEnabled,
   notifyUser,
   pullSnapshot,
   pushSnapshot,
+  updateLastSyncStatus,
   withoutSync,
 } from './sync'
 import { ROW_COLLECTIONS, isSuspiciousRemoval, mergePayload, type MergeReport, type SyncPayload } from './syncMerge'
@@ -139,7 +141,7 @@ export async function backupNow(reason: string): Promise<db.SyncBackup | null> {
 }
 
 export interface SyncResult {
-  status: 'signed-out' | 'synced' | 'unchanged' | 'blocked'
+  status: 'signed-out' | 'disabled' | 'synced' | 'unchanged' | 'blocked'
   report?: MergeReport
 }
 
@@ -164,6 +166,7 @@ export function syncNow(
   opts: { force?: boolean; allowLargeRemoval?: boolean; backupReason?: string } = {},
 ): Promise<SyncResult> {
   return serial(async () => {
+    if (!isOnlineSyncEnabled()) return { status: 'disabled' as const }
     const session = await ensureSession()
     if (!session) return { status: 'signed-out' as const }
     if (opts.backupReason) await backupNow(opts.backupReason)
@@ -171,8 +174,19 @@ export function syncNow(
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const remote = await pullSnapshot<SyncPayload>(session)
       const remoteVersion = remote?.updatedAt ?? 0
+      const supabaseBaseVersion =
+        remote && remote.supabaseUpdatedAt !== undefined
+          ? remote.supabaseUpdatedAt
+          : remote && remote.source === 'server'
+            ? null
+            : remote
+              ? remoteVersion
+              : null
+      const needsMirrorHeal = Boolean(
+        remote && (remote.source === 'server' || (remote.source === 'supabase' && remote.serverUpdatedAt === null)),
+      )
       const dirty = cloudDirty()
-      if (!opts.force && !dirty && remote && remoteVersion === lastSeenVersion() && attempt === 0) {
+      if (!opts.force && !dirty && !needsMirrorHeal && remote && remoteVersion === lastSeenVersion() && attempt === 0) {
         return { status: 'unchanged' as const }
       }
 
@@ -198,26 +212,34 @@ export function syncNow(
         window.dispatchEvent(new CustomEvent('hy-cloud-updated', { detail: { time: remoteVersion } }))
       }
 
-      if (report.changedRemote || !remote) {
+      if (report.changedRemote || !remote || needsMirrorHeal) {
         try {
           const version = await pushSnapshot(
             session,
             { updatedAt: Date.now(), data: { ...merged, origin: need().deviceId } },
-            remote ? remoteVersion : null,
+            supabaseBaseVersion,
           )
           setSeen(version)
         } catch (err) {
           if (err instanceof SnapshotConflictError) continue
-          if (!navigator.onLine) throw new Error('اینترنت قطع است. تغییر روی گوشی ماند و با اتصال دوباره به ابر می‌رود')
-          throw err
+          const message = !navigator.onLine
+            ? 'اینترنت قطع است. تغییر روی گوشی ماند و با اتصال دوباره به ابر می‌رود'
+            : err instanceof Error
+              ? err.message
+              : 'ارسال به ابر ناموفق بود'
+          updateLastSyncStatus({ lastError: message })
+          throw new Error(message)
         }
       } else {
         setSeen(remoteVersion)
+        updateLastSyncStatus({ lastSyncAt: Date.now(), lastError: '' })
       }
       clearCloudDirty()
       return { status: report.changedLocal || report.changedRemote ? ('synced' as const) : ('unchanged' as const), report }
     }
-    throw new Error('ابر هم‌زمان از دستگاه دیگری تغییر می‌کرد؛ دوباره تلاش می‌شود')
+    const conflictMsg = 'ابر هم‌زمان از دستگاه دیگری تغییر می‌کرد؛ دوباره تلاش می‌شود'
+    updateLastSyncStatus({ lastError: conflictMsg })
+    throw new Error(conflictMsg)
   })
 }
 

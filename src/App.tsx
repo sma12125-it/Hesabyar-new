@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { PhoneShell } from './components/PhoneShell'
 import { TabBar } from './components/TabBar'
 import { Toast } from './components/Toast'
@@ -26,8 +26,9 @@ import { SplashScreen } from './components/SplashScreen'
 import { VoiceSheet } from './components/VoiceSheet'
 import { MobileDrawer } from './components/MobileDrawer'
 import { getCurrentTheme, applyTheme } from './lib/theme'
+import { hasPasswordVerifier } from './lib/account'
 import { shouldRequireUnlockOnLaunch } from './lib/applock'
-import { loadSession } from './lib/sync'
+import { isOnlineSyncEnabled, loadSession, SECURITY_ONBOARDING_KEY } from './lib/sync'
 import { SyncSheet } from './components/SyncSheet'
 import { AllTransactionsPage } from './pages/AllTransactionsPage'
 import { InstallmentsPage } from './pages/InstallmentsPage'
@@ -73,16 +74,89 @@ export type Sheet =
   | { type: 'confirm'; title: string; message: string; confirmLabel?: string; run: () => Promise<void>; returnToAll?: string }
 
 function Shell() {
+  const navigate = useNavigate()
   const { ready, error, totalBalance, accounts, transactions, plans, items, resetDemo, wipeAll, deleteTransaction, deleteAccount, deleteInstallmentPlan, deleteInstallmentItem, unpayInstallment } = useStore()
   const [toast, setToast] = useState<string | null>(null)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [minimizedSheets, setMinimizedSheets] = useState<Sheet[]>([])
+  const [showSecurityOnboarding, setShowSecurityOnboarding] = useState(() => {
+    try {
+      return localStorage.getItem(SECURITY_ONBOARDING_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+
+  const sheetRef = useRef<Sheet | null>(null)
+  sheetRef.current = sheet
+  const sheetHistoryActiveRef = useRef(false)
+  const ignoreNextPopRef = useRef(false)
+
+  useEffect(() => {
+    if (sheet && !sheetHistoryActiveRef.current) {
+      try {
+        window.history.pushState({ hySheet: true }, '')
+        sheetHistoryActiveRef.current = true
+      } catch {
+        // ignore history API issues
+      }
+    }
+  }, [sheet])
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (ignoreNextPopRef.current) {
+        ignoreNextPopRef.current = false
+        return
+      }
+      if (showSecurityOnboarding) {
+        try {
+          localStorage.removeItem(SECURITY_ONBOARDING_KEY)
+        } catch {}
+        setShowSecurityOnboarding(false)
+        return
+      }
+      const current = sheetRef.current
+      if (!current) return
+      if ('returnToAll' in current && current.returnToAll !== undefined) {
+        setSheet({ type: 'all-tx', search: current.returnToAll })
+        try {
+          window.history.pushState({ hySheet: true }, '')
+          sheetHistoryActiveRef.current = true
+        } catch {}
+        return
+      }
+      sheetHistoryActiveRef.current = false
+      setSheet(null)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [showSecurityOnboarding])
+
+  const dismissSecurityOnboarding = useCallback((goToSettings = false) => {
+    try {
+      localStorage.removeItem(SECURITY_ONBOARDING_KEY)
+    } catch {}
+    setShowSecurityOnboarding(false)
+    if (goToSettings) {
+      navigate('/settings?section=cloud')
+    }
+  }, [navigate])
 
   const closeSheet = useCallback((currentSheet?: Sheet | null) => {
     if (currentSheet && 'returnToAll' in currentSheet && currentSheet.returnToAll !== undefined) {
       setSheet({ type: 'all-tx', search: currentSheet.returnToAll })
     } else {
       setSheet(null)
+      if (sheetHistoryActiveRef.current) {
+        sheetHistoryActiveRef.current = false
+        ignoreNextPopRef.current = true
+        try {
+          window.history.back()
+        } catch {
+          ignoreNextPopRef.current = false
+        }
+      }
     }
   }, [])
 
@@ -94,6 +168,15 @@ function Shell() {
       return [...prev, sheet]
     })
     setSheet(null)
+    if (sheetHistoryActiveRef.current) {
+      sheetHistoryActiveRef.current = false
+      ignoreNextPopRef.current = true
+      try {
+        window.history.back()
+      } catch {
+        ignoreNextPopRef.current = false
+      }
+    }
   }, [sheet])
 
   const restoreMinimizedSheet = useCallback((index: number) => {
@@ -154,7 +237,7 @@ function Shell() {
   const onScroll = useCallback((_next: boolean) => {}, [])
 
   useEffect(() => {
-    void autoRegisterCurrentProfile()
+    if (isOnlineSyncEnabled()) void autoRegisterCurrentProfile()
 
     const onOpenShare = (event: Event) => {
       const detail = (event as CustomEvent<{ kind: ShareAssetKind; item: ShareTargetItem }>).detail
@@ -667,6 +750,51 @@ function Shell() {
         </div>
       ) : null}
 
+      {showSecurityOnboarding ? (
+        <div
+          className="chb-ctx-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="تنظیمات امنیتی و کد تأیید"
+          onClick={() => dismissSecurityOnboarding(false)}
+        >
+          <div className="chb-ctx-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 360 }}>
+            <div className="chb-ctx-head">
+              <div>
+                <div className="chb-ctx-title">حساب شما با موفقیت ساخته شد</div>
+                <div className="chb-ctx-sub">اطلاعات فعلاً فقط روی حافظه این دستگاه ذخیره می‌شود</div>
+              </div>
+              <span className="chb-ctx-badge" style={{ background: 'rgba(13, 148, 136, 0.14)', color: 'var(--hy-teal, #0f766e)' }}>
+                محلی
+              </span>
+            </div>
+            <p style={{ fontSize: 13, lineHeight: 1.8, color: 'var(--hy-text-secondary)', margin: '4px 4px 12px' }}>
+              برای امنیت بیشتر و بازیابی راحت رمز عبور، توصیه می‌شود <strong>کد تأیید</strong> (ایمیل یا Authenticator) را از بخش تنظیمات فعال کنید. همچنین هیچ داده‌ای بدون اجازه شما به دیتابیس آنلاین ارسال نمی‌شود و در صورت نیاز می‌توانید همگام‌سازی ابری را در تنظیمات روشن کنید.
+            </p>
+            <div className="chb-ctx-actions">
+              <button
+                type="button"
+                className="chb-ctx-item is-primary"
+                onClick={() => dismissSecurityOnboarding(true)}
+              >
+                <span className="chb-ctx-ico">⚙️</span>
+                <span className="chb-ctx-copy">
+                  <strong>رفتن به تنظیمات آنلاین و امنیت</strong>
+                  <small>فعالسازی کد تأیید و همگام‌سازی ابری</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="chb-ctx-cancel"
+                onClick={() => dismissSecurityOnboarding(false)}
+              >
+                بستن و ادامه بدون فعالسازی
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {toast ? <Toast message={toast} onDone={() => setToast(null)} /> : null}
       </UiActionsContext.Provider>
     </>
@@ -713,7 +841,7 @@ function InstallmentDetailRoute({
 
 function AppRoot() {
   const { ready } = useStore()
-  const [open, setOpen] = useState(() => !shouldRequireUnlockOnLaunch(Boolean(loadSession())))
+  const [open, setOpen] = useState(() => !shouldRequireUnlockOnLaunch(Boolean(loadSession()) || hasPasswordVerifier()))
   const [splashVisible, setSplashVisible] = useState(true)
 
   return (

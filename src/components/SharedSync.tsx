@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { notifyUser, onLocalChange, loadSession } from '../lib/sync'
+import { isOnlineSyncEnabled, notifyUser, onLocalChange, loadSession } from '../lib/sync'
 import {
   claimSharedInvites,
   listSharedLedgers,
@@ -199,7 +199,7 @@ export function SharedSync() {
     }
 
     async function syncIncomingShareAssets() {
-      if (syncingShares || closed) return
+      if (syncingShares || closed || !isOnlineSyncEnabled()) return
       syncingShares = true
       try {
         const shares = await fetchIncomingShares()
@@ -224,12 +224,16 @@ export function SharedSync() {
               const nextPan = d.pan ?? existingCard.pan
               const nextSheba = d.sheba ?? existingCard.sheba
               const nextExpiry = d.expiry ?? existingCard.expiry
+              const nextOwnerName = share.ownerDisplayName || existingCard.ownerDisplayName
+              const nextOwnerId = share.ownerUserId || existingCard.ownerUserId
               if (
                 existingCard.bankName !== nextBank ||
                 existingCard.holder !== nextHolder ||
                 existingCard.pan !== nextPan ||
                 existingCard.sheba !== nextSheba ||
-                existingCard.expiry !== nextExpiry
+                existingCard.expiry !== nextExpiry ||
+                existingCard.ownerDisplayName !== nextOwnerName ||
+                existingCard.ownerUserId !== nextOwnerId
               ) {
                 await currentExtras.saveSharedCard({
                   ...existingCard,
@@ -238,7 +242,8 @@ export function SharedSync() {
                   pan: nextPan,
                   sheba: nextSheba,
                   expiry: nextExpiry,
-                  ownerDisplayName: share.ownerDisplayName || existingCard.ownerDisplayName,
+                  ownerDisplayName: nextOwnerName,
+                  ownerUserId: nextOwnerId,
                 })
               }
             }
@@ -301,6 +306,7 @@ export function SharedSync() {
     }
 
     async function run() {
+      if (!isOnlineSyncEnabled()) return
       void syncIncomingShareAssets()
       if (pushing || closed || !loadSession()) return
       pushing = true
@@ -333,6 +339,7 @@ export function SharedSync() {
     }
     window.addEventListener('hy-share-refresh', onRefresh)
     window.addEventListener('hy-cloud-session', onRefresh)
+    window.addEventListener('hy-online-sync-changed', onRefresh)
     window.addEventListener('hy-share-assets-updated', onAssetsUpdated)
     const poll = window.setInterval(() => {
       void run()
@@ -345,6 +352,7 @@ export function SharedSync() {
       stop()
       window.removeEventListener('hy-share-refresh', onRefresh)
       window.removeEventListener('hy-cloud-session', onRefresh)
+      window.removeEventListener('hy-online-sync-changed', onRefresh)
       window.removeEventListener('hy-share-assets-updated', onAssetsUpdated)
     }
   }, [])

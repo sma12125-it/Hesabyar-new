@@ -30,7 +30,7 @@ export const ROW_COLLECTIONS = [
 
 export type RowCollection = (typeof ROW_COLLECTIONS)[number]
 
-export const SCALAR_KEYS = ['reminders', 'currencyUnit', 'cardVault', 'savedFilters'] as const
+export const SCALAR_KEYS = ['reminders', 'currencyUnit', 'cardVault', 'savedFilters', 'userProfile', 'activePlanId'] as const
 export type ScalarKey = (typeof SCALAR_KEYS)[number]
 
 export type Tombstones = Partial<Record<string, Record<string, number>>>

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { AppPageHeader } from '../components/AppPageHeader'
 import { SyncSheet } from '../components/SyncSheet'
 import { SyncBackupsPanel } from '../components/SyncBackupsPanel'
-import { restorePayload, syncReady } from '../lib/cloudSync'
+import { restorePayload, syncNow, syncReady } from '../lib/cloudSync'
 import { SupabaseConfigSheet } from '../components/SupabaseConfigSheet'
 import {
   loadLock,
@@ -18,7 +18,16 @@ import {
 import { savePasswordVerifier } from '../lib/account'
 import { joinSharedCode } from '../lib/share'
 import { getStableUserId } from '../lib/userShare'
-import { notifyUser, loadSession, updatePassword, type CloudSession } from '../lib/sync'
+import {
+  getLastSyncStatus,
+  isOnlineSyncEnabled,
+  loadSession,
+  notifyUser,
+  setOnlineSyncEnabled,
+  updatePassword,
+  type CloudSession,
+  type SyncStatusRecord,
+} from '../lib/sync'
 import { getSupabaseSettings } from '../lib/supabaseClient'
 import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
@@ -156,8 +165,22 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
   const [cachedAssetsCount, setCachedAssetsCount] = useState(0)
   const [warmingCache, setWarmingCache] = useState(false)
   const [session, setSession] = useState<CloudSession | null>(() => loadSession())
+  const [onlineSyncEnabled, setOnlineSyncEnabledState] = useState<boolean>(() => isOnlineSyncEnabled())
+  const [syncStatus, setSyncStatus] = useState<SyncStatusRecord>(() => getLastSyncStatus())
+  const [syncingNow, setSyncingNow] = useState(false)
   const [supabaseSettings, setSupabaseSettings] = useState(() => getSupabaseSettings())
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const onToggle = () => setOnlineSyncEnabledState(isOnlineSyncEnabled())
+    const onStatus = () => setSyncStatus(getLastSyncStatus())
+    window.addEventListener('hy-online-sync-changed', onToggle)
+    window.addEventListener('hy-sync-status-changed', onStatus)
+    return () => {
+      window.removeEventListener('hy-online-sync-changed', onToggle)
+      window.removeEventListener('hy-sync-status-changed', onStatus)
+    }
+  }, [])
 
   // Security Section States
   const [lock, setLock] = useState<AppLockRecord>(() => loadLock())
@@ -513,42 +536,138 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
           </div>
         )
 
-      case 'cloud':
+      case 'cloud': {
+        const activeOnline = onlineSyncEnabled && Boolean(session)
+        const formatSyncTime = (ts?: number) => {
+          if (!ts) return 'هنوز انجام نشده'
+          try {
+            return new Date(ts).toLocaleString('fa-IR', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })
+          } catch {
+            return 'ثبت شده'
+          }
+        }
+        const handleToggleOnline = () => {
+          if (!onlineSyncEnabled) {
+            if (!session) {
+              notifyUser('برای فعالسازی همگام‌سازی آنلاین، ابتدا وارد حساب ابری شوید.')
+              setCloudPopup('cloud')
+              return
+            }
+            setOnlineSyncEnabled(true)
+            setOnlineSyncEnabledState(true)
+            notifyUser('همگام‌سازی آنلاین و میرور فعال شد')
+            setSyncingNow(true)
+            void syncNow({ force: true })
+              .catch((err) => notifyUser(err instanceof Error ? err.message : 'همگام‌سازی ناموفق بود'))
+              .finally(() => setSyncingNow(false))
+          } else {
+            setOnlineSyncEnabled(false)
+            setOnlineSyncEnabledState(false)
+            notifyUser('ذخیره‌سازی فقط روی این دستگاه فعال شد')
+          }
+        }
+        const handleSyncNow = async () => {
+          if (!session) {
+            setCloudPopup('cloud')
+            return
+          }
+          setSyncingNow(true)
+          try {
+            if (!isOnlineSyncEnabled()) {
+              setOnlineSyncEnabled(true)
+              setOnlineSyncEnabledState(true)
+            }
+            const res = await syncNow({ force: true })
+            if (res.status === 'blocked') {
+              notifyUser('نسخهٔ ابر اختلاف زیادی داشت؛ از پشتیبان‌گیری بررسی کنید.')
+            } else {
+              notifyUser(res.status === 'synced' ? 'همگام‌سازی و میرور با موفقیت انجام شد' : 'همه‌چیز به‌روز است')
+            }
+          } catch (err) {
+            notifyUser(err instanceof Error ? err.message : 'خطا در همگام‌سازی ابری')
+          } finally {
+            setSyncingNow(false)
+          }
+        }
+
         return (
           <div className="settings-sub-screen">
             <SettingsSubHeader
               icon="☁️"
               title="همگام‌سازی ابری و دیتابیس"
-              subtitle="اتصال حساب کاربری و پایگاه‌داده اختصاصی Supabase"
+              subtitle="ذخیره‌سازی محلی، میرور آنلاین و اتصال حساب کاربری"
               onBack={() => setActiveSection(null)}
             />
 
             <section className="lg settings-block" style={{ marginTop: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <div className="settings-nav-icon-wrap" aria-hidden="true">
-                    ☁️
+                    {activeOnline ? '☁️' : '📱'}
                   </div>
                   <div>
-                    <strong style={{ fontSize: 14, color: 'var(--hy-text)' }}>وضعیت اتصال ابری</strong>
-                    <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2 }}>
-                      {session ? `متصل به: ${session.email}` : 'همگام‌سازی ابری غیرفعال است (اطلاعات فقط روی دستگاه شماست)'}
+                    <strong style={{ fontSize: 14, color: 'var(--hy-text)' }}>همگام‌سازی آنلاین و میرور دیتابیس</strong>
+                    <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2, lineHeight: 1.6 }}>
+                      {activeOnline
+                        ? `متصل به: ${session?.email}`
+                        : 'خاموش — هیچ اطلاعاتی به دیتابیس آنلاین ارسال نمی‌شود'}
                     </div>
                   </div>
                 </div>
-                <span className={`badge ${session ? 'ok' : 'pending'}`}>
-                  {session ? 'آنلاین' : 'محلی'}
+                <span className={`badge ${activeOnline ? 'ok' : 'pending'}`}>
+                  {activeOnline ? 'آنلاین' : 'محلی (آفلاین)'}
                 </span>
               </div>
 
+              <button
+                type="button"
+                className={onlineSyncEnabled ? 'home-pill ghost' : 'cta-confirm'}
+                onClick={handleToggleOnline}
+                style={{ width: '100%', height: 42, justifyContent: 'center', marginTop: 4 }}
+              >
+                {onlineSyncEnabled ? 'توقف همگام‌سازی آنلاین (حالت محلی)' : 'فعالسازی همگام‌سازی آنلاین'}
+              </button>
+
+              {session ? (
+                <div
+                  style={{
+                    marginTop: 12,
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    background: 'var(--hy-surface-2, rgba(148,163,184,0.1))',
+                    fontSize: 12,
+                    lineHeight: 1.8,
+                    color: 'var(--hy-text-secondary)',
+                  }}
+                >
+                  <div>آخرین همگام‌سازی: <strong style={{ color: 'var(--hy-text)' }}>{formatSyncTime(syncStatus.lastSyncAt)}</strong></div>
+                  <div>وضعیت میرور سرور: <strong style={{ color: syncStatus.mirrorOk === false ? '#ef4444' : 'var(--hy-text)' }}>{syncStatus.mirrorOk === true ? 'همگام' : syncStatus.mirrorOk === false ? 'خطا در میرور' : 'در انتظار'}</strong>{syncStatus.lastMirrorAt ? ` (${formatSyncTime(syncStatus.lastMirrorAt)})` : ''}</div>
+                  {syncStatus.lastError ? (
+                    <div style={{ color: '#ef4444', marginTop: 4 }}>{syncStatus.lastError}</div>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
+                {session && onlineSyncEnabled ? (
+                  <button
+                    className="cta-confirm"
+                    type="button"
+                    disabled={syncingNow}
+                    onClick={() => void handleSyncNow()}
+                    style={{ height: 42, justifyContent: 'center' }}
+                  >
+                    🔄 {syncingNow ? 'در حال همگام‌سازی و میرور…' : 'همگام‌سازی و میرور فوری'}
+                  </button>
+                ) : null}
+
                 <button
-                  className="cta-confirm"
+                  className="home-pill ghost"
                   type="button"
                   onClick={() => setCloudPopup('cloud')}
                   style={{ height: 42, justifyContent: 'center' }}
                 >
-                  👤 {session ? 'مدیریت حساب و خروج' : 'ورود / ثبت‌نام حساب ابری'}
+                  👤 {session ? 'مدیریت حساب ابری و خروج' : 'ورود / اتصال حساب ابری'}
                 </button>
 
                 <button
@@ -563,13 +682,22 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
             </section>
 
             <section className="lg settings-block" style={{ marginTop: 14 }}>
-              <h2 style={{ fontSize: 13, fontWeight: 700 }}>امنیت و حریم خصوصی داده‌های ابری</h2>
+              <h2 style={{ fontSize: 13, fontWeight: 700 }}>فعالسازی کد تأیید و امنیت حساب</h2>
               <p className="sheet-sub" style={{ marginTop: 6, lineHeight: 1.7 }}>
-                داده‌ها با الگوریتم‌های استاندارد رمزگذاری می‌شوند. بدون اتصال ابری نیز تمام عملکردهای برنامه به شکل کامل و آفلاین ذخیره می‌گردند.
+                برای بازیابی امن رمز عبور و محافظت از حساب، می‌توانید تأیید ایمیل یا برنامه Authenticator (گوگل / مایکروسافت) را از بخش امنیت فعال کنید.
               </p>
+              <button
+                className="home-pill ghost"
+                type="button"
+                onClick={() => setActiveSection('security')}
+                style={{ width: '100%', height: 40, justifyContent: 'center', marginTop: 10 }}
+              >
+                🛡️ رفتن به تنظیمات کد تأیید و امنیت
+              </button>
             </section>
           </div>
         )
+      }
 
       case 'vault':
       case 'security':

@@ -44,9 +44,32 @@ export async function checkPasswordVerifier(password: string): Promise<boolean> 
   }
 }
 
+export function hasPasswordVerifier(): boolean {
+  try {
+    const raw = localStorage.getItem(VERIFIER)
+    if (!raw) return false
+    const saved = JSON.parse(raw) as { salt?: string; hash?: string }
+    return Boolean(saved?.salt && saved?.hash)
+  } catch {
+    return false
+  }
+}
+
+export function getLocalAccountEmail(): string {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VERIFIER) || '') as { email?: string }
+    return typeof saved?.email === 'string' ? saved.email : ''
+  } catch {
+    return ''
+  }
+}
+
 const PER_USER_LOCAL_KEYS = [
   'hy-cloud-seen',
   'hy-cloud-dirty',
+  'hy-online-sync-enabled',
+  'hy-show-security-onboarding',
+  'hy-last-sync-status',
   VERIFIER,
   'hy_accounts_manual_order',
   'hy_cards_manual_order',

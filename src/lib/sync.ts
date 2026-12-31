@@ -11,9 +11,58 @@ export interface CloudSession {
 export interface CloudSnapshot<T> {
   updatedAt: number
   data: T
+  supabaseUpdatedAt?: number | null
+  serverUpdatedAt?: number | null
+  source?: 'supabase' | 'server' | 'merged'
+}
+
+export interface SyncStatusRecord {
+  lastSyncAt?: number
+  lastMirrorAt?: number
+  mirrorOk?: boolean
+  supabaseOk?: boolean
+  lastError?: string
 }
 
 const SESSION_KEY = 'hy-cloud-session'
+export const ONLINE_SYNC_KEY = 'hy-online-sync-enabled'
+export const SECURITY_ONBOARDING_KEY = 'hy-show-security-onboarding'
+const SYNC_STATUS_KEY = 'hy-last-sync-status'
+
+export function isOnlineSyncEnabled(): boolean {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false
+  const raw = localStorage.getItem(ONLINE_SYNC_KEY)
+  if (raw === '0') return false
+  if (raw === '1') return true
+  return Boolean(loadSession())
+}
+
+export function setOnlineSyncEnabled(enabled: boolean): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return
+  localStorage.setItem(ONLINE_SYNC_KEY, enabled ? '1' : '0')
+  window.dispatchEvent(new Event('hy-online-sync-changed'))
+}
+
+export function getLastSyncStatus(): SyncStatusRecord {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return {}
+  try {
+    const raw = localStorage.getItem(SYNC_STATUS_KEY)
+    return raw ? (JSON.parse(raw) as SyncStatusRecord) : {}
+  } catch {
+    return {}
+  }
+}
+
+export function updateLastSyncStatus(patch: SyncStatusRecord): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return
+  try {
+    const prev = getLastSyncStatus()
+    localStorage.setItem(SYNC_STATUS_KEY, JSON.stringify({ ...prev, ...patch }))
+    window.dispatchEvent(new Event('hy-sync-status-changed'))
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export function supabaseConfig(): { url: string; key: string } {
   const settings = getSupabaseSettings()
@@ -49,7 +98,7 @@ export function onLocalChange(listener: () => void) {
 }
 
 export function notifyLocalChange() {
-  if (mute > 0) return
+  if (mute > 0 || !isOnlineSyncEnabled()) return
   localStorage.setItem('hy-cloud-dirty', '1')
   listeners.forEach((listener) => listener())
 }
@@ -341,30 +390,29 @@ let rpcAvailable: boolean | null = null
  * function is installed the server rejects the write if someone pushed in between
  * (SnapshotConflictError) and the caller pulls, merges, and tries again.
  */
+function snapshotMirrorHeaders(session: CloudSession, includeJson = false): Record<string, string> {
+  const settings = getSupabaseSettings()
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${session.accessToken}`,
+  }
+  if (includeJson) headers['Content-Type'] = 'application/json'
+  if (settings.isCustom && /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(settings.url.replace(/\/$/, ''))) {
+    headers['x-supabase-url'] = settings.url.replace(/\/$/, '')
+    headers['x-supabase-key'] = settings.anonKey
+  }
+  return headers
+}
+
 export async function pushSnapshot<T>(
   session: CloudSession,
   snapshot: CloudSnapshot<T>,
   baseVersion?: number | null,
 ): Promise<number> {
+  let supabaseOk = false
   let serverSyncOk = false
   let version = snapshot.updatedAt
 
-  // 1. App server copy (per authenticated user).
-  try {
-    const sRes = await fetch('/api/v1/sync/snapshot', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${session.accessToken}`,
-      },
-      body: JSON.stringify({ updatedAt: snapshot.updatedAt, data: snapshot.data }),
-    })
-    if (sRes.ok) serverSyncOk = true
-  } catch {
-    // app server unreachable
-  }
-
-  // 2. Supabase.
+  // 1. Push to Supabase first so conflicts never corrupt the server mirror.
   const cfg = supabaseConfig()
   const headers = {
     apikey: cfg.key,
@@ -387,65 +435,105 @@ export async function pushSnapshot<T>(
         const row = Array.isArray(result) ? result[0] : result
         if (row && row.ok === false) throw new SnapshotConflictError()
         const serverTime = row?.updated_at ? Date.parse(row.updated_at) : NaN
-        return Number.isFinite(serverTime) ? serverTime : version
+        if (Number.isFinite(serverTime)) version = serverTime
+        supabaseOk = true
+      } else if (rpcRes.status === 404 || rpcRes.status === 400) {
+        rpcAvailable = false
       }
-      if (rpcRes.status === 404 || rpcRes.status === 400) rpcAvailable = false
     }
 
-    let res = await fetch(`${cfg.url}/rest/v1/snapshots?on_conflict=user_id`, {
-      method: 'POST',
-      headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=representation' },
-      body: JSON.stringify({
-        user_id: session.userId,
-        updated_at: new Date(snapshot.updatedAt).toISOString(),
-        payload: snapshot.data,
-      }),
-    })
-    if (!res.ok && res.status !== 401) {
-      const patchRes = await fetch(`${cfg.url}/rest/v1/snapshots?user_id=eq.${session.userId}`, {
-        method: 'PATCH',
-        headers: { ...headers, Prefer: 'return=representation' },
+    if (!supabaseOk) {
+      let res = await fetch(`${cfg.url}/rest/v1/snapshots?on_conflict=user_id`, {
+        method: 'POST',
+        headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=representation' },
         body: JSON.stringify({
+          user_id: session.userId,
           updated_at: new Date(snapshot.updatedAt).toISOString(),
           payload: snapshot.data,
         }),
       })
-      if (patchRes.ok) res = patchRes
-    }
-    if (res.ok) {
-      try {
-        const rows = (await res.json()) as Array<{ updated_at?: string }>
-        const serverTime = rows?.[0]?.updated_at ? Date.parse(rows[0].updated_at) : NaN
-        if (Number.isFinite(serverTime)) version = serverTime
-      } catch {
-        // no body
+      if (!res.ok && res.status !== 401) {
+        const patchRes = await fetch(`${cfg.url}/rest/v1/snapshots?user_id=eq.${session.userId}`, {
+          method: 'PATCH',
+          headers: { ...headers, Prefer: 'return=representation' },
+          body: JSON.stringify({
+            updated_at: new Date(snapshot.updatedAt).toISOString(),
+            payload: snapshot.data,
+          }),
+        })
+        if (patchRes.ok) res = patchRes
       }
-      return version
+      if (res.ok) {
+        supabaseOk = true
+        try {
+          const rows = (await res.json()) as Array<{ updated_at?: string }>
+          const serverTime = rows?.[0]?.updated_at ? Date.parse(rows[0].updated_at) : NaN
+          if (Number.isFinite(serverTime)) version = serverTime
+        } catch {
+          // no body
+        }
+      }
     }
   } catch (err) {
     if (err instanceof SnapshotConflictError) throw err
-    // Supabase unreachable
+    // Supabase unreachable; continue to mirror copy
   }
 
-  if (serverSyncOk) return version
+  // 2. Mirror the accepted/merged snapshot to the HesabYar server.
+  try {
+    const sRes = await fetch('/api/v1/sync/snapshot', {
+      method: 'POST',
+      headers: snapshotMirrorHeaders(session, true),
+      body: JSON.stringify({ updatedAt: version, data: snapshot.data }),
+    })
+    if (sRes.ok) serverSyncOk = true
+  } catch {
+    // app server unreachable
+  }
+
+  const now = Date.now()
+  if (supabaseOk || serverSyncOk) {
+    updateLastSyncStatus({
+      lastSyncAt: now,
+      supabaseOk,
+      mirrorOk: serverSyncOk,
+      ...(serverSyncOk ? { lastMirrorAt: now } : {}),
+      lastError: '',
+    })
+    return version
+  }
+  updateLastSyncStatus({
+    supabaseOk: false,
+    mirrorOk: false,
+    lastError: 'ارسال به ابر و میرور ناموفق بود',
+  })
   throw new Error('ارسال به ابر ناموفق بود')
 }
 
 /**
  * Read the cloud copy. When both the app server and Supabase hold one, they are merged
  * row by row instead of picking one by clock, so neither can hide rows of the other.
+ * Keeps `supabaseUpdatedAt` strictly separate from the mirror server's timestamp so
+ * conflict checks against Supabase never trigger false conflicts.
  */
 export async function pullSnapshot<T>(session: CloudSession): Promise<CloudSnapshot<T> | null> {
   let serverSnapshot: CloudSnapshot<T> | null = null
 
   try {
     const sRes = await fetch('/api/v1/sync/snapshot', {
-      headers: { Authorization: `Bearer ${session.accessToken}` },
+      headers: snapshotMirrorHeaders(session, false),
     })
     if (sRes.ok) {
       const json = await sRes.json()
       if (json.success && json.data) {
-        serverSnapshot = { updatedAt: Number(json.updatedAt) || 0, data: json.data as T }
+        const ts = Number(json.updatedAt) || 0
+        serverSnapshot = {
+          updatedAt: ts,
+          serverUpdatedAt: ts,
+          supabaseUpdatedAt: null,
+          source: 'server',
+          data: json.data as T,
+        }
       }
     }
   } catch {
@@ -462,7 +550,16 @@ export async function pullSnapshot<T>(session: CloudSession): Promise<CloudSnaps
     if (res.ok) {
       const rows = (await res.json()) as Array<{ updated_at: string; payload: T }>
       const row = rows[0]
-      if (row && row.payload) supabaseSnapshot = { updatedAt: Date.parse(row.updated_at) || 0, data: row.payload }
+      if (row && row.payload) {
+        const ts = Date.parse(row.updated_at) || 0
+        supabaseSnapshot = {
+          updatedAt: ts,
+          supabaseUpdatedAt: ts,
+          serverUpdatedAt: null,
+          source: 'supabase',
+          data: row.payload,
+        }
+      }
     } else supabaseFailed = true
   } catch {
     supabaseFailed = true
@@ -474,8 +571,13 @@ export async function pullSnapshot<T>(session: CloudSession): Promise<CloudSnaps
       supabaseSnapshot.data as unknown as Record<string, unknown>,
       serverSnapshot.data as unknown as Record<string, unknown>,
     )
-    // The Supabase version is the one conflict checks run against.
-    return { updatedAt: supabaseSnapshot.updatedAt, data: merged as unknown as T }
+    return {
+      updatedAt: supabaseSnapshot.updatedAt,
+      supabaseUpdatedAt: supabaseSnapshot.updatedAt,
+      serverUpdatedAt: serverSnapshot.updatedAt,
+      source: 'merged',
+      data: merged as unknown as T,
+    }
   }
   if (!serverSnapshot && !supabaseSnapshot && supabaseFailed) {
     throw new Error('دریافت از ابر ناموفق بود')

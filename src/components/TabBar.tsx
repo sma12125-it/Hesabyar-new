@@ -1,7 +1,16 @@
-import { useEffect, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { getCurrentTheme, applyTheme, THEMES, type ThemeId } from '../lib/theme'
 import { ActionMenuModal, type ActionMenuItem } from './ActionMenuModal'
+
+type MobileTabId = 'home' | 'accounts' | 'installments' | 'dong'
+
+const MOBILE_TAB_ITEMS: Array<{ id: MobileTabId; path: string }> = [
+  { id: 'home', path: '/' },
+  { id: 'accounts', path: '/accounts' },
+  { id: 'installments', path: '/installments' },
+  { id: 'dong', path: '/dong' },
+]
 
 interface TabBarProps {
   compact?: boolean
@@ -24,6 +33,7 @@ export function TabBar({
   onDongEntry,
 }: TabBarProps) {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false)
   const accountsActive = pathname.startsWith('/accounts')
   const installmentsActive = pathname.startsWith('/installments')
@@ -31,6 +41,139 @@ export function TabBar({
   const reportsActive = pathname.startsWith('/reports')
   const settingsActive = pathname.startsWith('/settings')
   const profileActive = pathname.startsWith('/profile')
+  const activeMobileTab: MobileTabId | null = accountsActive
+    ? 'accounts'
+    : installmentsActive
+      ? 'installments'
+      : dongActive
+        ? 'dong'
+        : pathname === '/'
+          ? 'home'
+          : null
+
+  const mobileNavRef = useRef<HTMLElement | null>(null)
+  const tabRefs = useRef<Partial<Record<MobileTabId, HTMLAnchorElement | null>>>({})
+  const dragStateRef = useRef<{
+    pointerId: number
+    startX: number
+    dragging: boolean
+    hoveredTab: MobileTabId | null
+  } | null>(null)
+  const suppressClickRef = useRef(false)
+  const [dragHoverTab, setDragHoverTab] = useState<MobileTabId | null>(null)
+  const [pillRect, setPillRect] = useState<{ left: number; width: number; visible: boolean }>({
+    left: 0,
+    width: 0,
+    visible: false,
+  })
+
+  const visualMobileTab = dragHoverTab ?? activeMobileTab
+
+  const measurePill = useCallback((tabId: MobileTabId | null) => {
+    const navEl = mobileNavRef.current
+    if (!navEl || !tabId) {
+      setPillRect((prev) => (prev.visible ? { ...prev, visible: false } : prev))
+      return
+    }
+    const targetEl = tabRefs.current[tabId]
+    if (!targetEl) return
+    const navBox = navEl.getBoundingClientRect()
+    const targetBox = targetEl.getBoundingClientRect()
+    if (targetBox.width <= 0) return
+    const nextLeft = targetBox.left - navBox.left
+    const nextWidth = targetBox.width
+    setPillRect({ left: nextLeft, width: nextWidth, visible: true })
+  }, [])
+
+  useLayoutEffect(() => {
+    measurePill(visualMobileTab)
+  }, [visualMobileTab, measurePill])
+
+  useEffect(() => {
+    const onResize = () => measurePill(visualMobileTab)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [visualMobileTab, measurePill])
+
+  const findTabAtX = (clientX: number): MobileTabId | null => {
+    let best: MobileTabId | null = null
+    let bestDist = Infinity
+    for (const item of MOBILE_TAB_ITEMS) {
+      const el = tabRefs.current[item.id]
+      if (!el) continue
+      const rect = el.getBoundingClientRect()
+      if (rect.width <= 0) continue
+      if (clientX >= rect.left && clientX <= rect.right) return item.id
+      const center = rect.left + rect.width / 2
+      const dist = Math.abs(clientX - center)
+      if (dist < bestDist) {
+        bestDist = dist
+        best = item.id
+      }
+    }
+    return best
+  }
+
+  const handleNavPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null
+    if (!target || target.closest('.tab-center-action')) return
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      dragging: false,
+      hoveredTab: findTabAtX(e.clientX),
+    }
+  }
+
+  const handleNavPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+    const st = dragStateRef.current
+    if (!st || st.pointerId !== e.pointerId) return
+    const dx = Math.abs(e.clientX - st.startX)
+    if (!st.dragging && dx >= 8) {
+      st.dragging = true
+      try {
+        mobileNavRef.current?.setPointerCapture(e.pointerId)
+      } catch {}
+    }
+    if (!st.dragging) return
+    const hovered = findTabAtX(e.clientX)
+    if (hovered && hovered !== st.hoveredTab) {
+      st.hoveredTab = hovered
+      setDragHoverTab(hovered)
+      try {
+        navigator.vibrate?.(8)
+      } catch {}
+    }
+  }
+
+  const finishNavDrag = (e: ReactPointerEvent<HTMLElement>, cancel = false) => {
+    const st = dragStateRef.current
+    if (!st || st.pointerId !== e.pointerId) return
+    dragStateRef.current = null
+    try {
+      if (mobileNavRef.current?.hasPointerCapture(e.pointerId)) {
+        mobileNavRef.current.releasePointerCapture(e.pointerId)
+      }
+    } catch {}
+    const wasDragging = st.dragging
+    const targetTab = st.hoveredTab
+    setDragHoverTab(null)
+    if (wasDragging && !cancel && targetTab) {
+      suppressClickRef.current = true
+      window.setTimeout(() => {
+        suppressClickRef.current = false
+      }, 120)
+      const dest = MOBILE_TAB_ITEMS.find((item) => item.id === targetTab)?.path
+      if (dest && dest !== pathname) navigate(dest)
+    }
+  }
+
+  const handleTabClick = (e: React.MouseEvent) => {
+    if (suppressClickRef.current) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
@@ -331,9 +474,36 @@ export function TabBar({
         </div>
       </aside>
 
-      {/* 2. نوار ناوبری پایین موبایل — ثابت، گرافیکی و رنگارنگ هماهنگ با داشبورد */}
-      <nav className="tab-bar mobile-tab-bar" aria-label="ناوبری اصلی">
-        <NavLink to="/" end className={({ isActive }) => `tab tab-home${isActive ? ' active' : ''}`}>
+      {/* 2. نوار ناوبری پایین موبایل — ثابت، گرافیکی، قابل درگ با انیمیشن جابه‌جایی هایلایت */}
+      <nav
+        ref={mobileNavRef}
+        className={`tab-bar mobile-tab-bar${dragHoverTab ? ' is-dragging-tabs' : ''}`}
+        aria-label="ناوبری اصلی"
+        onPointerDown={handleNavPointerDown}
+        onPointerMove={handleNavPointerMove}
+        onPointerUp={(e) => finishNavDrag(e, false)}
+        onPointerCancel={(e) => finishNavDrag(e, true)}
+      >
+        {pillRect.visible && visualMobileTab ? (
+          <span
+            className={`tab-sliding-pill tone-${visualMobileTab}`}
+            aria-hidden="true"
+            style={{
+              width: `${Math.round(pillRect.width)}px`,
+              transform: `translate3d(${Math.round(pillRect.left)}px, 0, 0)`,
+            }}
+          />
+        ) : null}
+
+        <NavLink
+          ref={(el) => { tabRefs.current.home = el }}
+          to="/"
+          end
+          onClick={handleTabClick}
+          className={({ isActive }) =>
+            `tab tab-home${isActive ? ' active' : ''}${dragHoverTab === 'home' ? ' is-drag-target' : ''}${dragHoverTab && dragHoverTab !== 'home' ? ' is-drag-dim' : ''}`
+          }
+        >
           <span className="tab-ico-pill" aria-hidden="true">
             <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
               <path d="M4 10.6 12 4l8 6.6V19a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19v-8.4Z" fill="#fde68a" />
@@ -345,7 +515,14 @@ export function TabBar({
           <span className="lbl">خانه</span>
         </NavLink>
 
-        <NavLink to="/accounts" className={() => `tab tab-accounts${accountsActive ? ' active' : ''}`}>
+        <NavLink
+          ref={(el) => { tabRefs.current.accounts = el }}
+          to="/accounts"
+          onClick={handleTabClick}
+          className={() =>
+            `tab tab-accounts${accountsActive ? ' active' : ''}${dragHoverTab === 'accounts' ? ' is-drag-target' : ''}${dragHoverTab && dragHoverTab !== 'accounts' ? ' is-drag-dim' : ''}`
+          }
+        >
           <span className="tab-ico-pill" aria-hidden="true">
             <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
               <rect x="2.5" y="5.2" width="19" height="13.6" rx="3.2" fill="#ccfbf1" stroke="#0d9488" strokeWidth="1.6" />
@@ -373,7 +550,14 @@ export function TabBar({
           </span>
         </button>
 
-        <NavLink to="/installments" className={() => `tab tab-installments${installmentsActive ? ' active' : ''}`}>
+        <NavLink
+          ref={(el) => { tabRefs.current.installments = el }}
+          to="/installments"
+          onClick={handleTabClick}
+          className={() =>
+            `tab tab-installments${installmentsActive ? ' active' : ''}${dragHoverTab === 'installments' ? ' is-drag-target' : ''}${dragHoverTab && dragHoverTab !== 'installments' ? ' is-drag-dim' : ''}`
+          }
+        >
           <span className="tab-ico-pill" aria-hidden="true">
             <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
               <rect x="3" y="4.8" width="18" height="16.2" rx="3.2" fill="#e0f2fe" stroke="#0284c7" strokeWidth="1.6" />
@@ -385,7 +569,14 @@ export function TabBar({
           <span className="lbl">تعهدات</span>
         </NavLink>
 
-        <NavLink to="/dong" className={() => `tab tab-dong${dongActive ? ' active' : ''}`}>
+        <NavLink
+          ref={(el) => { tabRefs.current.dong = el }}
+          to="/dong"
+          onClick={handleTabClick}
+          className={() =>
+            `tab tab-dong${dongActive ? ' active' : ''}${dragHoverTab === 'dong' ? ' is-drag-target' : ''}${dragHoverTab && dragHoverTab !== 'dong' ? ' is-drag-dim' : ''}`
+          }
+        >
           <span className="tab-ico-pill" aria-hidden="true">
             <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
               <circle cx="16.8" cy="9.2" r="2.8" fill="#c4b5fd" stroke="#7c3aed" strokeWidth="1.2" />

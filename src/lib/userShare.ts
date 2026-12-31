@@ -682,9 +682,13 @@ export async function addSharedUser(
       const { stripSecrets } = await import('./profile')
       const { shareAssetWithHandle } = await import('./profileApi')
       const { replaceSharedAssets, sharedAssetViews } = await import('./shareInbox')
+      const ownerHandle = localProfile?.handle?.replace(/^@+/, '').toLowerCase() || ''
       const safePayload = stripSecrets({
         ...(assetInfo ?? {}),
         name: resolvedAssetName,
+        ownerUserId: stableId,
+        ownerDisplayName,
+        ...(ownerHandle ? { ownerHandle } : {}),
       })
       await shareAssetWithHandle(kind, cleanId, cleanHandle, safePayload)
       cloudOk = true
@@ -1098,7 +1102,16 @@ export async function fetchIncomingShares(): Promise<IncomingSharedAsset[]> {
     const cloudIncoming = allCloud.filter((item) => !item.mine)
     for (const row of cloudIncoming) {
       const cloudShareId = `cloud:${row.id}`
-      const ownerId = row.handle || 'cloud_owner'
+      const p = (row.payload ?? {}) as Record<string, unknown>
+      const payloadOwnerId = typeof p.ownerUserId === 'string' ? p.ownerUserId.trim() : ''
+      const payloadOwnerHandle = typeof p.ownerHandle === 'string' ? p.ownerHandle.trim().replace(/^@+/, '') : ''
+      const payloadOwnerName = typeof p.ownerDisplayName === 'string' ? p.ownerDisplayName.trim() : ''
+      const ownerId = payloadOwnerId || (payloadOwnerHandle ? `@${payloadOwnerHandle}` : '') || 'cloud_owner'
+      const resolvedOwnerName =
+        payloadOwnerName ||
+        (payloadOwnerHandle ? `@${payloadOwnerHandle}` : '') ||
+        (typeof p.holder === 'string' && p.holder.trim() ? p.holder.trim() : '') ||
+        'مالک حساب'
       const ak = assetKey(row.kind, row.localId)
       const k = seenKey(row.kind, row.localId, ownerId)
       if (blockedAssets.has(ak) || decisions[cloudShareId] === 'rejected' || decisions[ak] === 'rejected') {
@@ -1111,7 +1124,6 @@ export async function fetchIncomingShares(): Promise<IncomingSharedAsset[]> {
       )
       if (seen.has(k) || assetDup) continue
       seen.add(k)
-      const p = (row.payload ?? {}) as Record<string, unknown>
       const name = String(p.name || p.bankName || p.party || 'دارایی مشترک')
       results.push({
         id: cloudShareId,
@@ -1120,7 +1132,7 @@ export async function fetchIncomingShares(): Promise<IncomingSharedAsset[]> {
         assetName: name,
         assetDetails: p,
         ownerUserId: ownerId,
-        ownerDisplayName: row.displayName || `@${row.handle}`,
+        ownerDisplayName: resolvedOwnerName,
         status: decisions[cloudShareId] || decisions[ak] || 'pending',
         sharedAt: row.updatedAt || new Date().toISOString(),
         updatedAt: row.updatedAt,

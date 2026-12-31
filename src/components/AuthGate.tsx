@@ -3,11 +3,13 @@ import { PatternLock } from './PatternLock'
 import { HesabyarLogoMark } from './SplashScreen'
 import {
   checkPasswordVerifier,
+  getLocalAccountEmail,
+  hasPasswordVerifier,
   logoutCompletely,
   rememberAccountPassword,
   savePasswordVerifier,
-  generateRecoveryCode,
 } from '../lib/account'
+import * as db from '../db/db'
 import {
   activeUnlockMethods,
   checkPattern,
@@ -39,16 +41,16 @@ import {
 import { getTotpSecondsRemaining, normalizeDigits } from '../lib/totp'
 import {
   clearCloudDirty,
+  isOnlineSyncEnabled,
   loadSession,
   notifyUser,
   pullSnapshot,
   recoverWithCode,
-  saveRecoveryCode,
+  SECURITY_ONBOARDING_KEY,
+  setOnlineSyncEnabled,
   saveSession,
   signIn,
   signInWithPhone,
-  signUp,
-  signUpWithPhone,
   clearRecoveryFromUrl,
   takeRecoveryFromUrl,
   updatePassword,
@@ -124,9 +126,11 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   const store = useStore()
   const extras = useExtras()
   const existing = loadSession()
+  const hasLocalAccount = hasPasswordVerifier()
+  const localEmail = getLocalAccountEmail()
   const [recovery] = useState(() => takeRecoveryFromUrl())
   const [mode, setMode] = useState<Mode>(
-    recovery?.accessToken ? 'renew' : (existing || lockEnabled()) ? 'unlock' : 'in',
+    recovery?.accessToken ? 'renew' : (existing || hasLocalAccount || lockEnabled()) ? 'unlock' : 'in',
   )
   const [recoveryToken] = useState(recovery?.accessToken ?? '')
 
@@ -145,9 +149,11 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     [lock],
   )
 
-  const [email, setEmail] = useState(existing?.email ?? lock.verifiedEmail ?? '')
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [email, setEmail] = useState(existing?.email ?? localEmail ?? lock.verifiedEmail ?? '')
   const [phone, setPhone] = useState(lock.verifiedPhone ?? '')
-  const [loginId, setLoginId] = useState(existing?.email ?? '')
+  const [loginId, setLoginId] = useState(existing?.email ?? localEmail ?? '')
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -254,16 +260,20 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
       void extras.syncVaultWithAccountPassword(accountPassword).catch(() => {
         /* fallback unlock remains available inside the app */
       })
-      void syncProfile().catch(() => {
-        /* profile sync retries when online */
-      })
+      if (isOnlineSyncEnabled()) {
+        void syncProfile().catch(() => {
+          /* profile sync retries when online */
+        })
+      }
     }, 0)
   }
 
   async function finish(session: CloudSession, kind: 'in' | 'up', phrase: string) {
     saveSession(session)
     await savePasswordVerifier(session.email || loginId.trim(), phrase)
-    await adopt(session, kind)
+    if (isOnlineSyncEnabled()) {
+      await adopt(session, kind)
+    }
     enterApp(phrase)
   }
 
@@ -352,22 +362,14 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     }
   }
 
-  async function submitSignUp(options?: { bypassOtpCheck?: boolean }) {
+  async function submitSignUp() {
     setError(null)
-    const useEmail = signupChannel === 'email'
     const trimmedEmail = email.trim()
-    const phoneE164 = toE164IranPhone(phone.trim())
+    const cleanFirst = firstName.trim()
+    const cleanLast = lastName.trim()
 
-    if (useEmail && !trimmedEmail.includes('@')) {
-      setError('ایمیل را به‌صورت کامل وارد کنید')
-      return
-    }
-    if (!useEmail && !phoneE164) {
-      setError('شماره موبایل معتبر وارد کنید (مثال: 09123456789)')
-      return
-    }
-    if (!options?.bypassOtpCheck && !otpVerifiedToken) {
-      setError(useEmail ? 'ابتدا ایمیل خود را با کد تأیید فعال کنید' : 'ابتدا شماره موبایل خود را با کد پیامکی تأیید کنید')
+    if (!trimmedEmail.includes('@')) {
+      setError('لطفاً یک ایمیل معتبر وارد کنید')
       return
     }
     if (password.length < 6) {
@@ -381,20 +383,24 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
 
     setBusy(true)
     try {
-      const session = useEmail
-        ? await signUp(trimmedEmail, password)
-        : await signUpWithPhone(phoneE164!, password)
-      const recoveryCode = generateRecoveryCode()
-      await saveRecoveryCode(session, recoveryCode).catch(() => undefined)
-      if (useEmail) setVerifiedContact('email', trimmedEmail)
-      else setVerifiedContact('sms', normalizeIranPhoneClient(phone.trim())!)
-      saveSession(session)
-      await savePasswordVerifier(session.email || trimmedEmail || phone.trim(), password)
-      await adopt(session, 'up')
-      setCode(recoveryCode)
-      setMode('code-show')
+      // New accounts default strictly to local device storage — zero online DB writes.
+      setOnlineSyncEnabled(false)
+      clearCloudDirty()
+      await savePasswordVerifier(trimmedEmail, password)
+      const displayName = [cleanFirst, cleanLast].filter(Boolean).join(' ') || trimmedEmail.split('@')[0] || 'کاربر حساب‌یار'
+      const localProfile = {
+        id: `local_${Date.now()}`,
+        email: trimmedEmail,
+        firstName: cleanFirst,
+        lastName: cleanLast,
+        displayName,
+        updatedAt: Date.now(),
+      }
+      await db.setKv('userProfile', localProfile)
+      localStorage.setItem(SECURITY_ONBOARDING_KEY, '1')
+      enterApp(password)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ساخت حساب ناموفق بود')
+      setError(err instanceof Error ? err.message : 'ساخت حساب محلی ناموفق بود')
     } finally {
       setBusy(false)
     }
@@ -407,7 +413,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
       return
     }
     const session = loadSession()
-    if (!session) {
+    if (!session && !hasPasswordVerifier()) {
       setMode('in')
       return
     }
@@ -416,6 +422,10 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
       if (await checkPasswordVerifier(password)) {
         rememberAccountPassword(password)
         enterApp(password)
+        return
+      }
+      if (!session) {
+        setError('رمز حساب نادرست است')
         return
       }
       const next = await signIn(session.email, password)
@@ -1102,161 +1112,81 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
                 </div>
               ) : (
                 <div className="auth-form">
-                  {/* Verification channel switch (hidden while SMS gateway is not configured) */}
-                  {smsEnabled ? (
-                    <div className="auth-channel-switch" role="radiogroup" aria-label="روش دریافت کد تأیید">
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={signupChannel === 'email'}
-                        className={`auth-channel-btn${signupChannel === 'email' ? ' is-active' : ''}`}
-                        onClick={() => { setSignupChannel('email'); resetOtpFlow() }}
-                      >
-                        ✉️ ایمیل
-                      </button>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={signupChannel === 'sms'}
-                        className={`auth-channel-btn${signupChannel === 'sms' ? ' is-active' : ''}`}
-                        onClick={() => { setSignupChannel('sms'); resetOtpFlow() }}
-                      >
-                        📱 شماره موبایل
-                      </button>
-                    </div>
-                  ) : null}
-
-                  {signupChannel === 'email' ? (
-                    <div className="auth-input-wrap">
-                      <input
-                        className="auth-input is-plain"
-                        type="email"
-                        inputMode="email"
-                        dir="ltr"
-                        placeholder="example@gmail.com"
-                        disabled={Boolean(otpVerifiedToken)}
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                      />
-                    </div>
-                  ) : (
-                    <div className="auth-input-wrap">
-                      <input
-                        className="auth-input is-plain tabular-nums"
-                        type="tel"
-                        inputMode="tel"
-                        dir="ltr"
-                        placeholder="09123456789"
-                        disabled={Boolean(otpVerifiedToken)}
-                        value={phone}
-                        onChange={(e) => setPhone(normalizeDigits(e.target.value).slice(0, 11))}
-                      />
-                    </div>
-                  )}
-
-                  {!otpVerifiedToken ? (
-                    <>
-                      <button
-                        className="auth-secondary-btn"
-                        type="button"
-                        disabled={busy || otpCooldown > 0}
-                        onClick={() => void handleSendOtp(signupChannel, 'signup')}
-                      >
-                        {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
-                        <span>
-                          {otpCooldown > 0
-                            ? `ارسال مجدد کد (${otpCooldown} ثانیه)`
-                            : signupChannel === 'email'
-                              ? 'ارسال کد تأیید به ایمیل'
-                              : 'ارسال کد تأیید پیامکی'}
-                        </span>
-                      </button>
-
-                      {signupChannel === 'email' ? (
-                        <p className="auth-hint-line">
-                          کد تأیید از ایمیل پشتیبانی <span dir="ltr">{SUPPORT_SENDER_EMAIL}</span> ارسال می‌شود.
-                        </p>
-                      ) : null}
-
-                      {otpSentTo ? (
-                        <div className="auth-otp-box">
-                          <div className="auth-input-wrap">
-                            <input
-                              className="auth-input is-pin tabular-nums"
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={6}
-                              dir="ltr"
-                              placeholder="کد ۶ رقمی"
-                              autoComplete="one-time-code"
-                              value={otpCode}
-                              onChange={(e) => setOtpCode(normalizeDigits(e.target.value).slice(0, 6))}
-                            />
-                          </div>
-                          <button
-                            className="auth-primary-btn"
-                            type="button"
-                            disabled={busy || otpCode.length !== 6}
-                            onClick={() => void handleVerifyOtp(signupChannel, 'signup')}
-                          >
-                            <span>تأیید کد</span>
-                          </button>
-                        </div>
-                      ) : null}
-                    </>
-                  ) : (
-                    <div className="auth-verified-chip">
-                      ✓ {signupChannel === 'email' ? 'ایمیل تأیید شد' : 'شماره موبایل تأیید شد'}
-                    </div>
-                  )}
-
-                  {/* Password fields shown after OTP verification OR when falling back to direct email signup */}
-                  {otpVerifiedToken || (signupChannel === 'email' && providerMissingNote) ? (
-                    <>
-                      <div className="auth-input-wrap">
-                        <input
-                          className="auth-input is-plain"
-                          type={showPassword ? 'text' : 'password'}
-                          autoComplete="new-password"
-                          placeholder="رمز عبور (حداقل ۶ حرف)"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className="auth-input-action"
-                          onClick={() => setShowPassword((v) => !v)}
-                          aria-label={showPassword ? 'مخفی‌سازی رمز' : 'نمایش رمز'}
-                        >
-                          <EyeIcon visible={showPassword} />
-                        </button>
-                      </div>
-                      <div className="auth-input-wrap">
-                        <input
-                          className="auth-input is-plain"
-                          type={showPassword ? 'text' : 'password'}
-                          autoComplete="new-password"
-                          placeholder="تکرار رمز عبور"
-                          value={again}
-                          onChange={(e) => setAgain(e.target.value)}
-                        />
-                      </div>
-                      <button
-                        className="auth-primary-btn"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void submitSignUp({ bypassOtpCheck: Boolean(!otpVerifiedToken && signupChannel === 'email' && providerMissingNote) })}
-                      >
-                        {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
-                        <span>
-                          {otpVerifiedToken
-                            ? 'تکمیل ثبت‌نام و ورود'
-                            : 'ثبت‌نام مستقیم با ایمیل (تأیید ابری)'}
-                        </span>
-                      </button>
-                    </>
-                  ) : null}
-
+                  <div className="auth-input-wrap">
+                    <input
+                      className="auth-input is-plain"
+                      type="text"
+                      autoComplete="given-name"
+                      placeholder="نام (اختیاری)"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                    />
+                  </div>
+                  <div className="auth-input-wrap">
+                    <input
+                      className="auth-input is-plain"
+                      type="text"
+                      autoComplete="family-name"
+                      placeholder="نام خانوادگی (اختیاری)"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                    />
+                  </div>
+                  <div className="auth-input-wrap">
+                    <input
+                      className="auth-input is-plain"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      dir="ltr"
+                      placeholder="example@gmail.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </div>
+                  <div className="auth-input-wrap">
+                    <input
+                      className="auth-input is-plain"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="رمز عبور (حداقل ۶ حرف)"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="auth-input-action"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'مخفی‌سازی رمز' : 'نمایش رمز'}
+                    >
+                      <EyeIcon visible={showPassword} />
+                    </button>
+                  </div>
+                  <div className="auth-input-wrap">
+                    <input
+                      className="auth-input is-plain"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="تکرار رمز عبور"
+                      value={again}
+                      onChange={(e) => setAgain(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void submitSignUp()
+                      }}
+                    />
+                  </div>
+                  <p className="auth-hint-line" style={{ lineHeight: 1.7 }}>
+                    اطلاعات حساب به‌صورت پیش‌فرض فقط روی حافظه این دستگاه ذخیره می‌شود. کد تأیید و همگام‌سازی آنلاین را بعداً می‌توانید از تنظیمات فعال کنید.
+                  </p>
+                  <button
+                    className="auth-primary-btn"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void submitSignUp()}
+                  >
+                    {busy ? <span className="auth-spinner" aria-hidden="true" /> : null}
+                    <span>{busy ? 'در حال ساخت حساب…' : 'ساخت حساب و ورود'}</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -1528,7 +1458,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
               type="button"
               onClick={() => {
                 resetOtpFlow()
-                if (!email && existing?.email) setEmail(existing.email)
+                if (!email && (existing?.email || localEmail)) setEmail(existing?.email || localEmail)
                 setRecoveryChannel('email')
                 setMode('forgot')
               }}

@@ -1,8 +1,17 @@
 import { useState } from 'react'
 import { generateRecoveryCode, logoutCompletely } from '../lib/account'
-import { ensureSession, loadSession, notifyUser, pullSnapshot, pushSnapshot, saveRecoveryCode, type CloudSession } from '../lib/sync'
+import { syncNow } from '../lib/cloudSync'
+import {
+  ensureSession,
+  isOnlineSyncEnabled,
+  loadSession,
+  notifyUser,
+  pullSnapshot,
+  saveRecoveryCode,
+  setOnlineSyncEnabled,
+  type CloudSession,
+} from '../lib/sync'
 import { useExtras } from '../store/Extras'
-import { useStore } from '../store/Store'
 import { WindowPopup } from './WindowPopup'
 
 interface Payload {
@@ -30,33 +39,13 @@ export function SyncSheet({
   onClose: () => void
   onMinimize?: () => void
 }) {
-  const store = useStore()
   const extras = useExtras()
   const [session] = useState<CloudSession | null>(() => loadSession())
+  const [onlineEnabled, setOnlineEnabled] = useState<boolean>(() => isOnlineSyncEnabled())
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const [recoveryCode, setRecoveryCode] = useState('')
-
-  async function payload(): Promise<Payload> {
-    const local = await extras.exportLocal()
-    return {
-      updatedAt: Date.now(),
-      accounts: store.accounts,
-      transactions: store.transactions,
-      plans: store.plans,
-      items: store.items,
-      customCategories: store.customCategories,
-      budgets: local.budgets,
-      goals: local.goals,
-      investments: local.investments,
-      dongEvents: local.dongEvents,
-      cheques: local.cheques,
-      debts: local.debts,
-      reminders: local.reminders,
-      cardVault: local.cardVault,
-      currencyUnit: local.currencyUnit,
-    }
-  }
 
   async function makeRecoveryCode() {
     if (!session) return
@@ -78,23 +67,35 @@ export function SyncSheet({
   async function push() {
     if (!session) return
     setError(null)
+    setBusy(true)
     try {
-      const data = await payload()
-      const active = await ensureSession()
-      if (!active) throw new Error('برای ذخیرهٔ زنده، از تنظیمات وارد حساب ابری شوید')
-      await pushSnapshot(active, { updatedAt: data.updatedAt, data })
-      setInfo('داده روی Supabase ذخیره شد')
-      notifyUser('روی ابر ذخیره شد')
+      if (!isOnlineSyncEnabled()) {
+        setOnlineSyncEnabled(true)
+        setOnlineEnabled(true)
+      }
+      const res = await syncNow({ force: true })
+      if (res.status === 'blocked') {
+        setError('نسخهٔ ابر اختلاف زیادی با این دستگاه دارد؛ از بخش پشتیبان‌گیری تنظیمات بررسی کنید.')
+        return
+      }
+      if (res.status === 'signed-out') {
+        throw new Error('برای ذخیرهٔ زنده، از تنظیمات وارد حساب ابری شوید')
+      }
+      setInfo(res.status === 'synced' ? 'داده با ابر و میرور سرور همگام شد.' : 'همه‌چیز با ابر و میرور سرور به‌روز است.')
+      notifyUser('همگام‌سازی با ابر انجام شد')
     } catch (err) {
       const message = err instanceof Error ? err.message : 'ارسال نشد'
       setError(message)
       notifyUser(message)
+    } finally {
+      setBusy(false)
     }
   }
 
   async function pull() {
     if (!session) return
     setError(null)
+    setBusy(true)
     try {
       const active = await ensureSession()
       if (!active) throw new Error('برای ذخیرهٔ زنده، از تنظیمات وارد حساب ابری شوید')
@@ -118,6 +119,8 @@ export function SyncSheet({
       const message = err instanceof Error ? err.message : 'دریافت نشد'
       setError(message)
       notifyUser(message)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -133,20 +136,26 @@ export function SyncSheet({
       defaultHeight={540}
     >
       <div className="sheet-body-scroll" style={{ padding: '4px 0 16px' }}>
-        <p className="sheet-sub">بعد از ورود، هر تراکنش خودش روی ابر ذخیره می‌شود و دستگاه‌های دیگر همین حساب همان لحظه به‌روز می‌شوند.</p>
+        <p className="sheet-sub">
+          {onlineEnabled
+            ? 'همگام‌سازی آنلاین فعال است و هر تغییر با ابر و میرور سرور به‌روز می‌شود.'
+            : 'در حال حاضر اطلاعات فقط روی حافظه این دستگاه ذخیره می‌شود.'}
+        </p>
         {error ? <div className="banner error"><span>{error}</span></div> : null}
         {info ? <p className="sheet-sub">{info}</p> : null}
-        <p className="sheet-sub">{session ? `متصل: ${session.email}` : 'با ایمیل وارد شوید. بعد از ورود، ارسال و دریافت خودکار است.'}</p>
+        <p className="sheet-sub">{session ? `متصل: ${session.email}` : 'با ایمیل وارد شوید تا بتوانید در صورت تمایل همگام‌سازی آنلاین را فعال کنید.'}</p>
         {session ? (
           <div className="confirm-actions" style={{ marginTop: 12 }}>
-            <button className="cta-confirm" type="button" onClick={() => void push()}>ارسال دوباره</button>
-            <button className="cta-confirm" type="button" onClick={() => void pull()}>دریافت دوباره</button>
+            <button className="cta-confirm" type="button" disabled={busy} onClick={() => void push()}>
+              {busy ? 'در حال همگام‌سازی…' : 'همگام‌سازی و میرور فوری'}
+            </button>
+            <button className="cta-confirm" type="button" disabled={busy} onClick={() => void pull()}>دریافت از ابر</button>
             <button className="cat-mini" type="button" onClick={() => void makeRecoveryCode()}>کد بازیابی رمز حساب</button>
             {recoveryCode ? <p className="recovery-code">{recoveryCode}</p> : null}
             <button className="cat-mini danger" type="button" onClick={() => void logoutCompletely()}>خروج کامل</button>
           </div>
         ) : (
-          <p className="sheet-sub">از صفحهٔ ورود با ایمیل و رمز وارد شوید.</p>
+          <p className="sheet-sub">از بخش ورود / ثبت‌نام ابری با ایمیل و رمز وارد شوید.</p>
         )}
       </div>
     </WindowPopup>

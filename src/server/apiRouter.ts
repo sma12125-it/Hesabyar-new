@@ -1946,15 +1946,27 @@ const snapshotAuthCache = new Map<string, { userId: string; until: number }>()
  * Resolve the Supabase user behind a bearer token. The snapshot endpoints only ever touch
  * that user's own file; there is no shared or "latest" snapshot.
  */
+const SUPABASE_URL_ALLOWLIST = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i
+
 async function snapshotUser(req: Request): Promise<string | null> {
   const header = String(req.headers.authorization || '')
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
   if (!token) return null
-  const cached = snapshotAuthCache.get(token)
-  if (cached && cached.until > Date.now()) return cached.userId
-  const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://yiluruldxtgfuxqwosri.supabase.co'
-  const SUPABASE_ANON_KEY =
+
+  const defaultUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://yiluruldxtgfuxqwosri.supabase.co').replace(/\/$/, '')
+  const defaultKey =
     process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || 'sb_publishable_tHV7NoCAC-3czs4yMG1Z7Q_bg05S1MI'
+
+  const reqUrlRaw = String(req.headers['x-supabase-url'] || '').trim().replace(/\/$/, '')
+  const reqKeyRaw = String(req.headers['x-supabase-key'] || '').trim()
+  const useCustom = Boolean(reqUrlRaw && reqKeyRaw && SUPABASE_URL_ALLOWLIST.test(reqUrlRaw))
+  const SUPABASE_URL = useCustom ? reqUrlRaw : defaultUrl
+  const SUPABASE_ANON_KEY = useCustom ? reqKeyRaw : defaultKey
+
+  const cacheKey = `${SUPABASE_URL}::${token}`
+  const cached = snapshotAuthCache.get(cacheKey)
+  if (cached && cached.until > Date.now()) return cached.userId
+
   try {
     const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
       headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` },
@@ -1962,7 +1974,7 @@ async function snapshotUser(req: Request): Promise<string | null> {
     if (!res.ok) return null
     const user = (await res.json()) as { id?: string }
     if (!user?.id || !/^[a-zA-Z0-9-]+$/.test(user.id)) return null
-    snapshotAuthCache.set(token, { userId: user.id, until: Date.now() + 60_000 })
+    snapshotAuthCache.set(cacheKey, { userId: user.id, until: Date.now() + 60_000 })
     if (snapshotAuthCache.size > 1000) snapshotAuthCache.clear()
     return user.id
   } catch {

@@ -11,7 +11,7 @@ import {
 } from '../lib/profileApi'
 import { isSharedDong, mergeSharedDong, type SharedAssetView } from '../lib/profile'
 import { replaceSharedAssets } from '../lib/shareInbox'
-import { ensureSession, notifyUser, onLocalChange, supabaseConfig } from '../lib/sync'
+import { ensureSession, isOnlineSyncEnabled, notifyUser, onLocalChange, supabaseConfig } from '../lib/sync'
 import { autoRegisterCurrentProfile } from '../lib/userShare'
 import type { DongEvent } from '../types'
 import { useExtras } from '../store/Extras'
@@ -70,7 +70,7 @@ export function ProfileSync() {
     }
 
     async function pushSharedDong() {
-      if (pushing || closed) return
+      if (pushing || closed || !isOnlineSyncEnabled()) return
       pushing = true
       try {
         const events = (await db.getKv<DongEvent[]>('dongEvents')) ?? extrasRef.current.dongEvents
@@ -108,9 +108,9 @@ export function ProfileSync() {
     }
 
     async function refresh() {
-      if (closed || !navigator.onLine) return
+      if (closed || !navigator.onLine || !isOnlineSyncEnabled()) return
       const session = await ensureSession()
-      if (!session || closed) return
+      if (!session || closed || !isOnlineSyncEnabled()) return
       await syncProfile()
       void autoRegisterCurrentProfile()
       if (closed) return
@@ -188,19 +188,22 @@ export function ProfileSync() {
       void refresh().catch(fail)
     }
     const onProfileChanged = () => {
-      void autoRegisterCurrentProfile()
+      if (isOnlineSyncEnabled()) void autoRegisterCurrentProfile()
     }
     const onSession = () => {
       socket?.close()
+      socket = null
+      if (!isOnlineSyncEnabled()) return
       void autoRegisterCurrentProfile()
       void (async () => {
         const session = await ensureSession()
-        if (!session || closed) return
+        if (!session || closed || !isOnlineSyncEnabled()) return
         connect(session)
         await refresh().catch(fail)
       })()
     }
     window.addEventListener('hy-cloud-session', onSession)
+    window.addEventListener('hy-online-sync-changed', onSession)
     window.addEventListener('hy-profile-updated', onProfileChanged)
     window.addEventListener('online', onWake)
     window.addEventListener('visibilitychange', onWake)
@@ -214,6 +217,7 @@ export function ProfileSync() {
       stopListen()
       socket?.close()
       window.removeEventListener('hy-cloud-session', onSession)
+      window.removeEventListener('hy-online-sync-changed', onSession)
       window.removeEventListener('hy-profile-updated', onProfileChanged)
       window.removeEventListener('online', onWake)
       window.removeEventListener('visibilitychange', onWake)

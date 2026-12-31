@@ -1526,6 +1526,13 @@ body,
   flex-shrink: 0;
 }
 
+.plastic-top-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .plastic-brand {
   font-size: 12px;
   font-weight: 600;
@@ -11925,11 +11932,82 @@ html[data-theme='classic-navy'] .cat-tree-clear-btn {
     text-decoration: none;
     cursor: pointer;
     position: relative;
-    transition: color 0.2s ease, transform 0.16s ease;
+    z-index: 1;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: color 0.2s ease, transform 0.16s ease, opacity 0.18s ease;
+  }
+
+  .tab-bar.mobile-tab-bar {
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .mobile-tab-bar .tab-sliding-pill {
+    position: absolute;
+    left: 0;
+    top: 7px;
+    height: 50px;
+    border-radius: 14px;
+    pointer-events: none;
+    z-index: 0;
+    background: rgba(13, 148, 136, 0.12);
+    border: 1px solid rgba(13, 148, 136, 0.24);
+    transition:
+      transform 0.3s cubic-bezier(0.22, 1.18, 0.36, 1),
+      width 0.3s cubic-bezier(0.22, 1.18, 0.36, 1),
+      background-color 0.22s ease,
+      border-color 0.22s ease,
+      box-shadow 0.22s ease;
+  }
+
+  .mobile-tab-bar.is-dragging-tabs .tab-sliding-pill {
+    transition:
+      transform 0.16s cubic-bezier(0.22, 1.2, 0.36, 1),
+      width 0.16s cubic-bezier(0.22, 1.2, 0.36, 1),
+      background-color 0.16s ease,
+      border-color 0.16s ease;
+    box-shadow: 0 6px 16px -8px rgba(15, 23, 42, 0.22);
+  }
+
+  .mobile-tab-bar .tab-sliding-pill.tone-home {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.32);
+  }
+
+  .mobile-tab-bar .tab-sliding-pill.tone-accounts {
+    background: rgba(13, 148, 136, 0.15);
+    border-color: rgba(13, 148, 136, 0.3);
+  }
+
+  .mobile-tab-bar .tab-sliding-pill.tone-installments {
+    background: rgba(14, 165, 233, 0.15);
+    border-color: rgba(14, 165, 233, 0.3);
+  }
+
+  .mobile-tab-bar .tab-sliding-pill.tone-dong {
+    background: rgba(124, 58, 237, 0.14);
+    border-color: rgba(124, 58, 237, 0.28);
   }
 
   .mobile-tab-bar .tab:active:not(.tab-center-action) {
     transform: scale(0.92);
+  }
+
+  .mobile-tab-bar .tab.is-drag-target .tab-ico-pill {
+    opacity: 1;
+    filter: saturate(1.18);
+    transform: translateY(-2px) scale(1.06);
+  }
+
+  .mobile-tab-bar .tab.is-drag-target .lbl {
+    font-weight: 800;
+  }
+
+  .mobile-tab-bar .tab.is-drag-dim {
+    opacity: 0.56;
   }
 
   .mobile-tab-bar .tab .tab-ico-pill {
@@ -11969,37 +12047,25 @@ html[data-theme='classic-navy'] .cat-tree-clear-btn {
     font-weight: 800;
   }
 
-  /* Dashboard-inspired multi-color active pill accents per route */
-  .mobile-tab-bar .tab-home.active {
+  /* Dashboard-inspired multi-color active text accents per route (pill slides behind) */
+  .mobile-tab-bar .tab-home.active,
+  .mobile-tab-bar .tab-home.is-drag-target {
     color: #c2410c;
   }
-  .mobile-tab-bar .tab-home.active .tab-ico-pill {
-    background: rgba(245, 158, 11, 0.16);
-    box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.28);
-  }
 
-  .mobile-tab-bar .tab-accounts.active {
+  .mobile-tab-bar .tab-accounts.active,
+  .mobile-tab-bar .tab-accounts.is-drag-target {
     color: #0f766e;
   }
-  .mobile-tab-bar .tab-accounts.active .tab-ico-pill {
-    background: rgba(13, 148, 136, 0.15);
-    box-shadow: inset 0 0 0 1px rgba(13, 148, 136, 0.28);
-  }
 
-  .mobile-tab-bar .tab-installments.active {
+  .mobile-tab-bar .tab-installments.active,
+  .mobile-tab-bar .tab-installments.is-drag-target {
     color: #0369a1;
   }
-  .mobile-tab-bar .tab-installments.active .tab-ico-pill {
-    background: rgba(14, 165, 233, 0.15);
-    box-shadow: inset 0 0 0 1px rgba(14, 165, 233, 0.28);
-  }
 
-  .mobile-tab-bar .tab-dong.active {
+  .mobile-tab-bar .tab-dong.active,
+  .mobile-tab-bar .tab-dong.is-drag-target {
     color: #6d28d9;
-  }
-  .mobile-tab-bar .tab-dong.active .tab-ico-pill {
-    background: rgba(124, 58, 237, 0.14);
-    box-shadow: inset 0 0 0 1px rgba(124, 58, 237, 0.26);
   }
 
   /* Clean centered + FAB button WITHOUT text label */
@@ -15922,6 +15988,44 @@ html[data-theme='dark-obsidian'] .pkd-metric-card {
 .page-accounts.acc-tone-investment > .hy-app-header .hy-app-icon-badge,
 .page-accounts.acc-tone-investment > .hy-app-header .hy-app-icon-dot {
   border-color: #5b21b6;
+}
+
+/* Commitments page header adapts smoothly to the active subpage card color */
+.page-installments > .hy-app-header {
+  transition: background 0.28s ease, box-shadow 0.28s ease;
+}
+
+.page-installments.ins-tone-plans > .hy-app-header {
+  --hy-header-top: #16656f;
+  background: linear-gradient(155deg, #16656f 0%, #0e4f58 56%, #0b3c44 100%);
+  box-shadow: 0 10px 26px -14px rgba(8, 44, 51, 0.58);
+}
+
+.page-installments.ins-tone-plans > .hy-app-header .hy-app-icon-badge,
+.page-installments.ins-tone-plans > .hy-app-header .hy-app-icon-dot {
+  border-color: #0e4f58;
+}
+
+.page-installments.ins-tone-debts > .hy-app-header {
+  --hy-header-top: #7c3aed;
+  background: linear-gradient(155deg, #7c3aed 0%, #5b21b6 56%, #3b0764 100%);
+  box-shadow: 0 10px 26px -14px rgba(59, 7, 100, 0.58);
+}
+
+.page-installments.ins-tone-debts > .hy-app-header .hy-app-icon-badge,
+.page-installments.ins-tone-debts > .hy-app-header .hy-app-icon-dot {
+  border-color: #5b21b6;
+}
+
+.page-installments.ins-tone-cheques > .hy-app-header {
+  --hy-header-top: #2563eb;
+  background: linear-gradient(155deg, #2563eb 0%, #1e40af 56%, #172554 100%);
+  box-shadow: 0 10px 26px -14px rgba(23, 37, 84, 0.58);
+}
+
+.page-installments.ins-tone-cheques > .hy-app-header .hy-app-icon-badge,
+.page-installments.ins-tone-cheques > .hy-app-header .hy-app-icon-dot {
+  border-color: #1e40af;
 }
 
 /* Keep Home's inner header transparent inside its fixed .home-sticky-header.is-teal-hero */
@@ -23083,14 +23187,15 @@ html[data-theme="cyber-neon"] .dng-modal-body {
   position: fixed;
   inset: 0;
   z-index: 1300;
-  background: rgba(15, 23, 42, 0.48);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(15, 23, 42, 0.44);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
-  padding: 0;
-  animation: hyPickerFadeIn 0.18s ease-out;
+  padding: 20px;
+  direction: rtl;
+  animation: chbCtxFadeIn 0.18s ease-out both;
 }
 
 @keyframes hyPickerFadeIn {
@@ -23100,42 +23205,44 @@ html[data-theme="cyber-neon"] .dng-modal-body {
 
 @keyframes hyPickerSlideUp {
   from {
-    opacity: 0.6;
-    transform: translateY(28px);
+    opacity: 0;
+    transform: scale(0.94) translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: scale(1) translateY(0);
   }
 }
 
 .hy-picker-sheet {
   width: 100%;
-  max-width: 560px;
-  max-height: 90dvh;
-  background: var(--hy-surface, #ffffff);
+  max-width: 390px;
+  max-height: min(82dvh, 620px);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   color: var(--hy-text, #0f172a);
-  border-radius: 26px 26px 0 0;
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
-  box-shadow: 0 -16px 48px rgba(15, 23, 42, 0.24);
+  border-radius: 22px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow:
+    0 24px 56px -12px rgba(15, 23, 42, 0.38),
+    0 6px 18px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  animation: hyPickerSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  padding-bottom: 0;
+  transform-origin: center center;
+  animation: chbCtxPopIn 0.24s cubic-bezier(0.22, 1.25, 0.36, 1) both;
 }
 
 .hy-picker-sheet.is-compact {
+  max-width: 350px;
   max-height: 76dvh;
 }
 
 .hy-picker-handle {
-  width: 42px;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.45);
-  margin: 10px auto 4px;
-  flex-shrink: 0;
+  display: none;
 }
 
 .hy-picker-header {
@@ -23143,8 +23250,12 @@ html[data-theme="cyber-neon"] .dng-modal-body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 18px 12px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  margin: 12px 12px 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border-right: 4px solid var(--hy-accent, var(--hy-teal, #0d9488));
+  background: rgba(148, 163, 184, 0.08);
+  border-bottom: 0;
   flex-shrink: 0;
 }
 
@@ -23589,15 +23700,33 @@ html[data-theme="cyber-neon"] .dng-modal-body {
 }
 
 /* Dark theme overrides for LargePickerSheet */
+html[data-theme='dark'] .hy-picker-overlay,
+html[data-theme='dark-obsidian'] .hy-picker-overlay,
+html[data-theme='classic-navy'] .hy-picker-overlay,
+html[data-theme='emerald-gold'] .hy-picker-overlay,
+html[data-theme='cyber-neon'] .hy-picker-overlay {
+  background: rgba(2, 6, 23, 0.62);
+}
+
 html[data-theme='dark'] .hy-picker-sheet,
 html[data-theme='dark-obsidian'] .hy-picker-sheet,
 html[data-theme='classic-navy'] .hy-picker-sheet,
 html[data-theme='emerald-gold'] .hy-picker-sheet,
 html[data-theme='cyber-neon'] .hy-picker-sheet {
-  background: #131c2e;
+  background: rgba(15, 23, 42, 0.94);
   color: #f1f5f9;
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.55);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 26px 60px -12px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+}
+
+html[data-theme='dark'] .hy-picker-header,
+html[data-theme='dark-obsidian'] .hy-picker-header,
+html[data-theme='classic-navy'] .hy-picker-header,
+html[data-theme='emerald-gold'] .hy-picker-header,
+html[data-theme='cyber-neon'] .hy-picker-header {
+  background: rgba(255, 255, 255, 0.05);
 }
 
 html[data-theme='dark'] .hy-picker-title,
@@ -24297,31 +24426,27 @@ html[data-theme='cyber-neon'] .sec-deep-link {
    Card Shared Status Badge (AccountsPage card vault)
    ========================================================================= */
 .hy-card-shared-badge {
-  position: absolute;
-  bottom: 10px;
-  left: 10px;
-  z-index: 4;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
+  gap: 3px;
+  padding: 2px 7px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.25;
   color: #ecfdf5;
-  background: rgba(5, 150, 105, 0.88);
+  background: rgba(5, 150, 105, 0.82);
   border: 1px solid rgba(167, 243, 208, 0.45);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 6px 16px -6px rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   pointer-events: none;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .hy-card-shared-badge.is-incoming {
   color: #eff6ff;
-  background: rgba(15, 118, 110, 0.9);
+  background: rgba(15, 118, 110, 0.88);
   border-color: rgba(153, 246, 228, 0.5);
 }
 
