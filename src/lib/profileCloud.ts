@@ -1,4 +1,5 @@
 import * as db from '../db/db'
+import { scopedKey } from './accountRegistry'
 import { fetchMyProfile, saveMyProfile } from './profileApi'
 import { chooseProfileSync, profileIsBlank, type UserProfile } from './profile'
 import { ensureSession, notifyUser } from './sync'
@@ -48,12 +49,12 @@ async function readLocal(): Promise<UserProfile | null> {
 }
 
 function readDirty(): boolean {
-  return typeof localStorage !== 'undefined' && localStorage.getItem(PROFILE_DIRTY_KEY) === '1'
+  return typeof localStorage !== 'undefined' && localStorage.getItem(scopedKey(PROFILE_DIRTY_KEY)) === '1'
 }
 
 function clearDirty() {
   if (typeof localStorage === 'undefined') return
-  localStorage.removeItem(PROFILE_DIRTY_KEY)
+  localStorage.removeItem(scopedKey(PROFILE_DIRTY_KEY))
 }
 
 function publish(profile: UserProfile) {
@@ -80,7 +81,7 @@ function clearError(cloud: ProfileCloudState) {
 async function doSync(opts?: ProfileSyncOptions): Promise<ProfileSyncResult> {
   if (opts?.profile) {
     await db.setKv('userProfile', opts.profile)
-    if (typeof localStorage !== 'undefined') localStorage.setItem(PROFILE_DIRTY_KEY, '1')
+    if (typeof localStorage !== 'undefined') localStorage.setItem(scopedKey(PROFILE_DIRTY_KEY), '1')
   }
   const local = await readLocal()
   const dirty = readDirty()

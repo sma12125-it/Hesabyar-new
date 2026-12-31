@@ -3,6 +3,7 @@
  * LiveSync registers the store accessors; SyncSheet, Settings and sign-out call into it.
  */
 import * as db from '../db/db'
+import { scopedKey } from './accountRegistry'
 import {
   SnapshotConflictError,
   clearCloudDirty,
@@ -48,11 +49,11 @@ const SEEN_KEY = 'hy-cloud-seen'
 const BLOCKED_KEY = 'hy-sync-blocked'
 
 export function lastSeenVersion(): number {
-  return Number(localStorage.getItem(SEEN_KEY) || 0)
+  return Number(localStorage.getItem(scopedKey(SEEN_KEY)) || 0)
 }
 
 function setSeen(version: number) {
-  localStorage.setItem(SEEN_KEY, String(version))
+  localStorage.setItem(scopedKey(SEEN_KEY), String(version))
 }
 
 export interface BlockedInfo {
@@ -64,7 +65,7 @@ export interface BlockedInfo {
 
 export function syncBlocked(): BlockedInfo | null {
   try {
-    const raw = localStorage.getItem(BLOCKED_KEY)
+    const raw = localStorage.getItem(scopedKey(BLOCKED_KEY))
     return raw ? (JSON.parse(raw) as BlockedInfo) : null
   } catch {
     return null
@@ -72,8 +73,9 @@ export function syncBlocked(): BlockedInfo | null {
 }
 
 function setBlocked(info: BlockedInfo | null) {
-  if (info) localStorage.setItem(BLOCKED_KEY, JSON.stringify(info))
-  else localStorage.removeItem(BLOCKED_KEY)
+  const key = scopedKey(BLOCKED_KEY)
+  if (info) localStorage.setItem(key, JSON.stringify(info))
+  else localStorage.removeItem(key)
   window.dispatchEvent(new Event('hy-sync-blocked'))
 }
 
@@ -290,7 +292,7 @@ export function restorePayload(source: Record<string, unknown>): Promise<void> {
       for (const c of ROW_COLLECTIONS) if (!Array.isArray(payload[c])) payload[c] = local[c]
     }
     await applyPayload(payload)
-    localStorage.setItem('hy-cloud-dirty', '1')
+    localStorage.setItem(scopedKey('hy-cloud-dirty'), '1')
     setBlocked(null)
   }).then(async () => {
     try {

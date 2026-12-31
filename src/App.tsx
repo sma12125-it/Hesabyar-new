@@ -26,9 +26,10 @@ import { SplashScreen } from './components/SplashScreen'
 import { VoiceSheet } from './components/VoiceSheet'
 import { MobileDrawer } from './components/MobileDrawer'
 import { getCurrentTheme, applyTheme } from './lib/theme'
+import { getActiveAccountId } from './lib/accountRegistry'
 import { hasPasswordVerifier } from './lib/account'
 import { shouldRequireUnlockOnLaunch } from './lib/applock'
-import { isOnlineSyncEnabled, loadSession, SECURITY_ONBOARDING_KEY } from './lib/sync'
+import { isOnlineSyncEnabled, loadSession, setShowSecurityOnboarding, shouldShowSecurityOnboarding } from './lib/sync'
 import { SyncSheet } from './components/SyncSheet'
 import { AllTransactionsPage } from './pages/AllTransactionsPage'
 import { InstallmentsPage } from './pages/InstallmentsPage'
@@ -79,13 +80,7 @@ function Shell() {
   const [toast, setToast] = useState<string | null>(null)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [minimizedSheets, setMinimizedSheets] = useState<Sheet[]>([])
-  const [showSecurityOnboarding, setShowSecurityOnboarding] = useState(() => {
-    try {
-      return localStorage.getItem(SECURITY_ONBOARDING_KEY) === '1'
-    } catch {
-      return false
-    }
-  })
+  const [showSecurityOnboardingModal, setShowSecurityOnboardingModal] = useState(() => shouldShowSecurityOnboarding())
 
   const sheetRef = useRef<Sheet | null>(null)
   sheetRef.current = sheet
@@ -109,11 +104,9 @@ function Shell() {
         ignoreNextPopRef.current = false
         return
       }
-      if (showSecurityOnboarding) {
-        try {
-          localStorage.removeItem(SECURITY_ONBOARDING_KEY)
-        } catch {}
+      if (showSecurityOnboardingModal) {
         setShowSecurityOnboarding(false)
+        setShowSecurityOnboardingModal(false)
         return
       }
       const current = sheetRef.current
@@ -131,13 +124,11 @@ function Shell() {
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [showSecurityOnboarding])
+  }, [showSecurityOnboardingModal])
 
   const dismissSecurityOnboarding = useCallback((goToSettings = false) => {
-    try {
-      localStorage.removeItem(SECURITY_ONBOARDING_KEY)
-    } catch {}
     setShowSecurityOnboarding(false)
+    setShowSecurityOnboardingModal(false)
     if (goToSettings) {
       navigate('/settings?section=cloud')
     }
@@ -750,7 +741,7 @@ function Shell() {
         </div>
       ) : null}
 
-      {showSecurityOnboarding ? (
+      {showSecurityOnboardingModal ? (
         <div
           className="chb-ctx-overlay"
           role="dialog"
@@ -841,7 +832,18 @@ function InstallmentDetailRoute({
 
 function AppRoot() {
   const { ready } = useStore()
-  const [open, setOpen] = useState(() => !shouldRequireUnlockOnLaunch(Boolean(loadSession()) || hasPasswordVerifier()))
+  const [open, setOpen] = useState(() => {
+    try {
+      if (sessionStorage.getItem('hy-just-entered') === '1' && getActiveAccountId()) {
+        sessionStorage.removeItem('hy-just-entered')
+        return true
+      }
+    } catch {
+      // ignore sessionStorage errors
+    }
+    const hasAccount = Boolean(loadSession()) || (Boolean(getActiveAccountId()) && hasPasswordVerifier())
+    return !shouldRequireUnlockOnLaunch(hasAccount)
+  })
   const [splashVisible, setSplashVisible] = useState(true)
 
   return (

@@ -1,3 +1,4 @@
+import { scopedKey } from './accountRegistry'
 import { getSupabaseSettings } from './supabaseClient'
 
 export interface CloudSession {
@@ -31,7 +32,7 @@ const SYNC_STATUS_KEY = 'hy-last-sync-status'
 
 export function isOnlineSyncEnabled(): boolean {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false
-  const raw = localStorage.getItem(ONLINE_SYNC_KEY)
+  const raw = localStorage.getItem(scopedKey(ONLINE_SYNC_KEY))
   if (raw === '0') return false
   if (raw === '1') return true
   return Boolean(loadSession())
@@ -39,14 +40,26 @@ export function isOnlineSyncEnabled(): boolean {
 
 export function setOnlineSyncEnabled(enabled: boolean): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return
-  localStorage.setItem(ONLINE_SYNC_KEY, enabled ? '1' : '0')
+  localStorage.setItem(scopedKey(ONLINE_SYNC_KEY), enabled ? '1' : '0')
   window.dispatchEvent(new Event('hy-online-sync-changed'))
+}
+
+export function shouldShowSecurityOnboarding(): boolean {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false
+  return localStorage.getItem(scopedKey(SECURITY_ONBOARDING_KEY)) === '1'
+}
+
+export function setShowSecurityOnboarding(show: boolean): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return
+  const key = scopedKey(SECURITY_ONBOARDING_KEY)
+  if (show) localStorage.setItem(key, '1')
+  else localStorage.removeItem(key)
 }
 
 export function getLastSyncStatus(): SyncStatusRecord {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return {}
   try {
-    const raw = localStorage.getItem(SYNC_STATUS_KEY)
+    const raw = localStorage.getItem(scopedKey(SYNC_STATUS_KEY))
     return raw ? (JSON.parse(raw) as SyncStatusRecord) : {}
   } catch {
     return {}
@@ -57,7 +70,7 @@ export function updateLastSyncStatus(patch: SyncStatusRecord): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return
   try {
     const prev = getLastSyncStatus()
-    localStorage.setItem(SYNC_STATUS_KEY, JSON.stringify({ ...prev, ...patch }))
+    localStorage.setItem(scopedKey(SYNC_STATUS_KEY), JSON.stringify({ ...prev, ...patch }))
     window.dispatchEvent(new Event('hy-sync-status-changed'))
   } catch {
     // ignore storage quota errors
@@ -99,7 +112,7 @@ export function onLocalChange(listener: () => void) {
 
 export function notifyLocalChange() {
   if (mute > 0 || !isOnlineSyncEnabled()) return
-  localStorage.setItem('hy-cloud-dirty', '1')
+  localStorage.setItem(scopedKey('hy-cloud-dirty'), '1')
   listeners.forEach((listener) => listener())
 }
 
@@ -113,11 +126,11 @@ export async function withoutSync<T>(run: () => Promise<T>): Promise<T> {
 }
 
 export function cloudDirty() {
-  return localStorage.getItem('hy-cloud-dirty') === '1'
+  return localStorage.getItem(scopedKey('hy-cloud-dirty')) === '1'
 }
 
 export function clearCloudDirty() {
-  localStorage.removeItem('hy-cloud-dirty')
+  localStorage.removeItem(scopedKey('hy-cloud-dirty'))
 }
 
 export function notifyUser(message: string) {

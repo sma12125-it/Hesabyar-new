@@ -16,6 +16,7 @@ import {
   type AppLockRecord,
 } from '../lib/applock'
 import { savePasswordVerifier } from '../lib/account'
+import { scopedKey } from '../lib/accountRegistry'
 import { joinSharedCode } from '../lib/share'
 import { getStableUserId } from '../lib/userShare'
 import {
@@ -397,12 +398,12 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
           await restorePayload(data)
           notifyUser('اطلاعات در حافظه محلی ذخیره شد و نسخه آنلاین (Mirror) روی سرور قرار گرفت')
         } else {
-          localStorage.setItem('hy-cloud-dirty', '1')
+          localStorage.setItem(scopedKey('hy-cloud-dirty'), '1')
           notifyUser('اطلاعات روی حافظه محلی ذخیره شد. به محض اتصال، همگام‌سازی ابری تکمیل می‌شود')
         }
       } else {
         // Local only: clear cloud dirty to guarantee completely isolated offline execution
-        localStorage.removeItem('hy-cloud-dirty')
+        localStorage.removeItem(scopedKey('hy-cloud-dirty'))
         notifyUser('اطلاعات در حافظه محلی ذخیره شد و بدون نیاز به اینترنت اجرا می‌شود')
       }
 
@@ -1659,7 +1660,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
   // MAIN SETTINGS HUB
   // ══════════════════════════════════════════════════════════════════════════
 
-  const SHOW_DEV_CLOUD_SETTINGS = false
+  const SHOW_DEV_CLOUD_SETTINGS = true
 
   const SETTINGS_GROUPS = [
     {
@@ -1695,11 +1696,14 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
           ? [
               {
                 id: 'cloud' as const,
-                icon: '☁️',
-                title: 'اتصال ابری و همگام‌سازی (Supabase)',
-                subtitle: session ? `متصل به کاربر: ${session.email}` : 'همگام‌سازی بین دستگاه‌ها و پایگاه‌داده اختصاصی',
-                badge: session ? 'متصل' : 'آفلاین',
-                badgeClass: session ? 'ok' : 'pending',
+                icon: onlineSyncEnabled && session ? '☁️' : '📱',
+                title: 'حالت آفلاین / آنلاین و همگام‌سازی ابری',
+                subtitle:
+                  onlineSyncEnabled && session
+                    ? `آنلاین و همگام با: ${session.email}`
+                    : 'اطلاعات فقط روی حافظه این دستگاه ذخیره می‌شود — مدیریت اتصال آنلاین و میرور',
+                badge: onlineSyncEnabled && session ? 'آنلاین' : 'آفلاین (محلی)',
+                badgeClass: onlineSyncEnabled && session ? 'ok' : 'pending',
               },
             ]
           : []),

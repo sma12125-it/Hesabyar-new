@@ -1,10 +1,10 @@
 import { deriveOpeningBalance, hydrateAccounts } from '../lib/balance'
+import { getActiveDbName } from '../lib/accountRegistry'
 import { isoFromTimestamp } from '../lib/iso'
 import { createId } from '../lib/ids'
 import { mergeTombstones, stampChanged, type ScalarTimes, type Tombstones } from '../lib/syncMerge'
 import type { Account, InstallmentItem, InstallmentPlan, Pocket, PocketTransfer, Transaction, TxKind } from '../types'
 
-const DB_NAME = 'hesabyar'
 // v3 recreates any store missing from databases opened at v2.
 const DB_VERSION = 3
 const OPEN_TIMEOUT_MS = 8000
@@ -25,9 +25,42 @@ function txDone(tx: IDBTransaction): Promise<void> {
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null
+let currentDbName: string | null = null
+let currentDbInstance: IDBDatabase | null = null
+
+export function resetDbConnection(): void {
+  try {
+    currentDbInstance?.close()
+  } catch {
+    // ignore close errors
+  }
+  currentDbInstance = null
+  currentDbName = null
+  dbPromise = null
+}
+
+export async function deleteDatabaseByName(dbName: string): Promise<void> {
+  if (typeof indexedDB === 'undefined') return
+  if (currentDbName === dbName) resetDbConnection()
+  await new Promise<void>((resolve) => {
+    try {
+      const req = indexedDB.deleteDatabase(dbName)
+      req.onsuccess = () => resolve()
+      req.onerror = () => resolve()
+      req.onblocked = () => resolve()
+    } catch {
+      resolve()
+    }
+  })
+}
 
 export function openDb(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise
+  const targetDbName = getActiveDbName()
+  if (dbPromise && currentDbName === targetDbName) return dbPromise
+  if (currentDbName && currentDbName !== targetDbName) {
+    resetDbConnection()
+  }
+  currentDbName = targetDbName
   dbPromise = new Promise((resolve, reject) => {
     let settled = false
     const finish = (fn: () => void) => {
@@ -37,7 +70,10 @@ export function openDb(): Promise<IDBDatabase> {
       fn()
     }
     const fail = (err: unknown) => {
-      dbPromise = null
+      if (currentDbName === targetDbName) {
+        dbPromise = null
+        currentDbName = null
+      }
       const message = err instanceof Error ? err.message : 'باز کردن ذخیره‌سازی محلی ناموفق بود'
       finish(() => reject(err instanceof Error ? err : new Error(message)))
     }
@@ -50,7 +86,7 @@ export function openDb(): Promise<IDBDatabase> {
 
     let req: IDBOpenDBRequest
     try {
-      req = indexedDB.open(DB_NAME, DB_VERSION)
+      req = indexedDB.open(targetDbName, DB_VERSION)
     } catch (err) {
       fail(err)
       return
@@ -121,9 +157,14 @@ export function openDb(): Promise<IDBDatabase> {
         db.close()
         return
       }
+      currentDbInstance = db
       db.onversionchange = () => {
         db.close()
-        dbPromise = null
+        if (currentDbInstance === db) {
+          currentDbInstance = null
+          currentDbName = null
+          dbPromise = null
+        }
       }
       finish(() => resolve(db))
     }

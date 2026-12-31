@@ -1,4 +1,5 @@
 import type { AppData } from './cascade'
+import { scopedKey } from './accountRegistry'
 import type { Account, Transaction } from '../types'
 import { ensureSession, loadSession, supabaseConfig, type CloudSession } from './sync'
 
@@ -36,7 +37,7 @@ export interface ShareMember {
 }
 
 function seenKey(ledgerId: string) {
-  return `hy-share-seen:${ledgerId}`
+  return scopedKey(`hy-share-seen:${ledgerId}`)
 }
 
 export function seenShareIds(ledgerId: string): string[] {

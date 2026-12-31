@@ -1,4 +1,5 @@
 import * as db from '../db/db'
+import { scopedKey } from './accountRegistry'
 import { unwrapText, wrapText } from './vault'
 
 export interface VaultBiometricRecord {
@@ -24,7 +25,8 @@ function randomSecretHex(bytesLength = 32): string {
 function readLocalMirror(): VaultBiometricRecord | null {
   if (typeof localStorage === 'undefined') return null
   try {
-    const raw = localStorage.getItem(LS_MIRROR_KEY) ?? localStorage.getItem(KV_KEY)
+    const mirrorKey = scopedKey(LS_MIRROR_KEY)
+    const raw = localStorage.getItem(mirrorKey) ?? (mirrorKey === LS_MIRROR_KEY ? localStorage.getItem(KV_KEY) : null)
     if (!raw) return null
     const parsed = JSON.parse(raw) as VaultBiometricRecord
     if (parsed && parsed.secret && parsed.wrappedPhrase) return parsed
@@ -37,11 +39,12 @@ function readLocalMirror(): VaultBiometricRecord | null {
 function writeLocalMirror(record: VaultBiometricRecord | null): void {
   if (typeof localStorage === 'undefined') return
   try {
+    const mirrorKey = scopedKey(LS_MIRROR_KEY)
     if (record === null) {
-      localStorage.removeItem(LS_MIRROR_KEY)
-      localStorage.removeItem(KV_KEY)
+      localStorage.removeItem(mirrorKey)
+      if (mirrorKey === LS_MIRROR_KEY) localStorage.removeItem(KV_KEY)
     } else {
-      localStorage.setItem(LS_MIRROR_KEY, JSON.stringify(record))
+      localStorage.setItem(mirrorKey, JSON.stringify(record))
     }
   } catch {
     /* ignore */

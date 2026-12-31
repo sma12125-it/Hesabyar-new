@@ -9,6 +9,14 @@ import {
   rememberAccountPassword,
   savePasswordVerifier,
 } from '../lib/account'
+import {
+  getActiveAccountId,
+  registerLocalAccount,
+  registerOrUpdateCloudAccount,
+  scopedKey,
+  setActiveAccountId,
+  verifyLocalAccountCredentials,
+} from '../lib/accountRegistry'
 import * as db from '../db/db'
 import {
   activeUnlockMethods,
@@ -46,8 +54,8 @@ import {
   notifyUser,
   pullSnapshot,
   recoverWithCode,
-  SECURITY_ONBOARDING_KEY,
   setOnlineSyncEnabled,
+  setShowSecurityOnboarding,
   saveSession,
   signIn,
   signInWithPhone,
@@ -126,11 +134,12 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   const store = useStore()
   const extras = useExtras()
   const existing = loadSession()
-  const hasLocalAccount = hasPasswordVerifier()
-  const localEmail = getLocalAccountEmail()
+  const activeAccountId = getActiveAccountId()
+  const hasLocalAccount = Boolean(activeAccountId && hasPasswordVerifier())
+  const localEmail = activeAccountId ? getLocalAccountEmail() : ''
   const [recovery] = useState(() => takeRecoveryFromUrl())
   const [mode, setMode] = useState<Mode>(
-    recovery?.accessToken ? 'renew' : (existing || hasLocalAccount || lockEnabled()) ? 'unlock' : 'in',
+    recovery?.accessToken ? 'renew' : (activeAccountId && (existing || hasLocalAccount || lockEnabled())) ? 'unlock' : 'in',
   )
   const [recoveryToken] = useState(recovery?.accessToken ?? '')
 
@@ -222,25 +231,15 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
   }
 
   async function adopt(session: CloudSession, _kind: 'in' | 'up') {
+    // Only pull remote data into THIS account's own isolated database.
+    // Never merge in-memory rows from a previously opened account!
     const remote = await pullSnapshot<Payload>(session)
     if (remote?.data) {
       const data = remote.data
       await withoutSync(async () => {
-        const localTxs = store.transactions || []
-        const remoteTxs = (data.transactions || []) as any[]
-        const remoteTxIds = new Set(remoteTxs.map((t: any) => t.id))
-        const preservedLocal = localTxs.filter((t) => !remoteTxIds.has(t.id))
-        const mergedTxs = [...remoteTxs, ...preservedLocal]
-
-        const localAccs = store.accounts || []
-        const remoteAccs = (data.accounts || []) as any[]
-        const remoteAccIds = new Set(remoteAccs.map((a: any) => a.id))
-        const preservedAccs = localAccs.filter((a) => !remoteAccIds.has(a.id))
-        const mergedAccs = [...remoteAccs, ...preservedAccs]
-
         await store.importCloud({
-          accounts: (mergedAccs.length > 0 ? mergedAccs : data.accounts) ?? [],
-          transactions: (mergedTxs.length > 0 ? mergedTxs : data.transactions) ?? [],
+          accounts: data.accounts ?? [],
+          transactions: data.transactions ?? [],
           plans: data.plans ?? [],
           items: data.items ?? [],
           customCategories: (data.customCategories as never) ?? [],
@@ -248,10 +247,10 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
         await extras.importLocal(data as unknown as Record<string, unknown>)
       })
       clearCloudDirty()
-      localStorage.setItem('hy-cloud-seen', String(remote.updatedAt))
+      localStorage.setItem(scopedKey('hy-cloud-seen'), String(remote.updatedAt))
       return
     }
-    localStorage.setItem('hy-cloud-dirty', '1')
+    localStorage.setItem(scopedKey('hy-cloud-dirty'), '1')
   }
 
   function enterApp(accountPassword?: string) {
@@ -268,9 +267,22 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     }, 0)
   }
 
+  function enterFreshAccountReload() {
+    sessionStorage.setItem('hy-just-entered', '1')
+    window.location.reload()
+  }
+
   async function finish(session: CloudSession, kind: 'in' | 'up', phrase: string) {
+    const prevAccountId = getActiveAccountId()
+    const record = await registerOrUpdateCloudAccount(session, phrase)
+    setActiveAccountId(record.id)
     saveSession(session)
-    await savePasswordVerifier(session.email || loginId.trim(), phrase)
+    if (prevAccountId !== record.id) {
+      db.resetDbConnection()
+      enterFreshAccountReload()
+      return
+    }
+    rememberAccountPassword(phrase)
     if (isOnlineSyncEnabled()) {
       await adopt(session, kind)
     }
@@ -351,12 +363,40 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
     }
     setBusy(true)
     try {
+      // 1. Check isolated local accounts first (enables instant offline login for local-only accounts).
+      if (!isPhone) {
+        const localMatch = await verifyLocalAccountCredentials(identifier, password)
+        if (localMatch && localMatch.kind === 'local') {
+          saveSession(null)
+          setActiveAccountId(localMatch.id)
+          db.resetDbConnection()
+          rememberAccountPassword(password)
+          enterFreshAccountReload()
+          return
+        }
+        // If it's a registered cloud account on this device, try cloud login first, fallback offline if unreachable.
+        if (localMatch && localMatch.kind === 'cloud') {
+          try {
+            const session = await signIn(identifier, password)
+            await finish(session, 'in', password)
+            return
+          } catch {
+            setActiveAccountId(localMatch.id)
+            db.resetDbConnection()
+            rememberAccountPassword(password)
+            enterFreshAccountReload()
+            return
+          }
+        }
+      }
+
+      // 2. Cloud sign-in (gives each cloud user their own isolated IndexedDB database).
       const session = isPhone
         ? await signInWithPhone(toE164IranPhone(identifier)!, password)
         : await signIn(identifier, password)
       await finish(session, 'in', password)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ورود ناموفق بود')
+      setError(err instanceof Error ? err.message : 'ایمیل یا رمز عبور نادرست است')
     } finally {
       setBusy(false)
     }
@@ -364,7 +404,7 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
 
   async function submitSignUp() {
     setError(null)
-    const trimmedEmail = email.trim()
+    const trimmedEmail = email.trim().toLowerCase()
     const cleanFirst = firstName.trim()
     const cleanLast = lastName.trim()
 
@@ -383,13 +423,25 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
 
     setBusy(true)
     try {
-      // New accounts default strictly to local device storage — zero online DB writes.
+      const displayName = [cleanFirst, cleanLast].filter(Boolean).join(' ') || trimmedEmail.split('@')[0] || 'کاربر حساب‌یار'
+      // 1. Register a brand-new account with its OWN isolated IndexedDB database & PBKDF2 hash.
+      const account = await registerLocalAccount({
+        email: trimmedEmail,
+        password,
+        displayName,
+      })
+
+      // 2. Detach any previous cloud session and switch strictly into the new account's database.
+      saveSession(null)
+      setActiveAccountId(account.id)
+      db.resetDbConnection()
+
+      // 3. New accounts default strictly to local device storage — zero online DB writes.
       setOnlineSyncEnabled(false)
       clearCloudDirty()
-      await savePasswordVerifier(trimmedEmail, password)
-      const displayName = [cleanFirst, cleanLast].filter(Boolean).join(' ') || trimmedEmail.split('@')[0] || 'کاربر حساب‌یار'
+
       const localProfile = {
-        id: `local_${Date.now()}`,
+        id: account.id,
         email: trimmedEmail,
         firstName: cleanFirst,
         lastName: cleanLast,
@@ -397,8 +449,11 @@ export function AuthGate({ onUnlock }: { onUnlock: () => void }) {
         updatedAt: Date.now(),
       }
       await db.setKv('userProfile', localProfile)
-      localStorage.setItem(SECURITY_ONBOARDING_KEY, '1')
-      enterApp(password)
+      setShowSecurityOnboarding(true)
+      rememberAccountPassword(password)
+
+      // 4. Reload cleanly so React memory never carries over a single row from the previous account.
+      enterFreshAccountReload()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ساخت حساب محلی ناموفق بود')
     } finally {

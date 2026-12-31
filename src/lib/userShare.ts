@@ -1,4 +1,5 @@
 import * as db from '../db/db'
+import { getActiveAccountId } from './accountRegistry'
 import { toWesternDigits } from './money'
 import { loadSession } from './sync'
 import { displayNameOf, HANDLE_PATTERN, type UserProfile } from './profile'
@@ -191,15 +192,22 @@ export function getStableUserId(): string {
   if (session?.userId) {
     return session.userId.length > 16 ? session.userId.slice(0, 12) : session.userId
   }
+  const activeId = getActiveAccountId()
+  if (activeId) {
+    return activeId.length > 16 ? activeId.slice(0, 16) : activeId
+  }
   if (typeof localStorage !== 'undefined') {
     let localId = localStorage.getItem('hy_persistent_user_id')
     if (!localId) {
-      localId = 'usr_9a2f1c84'
+      const rand = typeof crypto?.randomUUID === 'function'
+        ? crypto.randomUUID().replace(/-/g, '').slice(0, 10)
+        : Math.random().toString(36).slice(2, 12)
+      localId = `usr_${rand}`
       localStorage.setItem('hy_persistent_user_id', localId)
     }
     return localId
   }
-  return 'usr_9a2f1c84'
+  return 'usr_local'
 }
 
 /**

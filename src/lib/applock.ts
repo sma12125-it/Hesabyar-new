@@ -1,3 +1,4 @@
+import { scopedKey } from './accountRegistry'
 import { generateBackupCodes, hashBackupCode, verifyTotpCode } from './totp'
 
 const KEY = 'hy-app-lock'
@@ -113,14 +114,14 @@ function mapBiometricError(err: unknown): string {
 
 export function loadLock(): AppLockRecord {
   try {
-    return JSON.parse(localStorage.getItem(KEY) || '{}') as AppLockRecord
+    return JSON.parse(localStorage.getItem(scopedKey(KEY)) || '{}') as AppLockRecord
   } catch {
     return {}
   }
 }
 
 export function saveLock(record: AppLockRecord) {
-  localStorage.setItem(KEY, JSON.stringify(record))
+  localStorage.setItem(scopedKey(KEY), JSON.stringify(record))
 }
 
 /**
@@ -312,7 +313,7 @@ export function markSessionOpen() {
 }
 
 export function clearLock() {
-  localStorage.removeItem(KEY)
+  localStorage.removeItem(scopedKey(KEY))
   sessionStorage.removeItem(OPEN)
 }
 
