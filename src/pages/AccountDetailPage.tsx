@@ -518,34 +518,9 @@ export function AccountDetailPage({
         </div>
       ) : null}
 
-      {/* Pockets Section — Single compact action when <=1 pocket, dashboard trigger when >1 */}
-      <section className="acd-section">
-        {accountPockets.length <= 1 ? (
-          <button
-            type="button"
-            className="acd-pocket-empty is-compact is-clickable"
-            onClick={() => {
-              if (!disabled) {
-                setEditingPocket(undefined)
-                setPocketFormOpen(true)
-              }
-            }}
-            disabled={disabled}
-          >
-            <div className="acd-pocket-empty-ico" aria-hidden="true">
-              <AppIcon name="wallet" size={17} strokeWidth={2.1} />
-            </div>
-            <div className="acd-pocket-trigger-body">
-              <span className="acd-pocket-compact-label">
-                {accountPockets.length === 0 ? 'جیب‌ها' : 'افزودن جیب جدید'}
-              </span>
-              <span className="acd-pocket-trigger-sub">
-                تقسیم موجودی این حساب به چند جیب
-              </span>
-            </div>
-            <span className="qe-row-chev" aria-hidden="true">‹</span>
-          </button>
-        ) : (
+      {/* Pockets Section — Only shown when >1 pocket; three-dot menu handles adding pockets */}
+      {accountPockets.length > 1 ? (
+        <section className="acd-section">
           <button
             type="button"
             className="acd-pocket-empty is-clickable acd-pocket-trigger"
@@ -571,8 +546,8 @@ export function AccountDetailPage({
             </div>
             <span className="qe-row-chev" aria-hidden="true">‹</span>
           </button>
-        )}
-      </section>
+        </section>
+      ) : null}
 
       {/* Transactions Section — Grouped Dashboard-Style Ledger Card */}
       <section className="acd-section">
