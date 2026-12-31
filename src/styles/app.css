@@ -25744,6 +25744,81 @@ html[data-theme='cyber-neon'] .qc-card-body {
   color: #ffffff;
 }
 
+.hy-amount-chip.is-clear {
+  color: var(--hy-expense, #dc2626);
+  border-color: rgba(220, 38, 38, 0.28);
+  background: rgba(220, 38, 38, 0.07);
+}
+
+.hy-amount-chip.is-clear:hover:not(:disabled) {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.48);
+  background: rgba(220, 38, 38, 0.14);
+}
+
+.hy-amount-hero-big {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.hy-amount-hero-sizer-wrap {
+  display: inline-grid;
+  align-items: center;
+  max-width: calc(100% - 64px);
+  min-width: 1ch;
+}
+
+.hy-amount-hero-sizer {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  white-space: pre;
+  font: inherit;
+  letter-spacing: 0;
+  padding: 0 2px;
+  min-width: 1ch;
+  pointer-events: none;
+}
+
+.hy-amount-hero-input {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 1ch;
+  border: none;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 0 2px;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  letter-spacing: 0;
+  text-align: center;
+  direction: ltr;
+  unicode-bidi: isolate;
+  caret-color: var(--hy-teal, #0f766e);
+}
+
+.hy-amount-hero-input.is-expense {
+  caret-color: var(--hy-expense, #dc2626);
+}
+
+.hy-amount-hero-input.is-income {
+  caret-color: var(--hy-income, #16a34a);
+}
+
+.hy-amount-hero-input.is-transfer {
+  caret-color: var(--hy-transfer, #2563eb);
+}
+
+.hy-amount-hero-input::placeholder {
+  color: var(--hy-text-tertiary, #94a3b8);
+  opacity: 0.7;
+}
+
 .hy-calc-bar {
   display: flex;
   flex-direction: column;

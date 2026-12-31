@@ -6,6 +6,7 @@ import {
   useState,
   type ChangeEvent,
   type CSSProperties,
+  type KeyboardEvent,
 } from 'react'
 import { evaluateAmountExpr } from '../lib/amountCalc'
 import {
@@ -17,26 +18,16 @@ import {
 } from '../lib/money'
 import { useExtras } from '../store/Extras'
 
-const QUICK_CHIPS_TOMAN = [
-  { label: '+۵۰ هزار', delta: 50_000 },
-  { label: '+۱۰۰ هزار', delta: 100_000 },
-  { label: '+۵۰۰ هزار', delta: 500_000 },
-  { label: '+۱ میلیون', delta: 1_000_000 },
-]
-
-const QUICK_CHIPS_RIAL = [
-  { label: '+۵۰ هزار', delta: 50_000 },
-  { label: '+۵۰۰ هزار', delta: 500_000 },
-  { label: '+۱ میلیون', delta: 1_000_000 },
-  { label: '+۵ میلیون', delta: 5_000_000 },
-]
-
 const CALC_OPS = [
   { label: '+', insert: '+' },
   { label: '−', insert: '−' },
   { label: '×', insert: '×' },
   { label: '÷', insert: '÷' },
 ]
+
+function isDigitChar(ch: string): boolean {
+  return (ch >= '0' && ch <= '9') || (ch >= '۰' && ch <= '۹') || (ch >= '٠' && ch <= '٩')
+}
 
 export function AmountField({
   value,
@@ -96,9 +87,14 @@ export function AmountField({
     const el = inputRef.current
     const digits = pendingDigitsBefore.current
     if (!el || digits == null) return
-    const pos = caretFromRialDigitCount(el.value, digits)
-    el.setSelectionRange(pos, pos)
     pendingDigitsBefore.current = null
+    if (document.activeElement !== el) return
+    const pos = caretFromRialDigitCount(el.value, digits)
+    try {
+      el.setSelectionRange(pos, pos)
+    } catch {
+      // ignore selection errors on unsupported input modes
+    }
   }, [display])
 
   function toRials(displayAmount: number): number {
@@ -112,15 +108,52 @@ export function AmountField({
     const caretPos = e.target.selectionStart ?? raw.length
     const digitsBefore = countRialDigits(raw.slice(0, caretPos))
     const parsedDisplay = parseRialInput(raw)
-    const masked = formatRialInput(parsedDisplay)
     pendingDigitsBefore.current = digitsBefore
-    if (raw !== masked) {
-      e.target.value = masked
-      const pos = caretFromRialDigitCount(masked, digitsBefore)
-      e.target.setSelectionRange(pos, pos)
-    }
     const nextRials = toRials(parsedDisplay)
-    if (nextRials !== value) onChange(nextRials)
+    if (nextRials !== value) {
+      onChange(nextRials)
+    } else if (inputRef.current) {
+      const pos = caretFromRialDigitCount(display, digitsBefore)
+      pendingDigitsBefore.current = null
+      try {
+        inputRef.current.setSelectionRange(pos, pos)
+      } catch {
+        // ignore selection errors
+      }
+    }
+  }
+
+  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    const el = e.currentTarget
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    if (start == null || end == null || start !== end) return
+
+    if (e.key === 'Backspace' && start > 0 && !isDigitChar(el.value[start - 1]!)) {
+      let targetIdx = start - 1
+      while (targetIdx >= 0 && !isDigitChar(el.value[targetIdx]!)) targetIdx--
+      if (targetIdx < 0) return
+      e.preventDefault()
+      const nextRaw = el.value.slice(0, targetIdx) + el.value.slice(targetIdx + 1)
+      pendingDigitsBefore.current = countRialDigits(el.value.slice(0, targetIdx))
+      const parsedDisplay = parseRialInput(nextRaw)
+      onChange(toRials(parsedDisplay))
+    } else if (e.key === 'Delete' && start < el.value.length && !isDigitChar(el.value[start]!)) {
+      let targetIdx = start
+      while (targetIdx < el.value.length && !isDigitChar(el.value[targetIdx]!)) targetIdx++
+      if (targetIdx >= el.value.length) return
+      e.preventDefault()
+      const nextRaw = el.value.slice(0, targetIdx) + el.value.slice(targetIdx + 1)
+      pendingDigitsBefore.current = countRialDigits(el.value.slice(0, start))
+      const parsedDisplay = parseRialInput(nextRaw)
+      onChange(toRials(parsedDisplay))
+    }
+  }
+
+  function clearAmount() {
+    pendingDigitsBefore.current = 0
+    onChange(0)
+    inputRef.current?.focus()
   }
 
   function toggleUnit() {
@@ -130,11 +163,6 @@ export function AmountField({
   function appendTripleZero() {
     if (displayValue <= 0) return
     const next = Math.min(displayValue * 1000, Math.floor(Number.MAX_SAFE_INTEGER / (isToman ? 10 : 1)))
-    onChange(toRials(next))
-  }
-
-  function addQuickDelta(delta: number) {
-    const next = Math.min(displayValue + delta, Math.floor(Number.MAX_SAFE_INTEGER / (isToman ? 10 : 1)))
     onChange(toRials(next))
   }
 
@@ -166,7 +194,6 @@ export function AmountField({
     calcInputRef.current?.focus()
   }
 
-  const quickChips = isToman ? QUICK_CHIPS_TOMAN : QUICK_CHIPS_RIAL
   const equivalentText =
     value > 0
       ? isToman
@@ -181,7 +208,7 @@ export function AmountField({
       className="hy-amount-tools"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="hy-amount-chips-row" role="group" aria-label="مبالغ سریع">
+      <div className="hy-amount-chips-row" role="group" aria-label="ابزار سریع مبلغ">
         <button
           type="button"
           className="hy-amount-chip is-zeros"
@@ -191,16 +218,6 @@ export function AmountField({
         >
           ۰۰۰
         </button>
-        {quickChips.map((chip) => (
-          <button
-            key={chip.label}
-            type="button"
-            className="hy-amount-chip"
-            onClick={() => addQuickDelta(chip.delta)}
-          >
-            {chip.label}
-          </button>
-        ))}
         <button
           type="button"
           className={`hy-amount-chip is-calc${calcOpen ? ' is-active' : ''}`}
@@ -211,6 +228,17 @@ export function AmountField({
         >
           +−×÷
         </button>
+        {value > 0 ? (
+          <button
+            type="button"
+            className="hy-amount-chip is-clear"
+            onClick={clearAmount}
+            title="پاک کردن مبلغ"
+            aria-label="پاک کردن مبلغ"
+          >
+            پاک کردن
+          </button>
+        ) : null}
       </div>
 
       {calcOpen ? (
@@ -275,39 +303,38 @@ export function AmountField({
             >
               پاک
             </button>
-            <span className="hy-calc-preview tabular-nums">
-              {calcExpr.trim()
-                ? calcPreview != null
+            {calcExpr.trim() ? (
+              <span className="hy-calc-preview tabular-nums">
+                {calcPreview != null
                   ? `= ${formatRial(calcPreview)} ${unitText}`
-                  : 'عبارت نامعتبر'
-                : 'جمع فاکتورها را بنویسید'}
-            </span>
+                  : 'عبارت نامعتبر'}
+              </span>
+            ) : null}
           </div>
         </div>
       ) : null}
     </div>
   ) : null
 
-  const input = (
-    <input
-      ref={inputRef}
-      className={variant === 'hero' ? 'amount-input' : 'field-input amount-field'}
-      inputMode="numeric"
-      autoComplete="off"
-      autoFocus={autoFocus}
-      value={display}
-      placeholder={variant === 'field' ? placeholder : undefined}
-      onChange={handleChange}
-      aria-label={resolvedAriaLabel}
-      style={{ touchAction: 'manipulation' }}
-    />
-  )
-
   if (variant === 'field') {
     return (
       <div className={`hy-amount-field-wrap${className ? ` ${className}` : ''}`} style={style}>
         <div className="hy-amount-field-row">
-          {input}
+          <input
+            ref={inputRef}
+            className="field-input amount-field tabular-nums"
+            type="text"
+            inputMode="numeric"
+            dir="ltr"
+            autoComplete="off"
+            autoFocus={autoFocus}
+            value={display}
+            placeholder={placeholder}
+            onChange={handleChange}
+            onKeyDown={handleKeyDown}
+            aria-label={resolvedAriaLabel}
+            style={{ touchAction: 'manipulation' }}
+          />
           <button
             type="button"
             className="hy-amount-unit-toggle"
@@ -350,15 +377,30 @@ export function AmountField({
         </button>
       </div>
       <div
-        className={`big tabular-nums${value <= 0 ? ' placeholder-val' : ''}`}
+        className={`big tabular-nums hy-amount-hero-big${value <= 0 ? ' placeholder-val' : ''}`}
         style={over ? { color: 'var(--hy-expense)' } : undefined}
+        onClick={(e) => e.stopPropagation()}
       >
-        {caret ? (
-          <span
-            className={`amount-caret${caret === 'income' ? ' income' : caret === 'transfer' ? ' transfer' : ''}`}
+        <div className="hy-amount-hero-sizer-wrap">
+          <span className="hy-amount-hero-sizer tabular-nums" aria-hidden="true">
+            {display || '۰'}
+          </span>
+          <input
+            ref={inputRef}
+            className={`hy-amount-hero-input tabular-nums${caret ? ` is-${caret}` : ''}`}
+            type="text"
+            inputMode="numeric"
+            dir="ltr"
+            autoComplete="off"
+            autoFocus={autoFocus}
+            value={display}
+            placeholder="۰"
+            onChange={handleChange}
+            onKeyDown={handleKeyDown}
+            aria-label={resolvedAriaLabel}
+            style={{ touchAction: 'manipulation' }}
           />
-        ) : null}
-        <bdi dir="ltr">{displayValue > 0 ? formatRial(displayValue) : '۰'}</bdi>
+        </div>
         <span className="cur">{unitText}</span>
       </div>
       {equivalentText ? (
@@ -366,7 +408,6 @@ export function AmountField({
           <bdi>{equivalentText}</bdi>
         </div>
       ) : null}
-      {input}
       {quickToolbar}
     </div>
   )
