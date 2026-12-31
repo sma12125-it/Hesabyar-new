@@ -15,9 +15,14 @@ import { isoToJalali, toJalaali } from '../lib/jalaali'
 import { PocketFormSheet } from '../components/PocketFormSheet'
 import { PocketTransferSheet } from '../components/PocketTransferSheet'
 import { SwipeRow } from '../components/SwipeRow'
+import { WindowPopup } from '../components/WindowPopup'
+import { AppIcon } from '../components/AppIcon'
 import { isIncomingSharedAsset } from '../lib/userShare'
 import { formatCardBankLabel } from '../components/BankCardFace'
 import type { Pocket } from '../types'
+
+const OWN_POCKET_COLORS = ['#7c3aed', '#0284c7', '#059669', '#6366f1', '#0891b2']
+const TRUST_POCKET_COLORS = ['#ea580c', '#d97706', '#e11d48']
 
 export function AccountDetailPage({
   onScroll,
@@ -52,6 +57,7 @@ export function AccountDetailPage({
   const [pocketFormOpen, setPocketFormOpen] = useState(false)
   const [editingPocket, setEditingPocket] = useState<Pocket | undefined>(undefined)
   const [pocketTransferOpen, setPocketTransferOpen] = useState(false)
+  const [pocketsDashboardOpen, setPocketsDashboardOpen] = useState(false)
   const account = accounts.find((a) => a.id === id)
 
   const accountPockets = useMemo(() => {
@@ -63,6 +69,38 @@ export function AccountDetailPage({
     if (!account) return null
     return computePocketLedger(account, transactions, pockets, pocketTransfers)
   }, [account, transactions, pockets, pocketTransfers])
+
+  const pocketSummary = useMemo(() => {
+    const ordered = pocketLedger?.orderedPockets ?? accountPockets
+    let ownTotal = 0
+    let trustTotal = 0
+    let posTotal = 0
+    let ownIdx = 0
+    let trustIdx = 0
+    const rawSegments: { id: string; name: string; amount: number; color: string }[] = []
+
+    for (const p of ordered) {
+      const bal = pocketLedger?.entries[p.id]?.displayBalance ?? 0
+      if (p.isOwn) ownTotal += bal
+      else trustTotal += bal
+      const color = p.isMain
+        ? '#0d9488'
+        : p.isOwn
+          ? OWN_POCKET_COLORS[ownIdx++ % OWN_POCKET_COLORS.length]
+          : TRUST_POCKET_COLORS[trustIdx++ % TRUST_POCKET_COLORS.length]
+      if (bal > 0) {
+        posTotal += bal
+        rawSegments.push({ id: p.id, name: p.name, amount: bal, color })
+      }
+    }
+
+    const segments = rawSegments.map((s) => ({
+      ...s,
+      pct: posTotal > 0 ? Math.round((s.amount / posTotal) * 100) : 0,
+    }))
+
+    return { ordered, ownTotal, trustTotal, posTotal, segments }
+  }, [accountPockets, pocketLedger])
 
   const accountTxs = useMemo(() => {
     return transactions.filter((t) => t.accountId === id)
@@ -480,27 +518,9 @@ export function AccountDetailPage({
         </div>
       ) : null}
 
-      {/* Pockets Section — Compact & Actionable */}
+      {/* Pockets Section — Single compact action when <=1 pocket, dashboard trigger when >1 */}
       <section className="acd-section">
-        {accountPockets.length > 0 ? (
-          <div className="acd-section-head">
-            <div className="acd-section-title">
-              <h2>جیب‌ها</h2>
-              <span className="acd-section-count">{toFaDigits(accountPockets.length)} جیب</span>
-            </div>
-            {accountPockets.length > 1 ? (
-              <button
-                type="button"
-                className="acd-link-btn"
-                onClick={() => setPocketTransferOpen(true)}
-              >
-                انتقال بین جیب‌ها
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {accountPockets.length === 0 ? (
+        {accountPockets.length <= 1 ? (
           <button
             type="button"
             className="acd-pocket-empty is-compact is-clickable"
@@ -513,115 +533,44 @@ export function AccountDetailPage({
             disabled={disabled}
           >
             <div className="acd-pocket-empty-ico" aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
-                <path d="M16 14h2" />
-              </svg>
+              <AppIcon name="wallet" size={17} strokeWidth={2.1} />
             </div>
-            <span className="acd-pocket-compact-label">جیب‌ها</span>
+            <div className="acd-pocket-trigger-body">
+              <span className="acd-pocket-compact-label">
+                {accountPockets.length === 0 ? 'جیب‌ها' : 'افزودن جیب جدید'}
+              </span>
+              <span className="acd-pocket-trigger-sub">
+                تقسیم موجودی این حساب به چند جیب
+              </span>
+            </div>
             <span className="qe-row-chev" aria-hidden="true">‹</span>
           </button>
         ) : (
-          <div className="acd-group-card">
-            {(pocketLedger?.orderedPockets ?? accountPockets).map((p) => {
-              const entry = pocketLedger?.entries[p.id]
-              const bal = entry?.displayBalance ?? 0
-              const owesTo = entry?.owesTo ?? []
-              const owedBy = entry?.owedBy ?? []
-              const uncov = entry?.uncoveredShortfall ?? 0
-              const baseSub = p.isMain
-                ? 'اصلی'
-                : p.isOwn
-                  ? 'شخصی'
-                  : 'امانی'
-              const linkedLabel = p.linkedDebtId
-                ? p.linkedDebtRole === 'borrowed'
-                  ? 'متصل به بدهی'
-                  : p.linkedDebtRole === 'lent'
-                    ? 'متصل به طلب'
-                    : 'متصل به تعهدات'
-                : null
-              const pocketRow = (
-                <button
-                  type="button"
-                  className="acd-pocket-row"
-                  onClick={() => navigate(`/accounts/${account.id}/pockets/${p.id}`)}
-                >
-                  <span
-                    className={`acd-pocket-ico${p.isMain ? ' is-main' : !p.isOwn ? ' is-trust' : ''}`}
-                    aria-hidden="true"
-                  >
-                    {p.isMain ? 'اص' : p.isOwn ? 'ج' : 'ام'}
-                  </span>
-                  <span className="acd-pocket-info">
-                    <strong>{p.name}</strong>
-                    <small className="acd-pocket-meta">
-                      <span>{baseSub}</span>
-                      {linkedLabel ? (
-                        <>
-                          <span aria-hidden="true"> | </span>
-                          <span className="pk-inline-linked">{linkedLabel}</span>
-                        </>
-                      ) : null}
-                    </small>
-                    {owesTo.length > 0 ? (
-                      <small className="acd-pocket-rel is-debt">
-                        {owesTo.map((o) => `بدهکار ${formatMoney(o.amount, false)} ${unitLabel} به ${o.name}`).join(' | ')}
-                      </small>
-                    ) : null}
-                    {uncov > 0 ? (
-                      <small className="acd-pocket-rel is-debt">
-                        کسری بدون پوشش: {formatMoney(uncov, true)}
-                      </small>
-                    ) : null}
-                    {owedBy.length > 0 ? (
-                      <small className="acd-pocket-rel is-credit">
-                        {owedBy.map((o) => `طلبکار ${formatMoney(o.amount, false)} ${unitLabel} از ${o.name}`).join(' | ')}
-                      </small>
-                    ) : null}
-                  </span>
-                  <span className={`acd-pocket-bal${bal > 0 ? ' is-pos' : entry && entry.totalOwed > 0 ? ' is-zero-debt' : ''}`}>
-                    <span className="tabular-nums">{formatMoney(bal, false)}</span>
-                    <small>{unitLabel}</small>
-                  </span>
-                </button>
-              )
-
-              if (p.isMain) {
-                return <div key={p.id} className="acd-group-row">{pocketRow}</div>
-              }
-
-              return (
-                <div key={p.id} className="acd-group-row">
-                  <SwipeRow
-                    onEdit={() => {
-                      setEditingPocket(p)
-                      setPocketFormOpen(true)
-                    }}
-                    onDelete={() => {
-                      void showConfirm({
-                        title: 'حذف جیب',
-                        message: `آیا از حذف جیب «${p.name}» اطمینان دارید؟ تراکنش‌های مرتبط به جیب اصلی نسبت داده می‌شوند.`,
-                        confirmLabel: 'حذف جیب',
-                        tone: 'danger',
-                      }).then((ok) => {
-                        if (!ok) return
-                        void deletePocket(p.id)
-                        notifyUser(`جیب «${p.name}» با موفقیت حذف شد`)
-                      })
-                    }}
-                  >
-                    {pocketRow}
-                  </SwipeRow>
-                </div>
-              )
-            })}
-            {pocketLedger && pocketLedger.obligations.length > 0 ? (
-              <div className="acd-pocket-summary-note">
-                جمع موجودی نمایشی جیب‌ها برابر موجودی واقعی حساب ({formatMoney(account.balance, true)}) است.
+          <button
+            type="button"
+            className="acd-pocket-empty is-clickable acd-pocket-trigger"
+            onClick={() => setPocketsDashboardOpen(true)}
+          >
+            <div className="acd-pocket-empty-ico is-dashboard" aria-hidden="true">
+              <AppIcon name="pieChart" size={18} strokeWidth={2.1} />
+            </div>
+            <div className="acd-pocket-trigger-body">
+              <div className="acd-pocket-trigger-title-row">
+                <span className="acd-pocket-compact-label">مشاهده وضعیت جیب‌ها</span>
+                <span className="acd-section-count">{toFaDigits(accountPockets.length)} جیب</span>
               </div>
-            ) : null}
-          </div>
+              <span
+                className={`acd-pocket-trigger-sub${
+                  pocketLedger && pocketLedger.obligations.length > 0 ? ' is-warn' : ''
+                }`}
+              >
+                {pocketLedger && pocketLedger.obligations.length > 0
+                  ? `${toFaDigits(pocketLedger.obligations.length)} تعهد داخلی فعال · مشاهده داشبورد`
+                  : 'داشبورد، توزیع موجودی و انتقال بین جیب‌ها'}
+              </span>
+            </div>
+            <span className="qe-row-chev" aria-hidden="true">‹</span>
+          </button>
         )}
       </section>
 
@@ -683,6 +632,205 @@ export function AccountDetailPage({
           </div>
         )}
       </section>
+
+      {pocketsDashboardOpen && accountPockets.length > 1 ? (
+        <WindowPopup
+          isOpen
+          onClose={() => setPocketsDashboardOpen(false)}
+          title="داشبورد جیب‌ها"
+          subtitle={`${account.name} · ${toFaDigits(accountPockets.length)} جیب`}
+          iconNode={<AppIcon name="wallet" size={18} />}
+          windowId={`pockets-dashboard-${account.id}`}
+          defaultWidth={560}
+          defaultHeight={620}
+        >
+          <div className="acd-pk-dash">
+            <div className="acd-pk-kpis">
+              <div className="acd-pk-kpi">
+                <span className="acd-pk-kpi-label">موجودی کل حساب</span>
+                <strong className="acd-pk-kpi-val tabular-nums">
+                  {formatMoney(account.balance, false)}
+                  <small> {unitLabel}</small>
+                </strong>
+              </div>
+              <div className="acd-pk-kpi">
+                <span className="acd-pk-kpi-label">جیب‌های شخصی</span>
+                <strong className="acd-pk-kpi-val is-own tabular-nums">
+                  {formatMoney(pocketSummary.ownTotal, false)}
+                  <small> {unitLabel}</small>
+                </strong>
+              </div>
+              <div className="acd-pk-kpi">
+                <span className="acd-pk-kpi-label">جیب‌های امانی</span>
+                <strong className="acd-pk-kpi-val is-trust tabular-nums">
+                  {formatMoney(pocketSummary.trustTotal, false)}
+                  <small> {unitLabel}</small>
+                </strong>
+              </div>
+            </div>
+
+            {pocketSummary.segments.length > 0 ? (
+              <div className="acd-pk-dist">
+                <div className="acd-pk-dist-bar" role="img" aria-label="توزیع موجودی بین جیب‌ها">
+                  {pocketSummary.segments.map((seg) => (
+                    <span
+                      key={seg.id}
+                      className="acd-pk-dist-seg"
+                      style={{
+                        width: `${Math.max((seg.amount / pocketSummary.posTotal) * 100, 2)}%`,
+                        background: seg.color,
+                      }}
+                      title={`${seg.name}: ${toFaDigits(seg.pct)}٪`}
+                    />
+                  ))}
+                </div>
+                <div className="acd-pk-dist-legend">
+                  {pocketSummary.segments.map((seg) => (
+                    <span key={seg.id} className="acd-pk-legend-item">
+                      <span className="acd-pk-legend-dot" style={{ background: seg.color }} />
+                      <span className="acd-pk-legend-name">{seg.name}</span>
+                      <span className="acd-pk-legend-pct tabular-nums">{toFaDigits(seg.pct)}٪</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {!disabled ? (
+              <div className="acd-pk-actions">
+                <button
+                  type="button"
+                  className="acd-pk-action-btn is-primary"
+                  onClick={() => {
+                    setPocketsDashboardOpen(false)
+                    setPocketTransferOpen(true)
+                  }}
+                >
+                  <AppIcon name="swap" size={16} />
+                  <span>انتقال بین جیب‌ها</span>
+                </button>
+                <button
+                  type="button"
+                  className="acd-pk-action-btn"
+                  onClick={() => {
+                    setPocketsDashboardOpen(false)
+                    setEditingPocket(undefined)
+                    setPocketFormOpen(true)
+                  }}
+                >
+                  <AppIcon name="plus" size={16} />
+                  <span>جیب جدید</span>
+                </button>
+              </div>
+            ) : null}
+
+            <div className="acd-group-card">
+              {pocketSummary.ordered.map((p) => {
+                const entry = pocketLedger?.entries[p.id]
+                const bal = entry?.displayBalance ?? 0
+                const owesTo = entry?.owesTo ?? []
+                const owedBy = entry?.owedBy ?? []
+                const uncov = entry?.uncoveredShortfall ?? 0
+                const baseSub = p.isMain
+                  ? 'اصلی'
+                  : p.isOwn
+                    ? 'شخصی'
+                    : 'امانی'
+                const linkedLabel = p.linkedDebtId
+                  ? p.linkedDebtRole === 'borrowed'
+                    ? 'متصل به بدهی'
+                    : p.linkedDebtRole === 'lent'
+                      ? 'متصل به طلب'
+                      : 'متصل به تعهدات'
+                  : null
+                const pocketRow = (
+                  <button
+                    type="button"
+                    className="acd-pocket-row"
+                    onClick={() => {
+                      setPocketsDashboardOpen(false)
+                      navigate(`/accounts/${account.id}/pockets/${p.id}`)
+                    }}
+                  >
+                    <span
+                      className={`acd-pocket-ico${p.isMain ? ' is-main' : !p.isOwn ? ' is-trust' : ''}`}
+                      aria-hidden="true"
+                    >
+                      {p.isMain ? 'اص' : p.isOwn ? 'ج' : 'ام'}
+                    </span>
+                    <span className="acd-pocket-info">
+                      <strong>{p.name}</strong>
+                      <small className="acd-pocket-meta">
+                        <span>{baseSub}</span>
+                        {linkedLabel ? (
+                          <>
+                            <span aria-hidden="true"> | </span>
+                            <span className="pk-inline-linked">{linkedLabel}</span>
+                          </>
+                        ) : null}
+                      </small>
+                      {owesTo.length > 0 ? (
+                        <small className="acd-pocket-rel is-debt">
+                          {owesTo.map((o) => `بدهکار ${formatMoney(o.amount, false)} ${unitLabel} به ${o.name}`).join(' | ')}
+                        </small>
+                      ) : null}
+                      {uncov > 0 ? (
+                        <small className="acd-pocket-rel is-debt">
+                          کسری بدون پوشش: {formatMoney(uncov, true)}
+                        </small>
+                      ) : null}
+                      {owedBy.length > 0 ? (
+                        <small className="acd-pocket-rel is-credit">
+                          {owedBy.map((o) => `طلبکار ${formatMoney(o.amount, false)} ${unitLabel} از ${o.name}`).join(' | ')}
+                        </small>
+                      ) : null}
+                    </span>
+                    <span className={`acd-pocket-bal${bal > 0 ? ' is-pos' : entry && entry.totalOwed > 0 ? ' is-zero-debt' : ''}`}>
+                      <span className="tabular-nums">{formatMoney(bal, false)}</span>
+                      <small>{unitLabel}</small>
+                    </span>
+                  </button>
+                )
+
+                if (p.isMain) {
+                  return <div key={p.id} className="acd-group-row">{pocketRow}</div>
+                }
+
+                return (
+                  <div key={p.id} className="acd-group-row">
+                    <SwipeRow
+                      onEdit={() => {
+                        setPocketsDashboardOpen(false)
+                        setEditingPocket(p)
+                        setPocketFormOpen(true)
+                      }}
+                      onDelete={() => {
+                        void showConfirm({
+                          title: 'حذف جیب',
+                          message: `آیا از حذف جیب «${p.name}» اطمینان دارید؟ تراکنش‌های مرتبط به جیب اصلی نسبت داده می‌شوند.`,
+                          confirmLabel: 'حذف جیب',
+                          tone: 'danger',
+                        }).then((ok) => {
+                          if (!ok) return
+                          void deletePocket(p.id)
+                          notifyUser(`جیب «${p.name}» با موفقیت حذف شد`)
+                        })
+                      }}
+                    >
+                      {pocketRow}
+                    </SwipeRow>
+                  </div>
+                )
+              })}
+              {pocketLedger && pocketLedger.obligations.length > 0 ? (
+                <div className="acd-pocket-summary-note">
+                  جمع موجودی نمایشی جیب‌ها برابر موجودی واقعی حساب ({formatMoney(account.balance, true)}) است.
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </WindowPopup>
+      ) : null}
 
       {pocketFormOpen ? (
         <PocketFormSheet

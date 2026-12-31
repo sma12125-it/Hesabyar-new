@@ -639,8 +639,23 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                   }}
                 >
                   <div>آخرین همگام‌سازی: <strong style={{ color: 'var(--hy-text)' }}>{formatSyncTime(syncStatus.lastSyncAt)}</strong></div>
-                  <div>وضعیت میرور سرور: <strong style={{ color: syncStatus.mirrorOk === false ? '#ef4444' : 'var(--hy-text)' }}>{syncStatus.mirrorOk === true ? 'همگام' : syncStatus.mirrorOk === false ? 'خطا در میرور' : 'در انتظار'}</strong>{syncStatus.lastMirrorAt ? ` (${formatSyncTime(syncStatus.lastMirrorAt)})` : ''}</div>
-                  {syncStatus.lastError ? (
+                  <div>
+                    وضعیت ابر (Supabase):{' '}
+                    <strong style={{ color: syncStatus.supabaseOk === false ? '#ef4444' : syncStatus.supabaseOk ? '#10b981' : 'var(--hy-text)' }}>
+                      {syncStatus.supabaseOk === true ? 'همگام' : syncStatus.supabaseOk === false ? 'خطا' : 'در انتظار'}
+                    </strong>
+                  </div>
+                  <div>
+                    وضعیت میرور سرور:{' '}
+                    <strong style={{ color: syncStatus.mirrorOk === false ? '#ef4444' : syncStatus.mirrorOk ? '#10b981' : 'var(--hy-text)' }}>
+                      {syncStatus.mirrorOk === true ? 'همگام' : syncStatus.mirrorOk === false ? 'خطا در میرور' : 'در انتظار'}
+                    </strong>
+                    {syncStatus.lastMirrorAt ? ` (${formatSyncTime(syncStatus.lastMirrorAt)})` : ''}
+                  </div>
+                  {syncStatus.mirrorError ? (
+                    <div style={{ color: '#ef4444', marginTop: 4 }}>{syncStatus.mirrorError}</div>
+                  ) : null}
+                  {syncStatus.lastError && syncStatus.lastError !== syncStatus.mirrorError ? (
                     <div style={{ color: '#ef4444', marginTop: 4 }}>{syncStatus.lastError}</div>
                   ) : null}
                 </div>

@@ -1925,19 +1925,40 @@ apiRouter.post('/tsetmc/batch-quotes', async (req: Request, res: Response): Prom
 // ============================================================================
 // CLOUD SYNC & SNAPSHOT RESILIENCE API
 // ============================================================================
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync, writeFileSync, renameSync, unlinkSync, mkdirSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
 
-const SNAPSHOTS_DIR = join(process.cwd(), 'data', 'snapshots')
+const SNAPSHOTS_DIR = resolve(process.cwd(), 'data', 'snapshots')
+
+function ensureSnapshotsDir(): void {
+  if (!existsSync(SNAPSHOTS_DIR)) {
+    mkdirSync(SNAPSHOTS_DIR, { recursive: true })
+  }
+}
 
 function getSnapshotFilePath(userId: string): string {
-  try {
-    if (!existsSync(SNAPSHOTS_DIR)) {
-      mkdirSync(SNAPSHOTS_DIR, { recursive: true })
-    }
-  } catch {}
+  ensureSnapshotsDir()
   const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, '_') || 'default'
-  return join(SNAPSHOTS_DIR, `${safeId}.json`)
+  const filePath = resolve(SNAPSHOTS_DIR, `${safeId}.json`)
+  if (!filePath.startsWith(SNAPSHOTS_DIR + sep)) {
+    throw new Error('مسیر فایل اسنپ‌شات نامعتبر است')
+  }
+  return filePath
+}
+
+function writeSnapshotAtomic(filePath: string, payload: unknown): void {
+  const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`
+  try {
+    writeFileSync(tempPath, JSON.stringify(payload), 'utf8')
+    renameSync(tempPath, filePath)
+  } catch (err) {
+    try {
+      if (existsSync(tempPath)) unlinkSync(tempPath)
+    } catch {
+      // ignore cleanup error
+    }
+    throw err
+  }
 }
 
 const snapshotAuthCache = new Map<string, { userId: string; until: number }>()
@@ -1948,10 +1969,14 @@ const snapshotAuthCache = new Map<string, { userId: string; until: number }>()
  */
 const SUPABASE_URL_ALLOWLIST = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i
 
-async function snapshotUser(req: Request): Promise<string | null> {
+type SnapshotAuthResult =
+  | { ok: true; userId: string }
+  | { ok: false; status: 401 | 503; error: string }
+
+async function resolveSnapshotUser(req: Request): Promise<SnapshotAuthResult> {
   const header = String(req.headers.authorization || '')
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
-  if (!token) return null
+  if (!token) return { ok: false, status: 401, error: 'ورود لازم است' }
 
   const defaultUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://yiluruldxtgfuxqwosri.supabase.co').replace(/\/$/, '')
   const defaultKey =
@@ -1965,20 +1990,30 @@ async function snapshotUser(req: Request): Promise<string | null> {
 
   const cacheKey = `${SUPABASE_URL}::${token}`
   const cached = snapshotAuthCache.get(cacheKey)
-  if (cached && cached.until > Date.now()) return cached.userId
+  if (cached && cached.until > Date.now()) return { ok: true, userId: cached.userId }
 
   try {
     const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
       headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000),
     })
-    if (!res.ok) return null
+    if (res.status === 401 || res.status === 403) {
+      snapshotAuthCache.delete(cacheKey)
+      return { ok: false, status: 401, error: 'نشست ابری منقضی شده است؛ لطفاً دوباره وارد حساب ابری شوید.' }
+    }
+    if (!res.ok) {
+      return { ok: false, status: 503, error: 'بررسی هویت با سرور ابر موقتاً در دسترس نیست.' }
+    }
     const user = (await res.json()) as { id?: string }
-    if (!user?.id || !/^[a-zA-Z0-9-]+$/.test(user.id)) return null
+    if (!user?.id || !/^[a-zA-Z0-9-]+$/.test(user.id)) {
+      return { ok: false, status: 401, error: 'شناسه کاربر ابری معتبر نیست.' }
+    }
     snapshotAuthCache.set(cacheKey, { userId: user.id, until: Date.now() + 60_000 })
     if (snapshotAuthCache.size > 1000) snapshotAuthCache.clear()
-    return user.id
-  } catch {
-    return null
+    return { ok: true, userId: user.id }
+  } catch (err) {
+    console.error('[Snapshot] Auth verification failed:', err instanceof Error ? err.message : 'network error')
+    return { ok: false, status: 503, error: 'ارتباط سرور با سرویس احراز هویت برقرار نشد.' }
   }
 }
 
@@ -1988,46 +2023,52 @@ async function snapshotUser(req: Request): Promise<string | null> {
  */
 apiRouter.get('/sync/snapshot', async (req: Request, res: Response): Promise<void> => {
   try {
-    const userId = await snapshotUser(req)
-    if (!userId) {
-      res.status(401).json({ success: false, error: 'ورود لازم است' })
+    const auth = await resolveSnapshotUser(req)
+    if (!auth.ok) {
+      res.status(auth.status).json({ success: false, error: auth.error })
       return
     }
-    const path = getSnapshotFilePath(userId)
-    if (existsSync(path)) {
-      const parsed = JSON.parse(readFileSync(path, 'utf8')) as { updatedAt?: number; data?: unknown; userId?: string }
-      if (parsed && parsed.data && (!parsed.userId || parsed.userId === userId)) {
-        res.json({ success: true, updatedAt: Number(parsed.updatedAt) || 0, data: parsed.data })
-        return
+    const filePath = getSnapshotFilePath(auth.userId)
+    if (existsSync(filePath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as { updatedAt?: number; data?: unknown; userId?: string }
+        if (parsed && parsed.data && typeof parsed.data === 'object' && (!parsed.userId || parsed.userId === auth.userId)) {
+          res.json({ success: true, updatedAt: Number(parsed.updatedAt) || 0, data: parsed.data })
+          return
+        }
+      } catch (parseErr) {
+        console.error('[Snapshot] Corrupt snapshot ignored:', parseErr instanceof Error ? parseErr.message : 'parse error')
       }
     }
     res.json({ success: true, data: null, updatedAt: 0 })
-  } catch {
+  } catch (err) {
+    console.error('[Snapshot] GET failed:', err instanceof Error ? err.message : 'unknown error')
     res.status(500).json({ success: false, error: 'خطا در خواندن اسنپ‌شات ابری سرور' })
   }
 })
 
 /**
  * POST /api/v1/sync/snapshot
- * Save the signed-in user's snapshot. The client always sends a merged copy.
+ * Save the signed-in user's snapshot atomically. The client always sends a merged copy.
  */
 apiRouter.post('/sync/snapshot', async (req: Request, res: Response): Promise<void> => {
   try {
-    const userId = await snapshotUser(req)
-    if (!userId) {
-      res.status(401).json({ success: false, error: 'ورود لازم است' })
+    const auth = await resolveSnapshotUser(req)
+    if (!auth.ok) {
+      res.status(auth.status).json({ success: false, error: auth.error })
       return
     }
-    const data = req.body?.data || req.body?.payload || null
-    if (!data) {
-      res.status(400).json({ success: false, error: 'اطلاعات داده (data) الزامی است' })
+    const data = req.body?.data ?? req.body?.payload ?? null
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      res.status(400).json({ success: false, error: 'اطلاعات داده (data) نامعتبر است' })
       return
     }
     // Server clock, not the device clock.
     const updatedAt = Date.now()
-    writeFileSync(getSnapshotFilePath(userId), JSON.stringify({ userId, updatedAt, data }), 'utf8')
+    writeSnapshotAtomic(getSnapshotFilePath(auth.userId), { userId: auth.userId, updatedAt, data })
     res.json({ success: true, updatedAt })
-  } catch {
+  } catch (err) {
+    console.error('[Snapshot] POST failed:', err instanceof Error ? err.message : 'unknown error')
     res.status(500).json({ success: false, error: 'خطا در ذخیره‌سازی اسنپ‌شات روی سرور' })
   }
 })
