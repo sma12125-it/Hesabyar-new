@@ -757,3 +757,374 @@ export async function resetSupabasePasswordAsAdmin(
     return { ok: false, status: 502, error: 'خطای شبکه هنگام تغییر رمز عبور ابری.' }
   }
 }
+
+/* ═══════════════ Online Account Deletion (Admin Email Link Confirmation) ═══════════════ */
+
+const DELETE_TOKEN_TTL_MS = 30 * 60 * 1000 // 30 minutes
+const DELETE_COOLDOWN_MS = 60 * 1000 // 60 seconds
+const deleteCooldownByUser = new Map<string, number>()
+
+interface DeleteTokenClaims {
+  purpose: 'delete_account'
+  userId: string
+  email: string
+  exp: number
+  nonce: string
+}
+
+function getSupabaseServerConfig() {
+  const supabaseUrl = (
+    process.env.SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    'https://yiluruldxtgfuxqwosri.supabase.co'
+  )
+    .trim()
+    .replace(/\/$/, '')
+  const anonKey = (
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    'sb_publishable_tHV7NoCAC-3czs4yMG1Z7Q_bg05S1MI'
+  ).trim()
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()
+  return { supabaseUrl, anonKey, serviceKey }
+}
+
+function signDeleteToken(claims: DeleteTokenClaims): string {
+  const payloadB64 = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url')
+  const sig = crypto.createHmac('sha256', OTP_HMAC_SECRET).update(payloadB64).digest('base64url')
+  return `${payloadB64}.${sig}`
+}
+
+function parseDeleteToken(rawToken: string): DeleteTokenClaims | null {
+  cleanupExpired()
+  const parts = rawToken.trim().split('.')
+  if (parts.length !== 2) return null
+  const [payloadB64, sigB64] = parts
+  if (!payloadB64 || !sigB64) return null
+
+  const expectedSig = crypto.createHmac('sha256', OTP_HMAC_SECRET).update(payloadB64).digest('base64url')
+  const a = Buffer.from(sigB64, 'utf8')
+  const b = Buffer.from(expectedSig, 'utf8')
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null
+
+  try {
+    const claims = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as DeleteTokenClaims
+    if (!claims || claims.purpose !== 'delete_account') return null
+    if (!claims.userId || !claims.email || !claims.nonce) return null
+    if (typeof claims.exp !== 'number' || claims.exp < Date.now()) return null
+    if (usedNonces.has(`del:${claims.nonce}`)) return null
+    return claims
+  } catch {
+    return null
+  }
+}
+
+function sanitizeOrigin(rawOrigin?: string): string {
+  const fallback = (process.env.APP_URL || 'https://ais-pre-kqmjs4o3eys5du6mculhbf-600290647915.us-west2.run.app').trim()
+  const candidate = (rawOrigin || '').trim()
+  try {
+    const u = new URL(candidate)
+    if (u.protocol === 'https:' || u.protocol === 'http:') {
+      return u.origin
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    return new URL(fallback).origin
+  } catch {
+    return 'https://sma12125-it.github.io'
+  }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+async function deliverAccountDeletionEmail(to: string, confirmUrl: string): Promise<void> {
+  const subject = 'تأیید حذف دائمی حساب کاربری حساب‌یار'
+  const safeEmail = escapeHtml(to)
+  const safeUrl = escapeHtml(confirmUrl)
+  const textBody = [
+    'سلام کاربر گرامی حساب‌یار،',
+    '',
+    `درخواست حذف دائمی حساب کاربری مرتبط با ایمیل ${to} ثبت شده است.`,
+    'اگر شما این درخواست را ثبت کرده‌اید، برای تأیید نهایی و حذف کامل حساب و اطلاعات خود، روی لینک زیر بزنید:',
+    '',
+    confirmUrl,
+    '',
+    'توجه مهم: این عملیات غیرقابل بازگشت است و پس از تأیید، تمام اطلاعات ابری شما حذف خواهند شد.',
+    'این لینک فقط تا ۳۰ دقیقه معتبر و یک‌بارمصرف است.',
+    'اگر این درخواست توسط شما ثبت نشده است، این ایمیل را نادیده بگیرید؛ حساب شما هیچ تغییری نخواهد کرد.',
+    '',
+    'با احترام،',
+    'تیم پشتیبانی حساب‌یار',
+    SUPPORT_SENDER_EMAIL,
+  ].join('\n')
+
+  const htmlBody = `<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:24px 12px;background:#eef3f7;font-family:Tahoma,Arial,sans-serif;color:#0f172a;direction:rtl;text-align:right">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:500px;margin:0 auto;background:#ffffff;border-radius:20px;border:1px solid #dce5ec;overflow:hidden">
+    <tr>
+      <td style="background:linear-gradient(155deg,#b91c1c,#7f1d1d);padding:26px 28px;color:#ffffff">
+        <div style="font-size:22px;font-weight:800">حساب‌یار</div>
+        <div style="font-size:13px;opacity:.92;margin-top:6px">تأیید حذف دائمی حساب کاربری</div>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:28px">
+        <p style="margin:0 0 12px;font-size:15px;font-weight:700;color:#0f172a">سلام کاربر گرامی،</p>
+        <p style="margin:0 0 18px;font-size:13.5px;line-height:1.9;color:#334155">
+          درخواست حذف دائمی حساب کاربری با ایمیل <strong dir="ltr">${safeEmail}</strong> در <strong>حساب‌یار</strong> ثبت شده است.
+          اگر این درخواست توسط شما انجام شده است، برای تأیید نهایی روی دکمه زیر کلیک کنید:
+        </p>
+        <div style="text-align:center;margin:24px 0">
+          <a href="${safeUrl}" style="display:inline-block;background:#dc2626;color:#ffffff;text-decoration:none;font-size:14px;font-weight:800;padding:13px 28px;border-radius:14px">
+            تأیید و حذف دائمی حساب کاربری
+          </a>
+        </div>
+        <p style="margin:0 0 14px;font-size:11.5px;color:#64748b;line-height:1.8;word-break:break-all">
+          در صورت باز نشدن دکمه، این لینک را در مرورگر خود کپی کنید:<br />
+          <a href="${safeUrl}" dir="ltr" style="color:#0e4f58">${safeUrl}</a>
+        </p>
+        <div style="margin-top:16px;padding:12px 14px;background:#fef2f2;border:1px solid #fecaca;border-radius:12px;font-size:12px;line-height:1.8;color:#991b1b">
+          <strong>هشدار:</strong> پس از تأیید نهایی، حساب کاربری و تمام اطلاعات ذخیره‌شدهٔ شما روی دیتابیس آنلاین به‌طور دائمی حذف می‌شوند و امکان بازیابی وجود نخواهد داشت. این لینک تا <strong>۳۰ دقیقه</strong> معتبر است.
+        </div>
+        <p style="margin:16px 0 0;font-size:12px;color:#475569;line-height:1.8">
+          اگر این درخواست از طرف شما نبوده است، این پیام را نادیده بگیرید؛ حساب کاربری شما ایمن خواهد ماند.
+        </p>
+        <hr style="border:none;border-top:1px solid #e2e8f0;margin:22px 0 16px" />
+        <p style="margin:0;font-size:11.5px;color:#64748b;line-height:1.8">
+          ارسال‌شده از ایمیل رسمی ادمین حساب‌یار:<br />
+          <a href="mailto:${SUPPORT_SENDER_EMAIL}" dir="ltr" style="color:#0e4f58;font-weight:700;text-decoration:none">${SUPPORT_SENDER_EMAIL}</a>
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
+
+  await sendSmtpEmail(to, subject, htmlBody, textBody)
+}
+
+export async function issueAccountDeletionLink(input: {
+  accessToken: string
+  appOrigin?: string
+}): Promise<
+  | { ok: true; maskedEmail: string; expiresInSec: number; senderEmail: string }
+  | { ok: false; status: number; code: string; error: string }
+> {
+  const { supabaseUrl, anonKey, serviceKey } = getSupabaseServerConfig()
+  const delivery = checkDeliveryStatus()
+
+  if (!delivery.emailConfigured) {
+    return {
+      ok: false,
+      status: 503,
+      code: 'EMAIL_NOT_CONFIGURED',
+      error: `سرویس ارسال ایمیل ادمین (${SUPPORT_SENDER_EMAIL}) روی سرور تنظیم نشده است.`,
+    }
+  }
+  if (!serviceKey) {
+    return {
+      ok: false,
+      status: 503,
+      code: 'CLOUD_ADMIN_NOT_CONFIGURED',
+      error: 'حذف دائمی حساب از دیتابیس آنلاین نیازمند تنظیم SUPABASE_SERVICE_ROLE_KEY روی سرور است.',
+    }
+  }
+
+  let userId = ''
+  let email = ''
+  try {
+    const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${input.accessToken}`,
+      },
+    })
+    if (!userRes.ok) {
+      return {
+        ok: false,
+        status: 401,
+        code: 'UNAUTHORIZED',
+        error: 'نشست کاربری معتبر نیست. لطفاً دوباره وارد حساب خود شوید.',
+      }
+    }
+    const userJson = (await userRes.json()) as { id?: string; email?: string }
+    userId = typeof userJson.id === 'string' ? userJson.id : ''
+    email = typeof userJson.email === 'string' ? userJson.email.trim().toLowerCase() : ''
+  } catch {
+    return {
+      ok: false,
+      status: 502,
+      code: 'AUTH_LOOKUP_FAILED',
+      error: 'ارتباط با سرویس احراز هویت برقرار نشد.',
+    }
+  }
+
+  if (!userId || !email) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'MISSING_EMAIL',
+      error: 'برای ارسال لینک تأیید حذف، ایمیل معتبر برای این حساب ثبت نشده است.',
+    }
+  }
+
+  const now = Date.now()
+  const cooldownUntil = deleteCooldownByUser.get(userId) ?? 0
+  if (cooldownUntil > now) {
+    const waitSec = Math.ceil((cooldownUntil - now) / 1000)
+    return {
+      ok: false,
+      status: 429,
+      code: 'COOLDOWN',
+      error: `لینک تأیید به‌تازگی ارسال شده است. لطفاً ${waitSec} ثانیه دیگر دوباره تلاش کنید.`,
+    }
+  }
+
+  const nonce = crypto.randomBytes(16).toString('hex')
+  const token = signDeleteToken({
+    purpose: 'delete_account',
+    userId,
+    email,
+    exp: now + DELETE_TOKEN_TTL_MS,
+    nonce,
+  })
+  const origin = sanitizeOrigin(input.appOrigin)
+  const confirmUrl = `${origin}/?deleteAccountToken=${encodeURIComponent(token)}`
+
+  try {
+    await deliverAccountDeletionEmail(email, confirmUrl)
+    deleteCooldownByUser.set(userId, now + DELETE_COOLDOWN_MS)
+    return {
+      ok: true,
+      maskedEmail: maskDestination('email', email),
+      expiresInSec: Math.round(DELETE_TOKEN_TTL_MS / 1000),
+      senderEmail: delivery.senderEmail,
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      code: 'EMAIL_SEND_FAILED',
+      error: err instanceof Error ? err.message : 'ارسال ایمیل تأیید حذف حساب ناموفق بود.',
+    }
+  }
+}
+
+export function inspectAccountDeletionToken(rawToken: string):
+  | { ok: true; email: string; expiresAt: number }
+  | { ok: false; status: number; code: string; error: string } {
+  const claims = parseDeleteToken(rawToken)
+  if (!claims) {
+    return {
+      ok: false,
+      status: 401,
+      code: 'INVALID_OR_EXPIRED',
+      error: 'لینک تأیید حذف حساب نامعتبر، منقضی‌شده یا قبلاً استفاده شده است.',
+    }
+  }
+  return {
+    ok: true,
+    email: claims.email,
+    expiresAt: claims.exp,
+  }
+}
+
+export async function confirmAccountDeletionWithToken(
+  rawToken: string,
+  onDeleteLocalMirror?: (userId: string) => void,
+): Promise<
+  | { ok: true; userId: string; email: string }
+  | { ok: false; status: number; code: string; error: string }
+> {
+  const claims = parseDeleteToken(rawToken)
+  if (!claims) {
+    return {
+      ok: false,
+      status: 401,
+      code: 'INVALID_OR_EXPIRED',
+      error: 'لینک تأیید حذف حساب نامعتبر، منقضی‌شده یا قبلاً استفاده شده است.',
+    }
+  }
+
+  const { supabaseUrl, serviceKey } = getSupabaseServerConfig()
+  if (!serviceKey) {
+    return {
+      ok: false,
+      status: 503,
+      code: 'CLOUD_ADMIN_NOT_CONFIGURED',
+      error: 'حذف دائمی حساب از دیتابیس آنلاین نیازمند تنظیم SUPABASE_SERVICE_ROLE_KEY روی سرور است.',
+    }
+  }
+
+  const adminHeaders = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+  }
+
+  try {
+    // 1. Delete cloud snapshot & profile rows (best-effort if table/row doesn't exist)
+    await fetch(`${supabaseUrl}/rest/v1/snapshots?user_id=eq.${encodeURIComponent(claims.userId)}`, {
+      method: 'DELETE',
+      headers: adminHeaders,
+    }).catch(() => undefined)
+
+    await fetch(`${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(claims.userId)}`, {
+      method: 'DELETE',
+      headers: adminHeaders,
+    }).catch(() => undefined)
+
+    // 2. Delete Supabase Auth user permanently
+    const delRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(claims.userId)}`, {
+      method: 'DELETE',
+      headers: adminHeaders,
+    })
+
+    if (!delRes.ok && delRes.status !== 404) {
+      return {
+        ok: false,
+        status: 502,
+        code: 'DELETE_USER_FAILED',
+        error: 'حذف حساب کاربری از دیتابیس آنلاین انجام نشد. لطفاً دوباره تلاش کنید.',
+      }
+    }
+
+    // 3. Burn token nonce so it cannot be reused
+    usedNonces.set(`del:${claims.nonce}`, claims.exp)
+
+    // 4. Delete server mirror snapshot if present
+    try {
+      onDeleteLocalMirror?.(claims.userId)
+    } catch {
+      // mirror cleanup must not undo confirmed deletion
+    }
+
+    return {
+      ok: true,
+      userId: claims.userId,
+      email: claims.email,
+    }
+  } catch {
+    return {
+      ok: false,
+      status: 502,
+      code: 'NETWORK_ERROR',
+      error: 'خطای ارتباط با دیتابیس آنلاین هنگام حذف حساب کاربری.',
+    }
+  }
+}
+

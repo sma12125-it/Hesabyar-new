@@ -21,6 +21,7 @@ import {
 import * as db from '../db/db'
 import { demoDataset } from '../db/seed'
 import { enablePageGuides } from '../lib/pageGuides'
+import { takeAccountDeletedNotice } from '../lib/accountDelete'
 import {
   activeUnlockMethods,
   checkPattern,
@@ -184,7 +185,7 @@ export function AuthGate({
   const [error, setError] = useState<string | null>(
     recovery?.error ? 'لینک بازیابی منقضی شده است. از روش‌های بازیابی زیر استفاده کنید.' : null,
   )
-  const [info, setInfo] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(() => takeAccountDeletedNotice())
   const [busy, setBusy] = useState(false)
 
   // OTP signup & reset state

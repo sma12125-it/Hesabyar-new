@@ -60,10 +60,11 @@ import {
 } from '../lib/business/hesabyarBusiness'
 import type { ChequeDirection, ChequeStatus, CurrencyUnit, DebtLoanDirection, DebtLoanStatus } from '../types'
 import { requireAuth, verifySupabaseDongAccess } from './auth'
-import { authRouter } from './authRouter'
+import { authRouter, setMirrorSnapshotDeleter } from './authRouter'
 import { loadUserData, saveUserData } from './storage'
 
 export const apiRouter = Router()
+setMirrorSnapshotDeleter((userId) => deleteSnapshotFileForUser(userId))
 
 // Public OTP email/SMS delivery, verification, and password reset endpoints
 apiRouter.use('/auth', authRouter)
@@ -1944,6 +1945,19 @@ function getSnapshotFilePath(userId: string): string {
     throw new Error('مسیر فایل اسنپ‌شات نامعتبر است')
   }
   return filePath
+}
+
+export function deleteSnapshotFileForUser(userId: string): boolean {
+  try {
+    const filePath = getSnapshotFilePath(userId)
+    if (existsSync(filePath)) {
+      unlinkSync(filePath)
+      return true
+    }
+    return false
+  } catch {
+    return false
+  }
 }
 
 function writeSnapshotAtomic(filePath: string, payload: unknown): void {

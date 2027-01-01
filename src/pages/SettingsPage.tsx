@@ -4,9 +4,9 @@ import { AppPageHeader } from '../components/AppPageHeader'
 import { AppIcon, type AppIconName } from '../components/AppIcon'
 import { SegmentedControl } from '../components/SegmentedControl'
 import { SyncSheet } from '../components/SyncSheet'
+import { DeleteAccountSection } from '../components/DeleteAccountSection'
 import { SyncBackupsPanel } from '../components/SyncBackupsPanel'
 import { restorePayload, syncNow, syncReady } from '../lib/cloudSync'
-import { SupabaseConfigSheet } from '../components/SupabaseConfigSheet'
 import {
   loadLock,
   registerBiometric,
@@ -31,7 +31,6 @@ import {
   type CloudSession,
   type SyncStatusRecord,
 } from '../lib/sync'
-import { getSupabaseSettings } from '../lib/supabaseClient'
 import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
 import { SmsSettingsSection } from '../components/SmsSettingsSection'
@@ -157,7 +156,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
     }
   }
 
-  const [cloudPopup, setCloudPopup] = useState<'cloud' | 'supabase' | null>(null)
+  const [cloudPopupMode, setCloudPopupMode] = useState<'up' | 'in' | null>(null)
   const [shareCode, setShareCode] = useState('')
   const [shareError, setShareError] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
@@ -171,7 +170,6 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
   const [onlineSyncEnabled, setOnlineSyncEnabledState] = useState<boolean>(() => isOnlineSyncEnabled())
   const [syncStatus, setSyncStatus] = useState<SyncStatusRecord>(() => getLastSyncStatus())
   const [syncingNow, setSyncingNow] = useState(false)
-  const [supabaseSettings, setSupabaseSettings] = useState(() => getSupabaseSettings())
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -218,10 +216,8 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
 
   useEffect(() => {
     const onSessionChange = () => setSession(loadSession())
-    const onCfgChange = () => setSupabaseSettings(getSupabaseSettings())
     const onThemeChange = () => setCurrentThemeId(getCurrentTheme())
     window.addEventListener('hy-cloud-session', onSessionChange)
-    window.addEventListener('hy-supabase-config-changed', onCfgChange)
     window.addEventListener('hy-theme-change', onThemeChange)
 
     void checkOfflineReadiness().then((res) => {
@@ -238,7 +234,6 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
 
     return () => {
       window.removeEventListener('hy-cloud-session', onSessionChange)
-      window.removeEventListener('hy-supabase-config-changed', onCfgChange)
       window.removeEventListener('hy-theme-change', onThemeChange)
       window.removeEventListener('hy-offline-cache-updated', onCacheUpdate)
     }
@@ -550,13 +545,12 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         const handleToggleOnline = () => {
           if (!onlineSyncEnabled) {
             if (!session) {
-              notifyUser('برای فعالسازی همگام‌سازی آنلاین، ابتدا وارد حساب ابری شوید.')
-              setCloudPopup('cloud')
+              setCloudPopupMode('up')
               return
             }
             setOnlineSyncEnabled(true)
             setOnlineSyncEnabledState(true)
-            notifyUser('همگام‌سازی آنلاین و میرور فعال شد')
+            notifyUser('همگام‌سازی آنلاین فعال شد')
             setSyncingNow(true)
             void syncNow({ force: true })
               .catch((err) => notifyUser(err instanceof Error ? err.message : 'همگام‌سازی ناموفق بود'))
@@ -569,7 +563,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
         }
         const handleSyncNow = async () => {
           if (!session) {
-            setCloudPopup('cloud')
+            setCloudPopupMode('up')
             return
           }
           setSyncingNow(true)
@@ -580,9 +574,9 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
             }
             const res = await syncNow({ force: true })
             if (res.status === 'blocked') {
-              notifyUser('نسخهٔ ابر اختلاف زیادی داشت؛ از پشتیبان‌گیری بررسی کنید.')
+              notifyUser('نسخه آنلاین اختلاف زیادی داشت؛ از پشتیبان‌گیری بررسی کنید.')
             } else {
-              notifyUser(res.status === 'synced' ? 'همگام‌سازی و میرور با موفقیت انجام شد' : 'همه‌چیز به‌روز است')
+              notifyUser(res.status === 'synced' ? 'همگام‌سازی آنلاین با موفقیت انجام شد' : 'همه‌چیز به‌روز است')
             }
           } catch (err) {
             notifyUser(err instanceof Error ? err.message : 'خطا در همگام‌سازی ابری')
@@ -595,8 +589,8 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
           <div className="settings-sub-screen">
             <SettingsSubHeader
               icon="cloud"
-              title="همگام‌سازی ابری و دیتابیس"
-              subtitle="ذخیره‌سازی محلی، میرور آنلاین و اتصال حساب کاربری"
+              title="همگام‌سازی ابری و پشتیبان آنلاین"
+              subtitle="ذخیره‌سازی خودکار در دیتابیس آنلاین و هماهنگی بین دستگاه‌ها"
               onBack={() => setActiveSection(null)}
             />
 
@@ -604,29 +598,35 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <div className="settings-nav-icon-wrap" aria-hidden="true">
-                    {activeOnline ? '☁️' : '📱'}
+                    <AppIcon name={activeOnline ? 'cloud' : 'database'} size={18} />
                   </div>
                   <div>
-                    <strong style={{ fontSize: 14, color: 'var(--hy-text)' }}>همگام‌سازی آنلاین و میرور دیتابیس</strong>
-                    <div style={{ fontSize: 11, color: 'var(--hy-text-secondary)', marginTop: 2, lineHeight: 1.6 }}>
+                    <strong style={{ fontSize: 14, color: 'var(--hy-text)' }}>همگام‌سازی آنلاین و حساب ابری</strong>
+                    <div style={{ fontSize: 11.5, color: 'var(--hy-text-secondary)', marginTop: 2, lineHeight: 1.6 }}>
                       {activeOnline
                         ? `متصل به: ${session?.email}`
-                        : 'خاموش — هیچ اطلاعاتی به دیتابیس آنلاین ارسال نمی‌شود'}
+                        : session
+                          ? 'متوقف — تغییرات فعلاً فقط روی این دستگاه ذخیره می‌شوند'
+                          : 'خاموش — با یک کلیک حساب ابری بسازید و اطلاعات را بین دستگاه‌ها همگام کنید'}
                     </div>
                   </div>
                 </div>
                 <span className={`badge ${activeOnline ? 'ok' : 'pending'}`}>
-                  {activeOnline ? 'آنلاین' : 'محلی (آفلاین)'}
+                  {activeOnline ? 'آنلاین' : 'محلی'}
                 </span>
               </div>
 
               <button
                 type="button"
-                className={onlineSyncEnabled ? 'home-pill ghost' : 'cta-confirm'}
+                className={onlineSyncEnabled && session ? 'home-pill ghost' : 'cta-confirm'}
                 onClick={handleToggleOnline}
                 style={{ width: '100%', height: 42, justifyContent: 'center', marginTop: 4 }}
               >
-                {onlineSyncEnabled ? 'توقف همگام‌سازی آنلاین (حالت محلی)' : 'فعالسازی همگام‌سازی آنلاین'}
+                {session
+                  ? onlineSyncEnabled
+                    ? 'توقف همگام‌سازی آنلاین (حالت محلی)'
+                    : 'فعالسازی مجدد همگام‌سازی آنلاین'
+                  : 'فعالسازی حالت ابری و ساخت حساب'}
               </button>
 
               {session ? (
@@ -643,22 +643,12 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                 >
                   <div>آخرین همگام‌سازی: <strong style={{ color: 'var(--hy-text)' }}>{formatSyncTime(syncStatus.lastSyncAt)}</strong></div>
                   <div>
-                    وضعیت ابر (Supabase):{' '}
+                    وضعیت دیتابیس آنلاین:{' '}
                     <strong style={{ color: syncStatus.supabaseOk === false ? '#ef4444' : syncStatus.supabaseOk ? '#10b981' : 'var(--hy-text)' }}>
-                      {syncStatus.supabaseOk === true ? 'همگام' : syncStatus.supabaseOk === false ? 'خطا' : 'در انتظار'}
+                      {syncStatus.supabaseOk === true ? 'همگام و متصل' : syncStatus.supabaseOk === false ? 'خطا در اتصال' : 'در انتظار'}
                     </strong>
                   </div>
-                  <div>
-                    وضعیت میرور سرور:{' '}
-                    <strong style={{ color: syncStatus.mirrorOk === false ? '#ef4444' : syncStatus.mirrorOk ? '#10b981' : 'var(--hy-text)' }}>
-                      {syncStatus.mirrorOk === true ? 'همگام' : syncStatus.mirrorOk === false ? 'خطا در میرور' : 'در انتظار'}
-                    </strong>
-                    {syncStatus.lastMirrorAt ? ` (${formatSyncTime(syncStatus.lastMirrorAt)})` : ''}
-                  </div>
-                  {syncStatus.mirrorError ? (
-                    <div style={{ color: '#ef4444', marginTop: 4 }}>{syncStatus.mirrorError}</div>
-                  ) : null}
-                  {syncStatus.lastError && syncStatus.lastError !== syncStatus.mirrorError ? (
+                  {syncStatus.lastError ? (
                     <div style={{ color: '#ef4444', marginTop: 4 }}>{syncStatus.lastError}</div>
                   ) : null}
                 </div>
@@ -673,26 +663,18 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                     onClick={() => void handleSyncNow()}
                     style={{ height: 42, justifyContent: 'center' }}
                   >
-                    🔄 {syncingNow ? 'در حال همگام‌سازی و میرور…' : 'همگام‌سازی و میرور فوری'}
+                    {syncingNow ? 'در حال همگام‌سازی…' : 'همگام‌سازی فوری'}
                   </button>
                 ) : null}
 
                 <button
                   className="home-pill ghost"
                   type="button"
-                  onClick={() => setCloudPopup('cloud')}
-                  style={{ height: 42, justifyContent: 'center' }}
+                  onClick={() => setCloudPopupMode(session ? 'in' : 'in')}
+                  style={{ height: 42, justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: 8 }}
                 >
-                  👤 {session ? 'مدیریت حساب ابری و خروج' : 'ورود / اتصال حساب ابری'}
-                </button>
-
-                <button
-                  className="home-pill ghost"
-                  type="button"
-                  onClick={() => setCloudPopup('supabase')}
-                  style={{ height: 40, justifyContent: 'center' }}
-                >
-                  🗄️ {supabaseSettings.isCustom ? 'تنظیمات دیتابیس اختصاصی (شخصی)' : 'تنظیم اتصال Supabase'}
+                  <AppIcon name="user" size={16} />
+                  <span>{session ? 'مدیریت حساب ابری و خروج' : 'ورود به حساب ابری موجود'}</span>
                 </button>
               </div>
             </section>
@@ -706,11 +688,14 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                 className="home-pill ghost"
                 type="button"
                 onClick={() => setActiveSection('security')}
-                style={{ width: '100%', height: 40, justifyContent: 'center', marginTop: 10 }}
+                style={{ width: '100%', height: 40, justifyContent: 'center', marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
-                🛡️ رفتن به تنظیمات کد تأیید و امنیت
+                <AppIcon name="shield" size={16} />
+                <span>رفتن به تنظیمات کد تأیید و امنیت</span>
               </button>
             </section>
+
+            <DeleteAccountSection />
           </div>
         )
       }
@@ -1112,6 +1097,8 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                 </div>
               </section>
             )}
+
+            <DeleteAccountSection />
           </div>
         )
 
@@ -1409,7 +1396,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
               onBack={() => setActiveSection(null)}
             />
 
-            <ChatGPTApiSection onOpenCloud={() => setCloudPopup('cloud')} />
+            <ChatGPTApiSection onOpenCloud={() => setCloudPopupMode('up')} />
           </div>
         )
 
@@ -1854,8 +1841,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
       )}
 
       {/* Popups (when triggered by internal buttons) */}
-      {cloudPopup === 'cloud' ? <SyncSheet onClose={() => setCloudPopup(null)} /> : null}
-      {cloudPopup === 'supabase' ? <SupabaseConfigSheet onClose={() => setCloudPopup(null)} /> : null}
+      {cloudPopupMode ? <SyncSheet initialMode={cloudPopupMode} onClose={() => setCloudPopupMode(null)} /> : null}
     </div>
   )
 }

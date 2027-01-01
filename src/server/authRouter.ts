@@ -2,12 +2,21 @@ import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import {
   checkDeliveryStatus,
+  confirmAccountDeletionWithToken,
   consumeVerificationToken,
   enforceIpRateLimit,
+  inspectAccountDeletionToken,
+  issueAccountDeletionLink,
   resetSupabasePasswordAsAdmin,
   sendOtpChallenge,
   verifyOtpChallenge,
 } from './otpService'
+
+let mirrorSnapshotDeleter: ((userId: string) => boolean) | null = null
+
+export function setMirrorSnapshotDeleter(fn: (userId: string) => boolean): void {
+  mirrorSnapshotDeleter = fn
+}
 
 export const authRouter = Router()
 
@@ -201,3 +210,146 @@ authRouter.post('/password/reset-with-otp', async (req: Request, res: Response) 
     })
   }
 })
+
+const deleteRequestSchema = z.object({
+  appOrigin: z.string().max(300).optional(),
+})
+
+const deleteTokenSchema = z.object({
+  token: z.string().min(20).max(2048),
+})
+
+/**
+ * POST /api/v1/auth/delete-account/request
+ * Sends a single-use account deletion confirmation link from the admin email (sma12125@gmail.com).
+ * Requires a valid Supabase Bearer access token.
+ */
+authRouter.post('/delete-account/request', async (req: Request, res: Response) => {
+  try {
+    const authHeader = String(req.headers.authorization || '').trim()
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader)
+    const accessToken = match?.[1]?.trim() || ''
+    if (!accessToken) {
+      res.status(401).json({
+        success: false,
+        code: 'UNAUTHORIZED',
+        error: 'برای درخواست حذف حساب ابری، ابتدا وارد حساب کاربری شوید.',
+      })
+      return
+    }
+
+    const rate = enforceIpRateLimit(getClientIp(req))
+    if (!rate.allowed) {
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        error: `تعداد درخواست‌ها بیش از حد مجاز است. لطفاً ${rate.retryAfterSec ?? 60} ثانیه دیگر تلاش کنید.`,
+      })
+      return
+    }
+
+    const parsed = deleteRequestSchema.safeParse(req.body ?? {})
+    const result = await issueAccountDeletionLink({
+      accessToken,
+      appOrigin: parsed.success ? parsed.data.appOrigin : undefined,
+    })
+
+    if (!result.ok) {
+      res.status(result.status).json({
+        success: false,
+        code: result.code,
+        error: result.error,
+      })
+      return
+    }
+
+    res.json({
+      success: true,
+      maskedEmail: result.maskedEmail,
+      expiresInSec: result.expiresInSec,
+      senderEmail: result.senderEmail,
+    })
+  } catch {
+    res.status(500).json({
+      success: false,
+      code: 'INTERNAL_ERROR',
+      error: 'خطای داخلی سرور هنگام ارسال ایمیل تأیید حذف حساب.',
+    })
+  }
+})
+
+/**
+ * POST /api/v1/auth/delete-account/inspect
+ * Verifies a deletion link token without consuming it so the UI can show the target email.
+ */
+authRouter.post('/delete-account/inspect', (req: Request, res: Response) => {
+  const parsed = deleteTokenSchema.safeParse(req.body)
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      code: 'INVALID_INPUT',
+      error: 'لینک تأیید حذف حساب نامعتبر است.',
+    })
+    return
+  }
+
+  const result = inspectAccountDeletionToken(parsed.data.token)
+  if (!result.ok) {
+    res.status(result.status).json({
+      success: false,
+      code: result.code,
+      error: result.error,
+    })
+    return
+  }
+
+  res.json({
+    success: true,
+    email: result.email,
+    expiresAt: result.expiresAt,
+  })
+})
+
+/**
+ * POST /api/v1/auth/delete-account/confirm
+ * Consumes a single-use deletion token and permanently deletes the cloud account and mirror data.
+ */
+authRouter.post('/delete-account/confirm', async (req: Request, res: Response) => {
+  try {
+    const parsed = deleteTokenSchema.safeParse(req.body)
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        code: 'INVALID_INPUT',
+        error: 'لینک تأیید حذف حساب نامعتبر است.',
+      })
+      return
+    }
+
+    const result = await confirmAccountDeletionWithToken(parsed.data.token, (userId) => {
+      mirrorSnapshotDeleter?.(userId)
+    })
+
+    if (!result.ok) {
+      res.status(result.status).json({
+        success: false,
+        code: result.code,
+        error: result.error,
+      })
+      return
+    }
+
+    res.json({
+      success: true,
+      userId: result.userId,
+      email: result.email,
+    })
+  } catch {
+    res.status(500).json({
+      success: false,
+      code: 'INTERNAL_ERROR',
+      error: 'خطای داخلی سرور هنگام حذف دائمی حساب کاربری.',
+    })
+  }
+})
+

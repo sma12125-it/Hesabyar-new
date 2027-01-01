@@ -235,6 +235,13 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
   }
 }
 
+export class EmailVerificationRequiredError extends Error {
+  constructor() {
+    super('حساب ابری ساخته شد. لطفاً ایمیل تأیید را باز کرده و روی لینک فعال‌سازی بزنید، سپس از بخش «ورود به حساب قبلی» وارد شوید.')
+    this.name = 'EmailVerificationRequiredError'
+  }
+}
+
 async function authRequest(path: string, body: unknown): Promise<CloudSession> {
   const cfg = supabaseConfig()
   const res = await fetch(`${cfg.url}${path}`, {
@@ -249,6 +256,9 @@ async function authRequest(path: string, body: unknown): Promise<CloudSession> {
   const json = await readJson(res)
   const accessToken = typeof json.access_token === 'string' ? json.access_token : ''
   const user = json.user as { id?: string; email?: string } | undefined
+  if (res.ok && !accessToken && path.includes('/signup') && (user?.id || typeof json.id === 'string')) {
+    throw new EmailVerificationRequiredError()
+  }
   if (!res.ok || !accessToken || !user?.id) {
     const message = json.error_description || json.msg || json.error || json.message
     throw new Error(typeof message === 'string' ? persianAuthError(message) : 'ورود به ابر ناموفق بود')

@@ -23,6 +23,7 @@ import { DongPage } from './pages/DongPage'
 import { InvestmentDetailPage } from './pages/InvestmentDetailPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { AuthGate } from './components/AuthGate'
+import { DeleteAccountConfirmModal } from './components/DeleteAccountConfirmModal'
 import { OnboardingWizard } from './components/OnboardingWizard'
 import { PageGuideTour } from './components/PageGuideTour'
 import { SplashScreen } from './components/SplashScreen'
@@ -903,6 +904,7 @@ function AppRoot({
         <SplashScreen ready={ready} onDone={() => setSplashVisible(false)} />
       ) : null}
       <ConfirmModalHost />
+      <DeleteAccountConfirmModal />
       <AppUpdatePrompt />
     </PhoneShell>
   )
