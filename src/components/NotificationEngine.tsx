@@ -18,6 +18,7 @@ import {
 } from '../lib/notificationCenter'
 import { formatPersianDateFull } from '../lib/dates'
 import { toFaDigits } from '../lib/money'
+import { MASKED_AMOUNT, useHideAmounts } from '../lib/hideAmounts'
 
 interface PopupItem {
   logId: string
@@ -34,6 +35,7 @@ interface PopupItem {
 export function NotificationEngine() {
   const { plans, items } = useStore()
   const { debts, formatMoney } = useExtras()
+  const [hideAmounts] = useHideAmounts()
   const navigate = useNavigate()
   const [queue, setQueue] = useState<PopupItem[]>([])
 
@@ -41,10 +43,12 @@ export function NotificationEngine() {
   const itemsRef = useRef(items)
   const debtsRef = useRef(debts)
   const formatMoneyRef = useRef(formatMoney)
+  const hideAmountsRef = useRef(hideAmounts)
   plansRef.current = plans
   itemsRef.current = items
   debtsRef.current = debts
   formatMoneyRef.current = formatMoney
+  hideAmountsRef.current = hideAmounts
 
   const runCheck = useCallback(() => {
     const state = loadNotificationCenter()
@@ -69,7 +73,9 @@ export function NotificationEngine() {
       if (nextFired[alert.ruleKey]) continue
       nextFired[alert.ruleKey] = nowMs
       delete nextSnoozed[alert.ruleKey]
-      const body = formatReminderBody(alert, formatMoneyRef.current)
+      const body = formatReminderBody(alert, (amt) =>
+        hideAmountsRef.current ? MASKED_AMOUNT : formatMoneyRef.current(amt),
+      )
       const logId = `log_${nowMs}_${Math.random().toString(36).slice(2, 7)}`
       const entry: NotificationLogEntry = {
         id: logId,
@@ -281,13 +287,17 @@ export function NotificationEngine() {
         </div>
 
         <h3 className="hy-notif-popup-title">{current.title}</h3>
-        <p className="hy-notif-popup-body">{current.body}</p>
+        <p className="hy-notif-popup-body">
+          {hideAmounts && typeof current.amount === 'number' && current.amount > 0
+            ? current.body.replace(formatMoney(current.amount), MASKED_AMOUNT)
+            : current.body}
+        </p>
 
         {typeof current.amount === 'number' && current.amount > 0 ? (
           <div className="hy-notif-popup-facts">
             <div>
               <span>مبلغ</span>
-              <strong>{formatMoney(current.amount)}</strong>
+              <strong>{hideAmounts ? MASKED_AMOUNT : formatMoney(current.amount)}</strong>
             </div>
             {current.dueDate ? (
               <div>

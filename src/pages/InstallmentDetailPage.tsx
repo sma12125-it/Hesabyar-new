@@ -16,6 +16,8 @@ import { SharedAssetDetailSheet } from '../components/SharedAssetDetailSheet'
 import { SwipeRow } from '../components/SwipeRow'
 import { useUiActions } from '../components/UiActions'
 import { useExtras } from '../store/Extras'
+import { MASKED_AMOUNT, useHideAmounts } from '../lib/hideAmounts'
+import { AppIcon } from '../components/AppIcon'
 import type { InstallmentItem } from '../types'
 
 export function InstallmentDetailPage({
@@ -31,6 +33,9 @@ export function InstallmentDetailPage({
   const navigate = useNavigate()
   const { accounts, plans, items, transactions, archiveInstallmentPlan, restoreInstallmentPlan } = useStore()
   const { formatMoney, unitLabel } = useExtras()
+  const [hideAmounts] = useHideAmounts()
+  const displayMoney = (amount: number, withUnit = true) =>
+    hideAmounts ? MASKED_AMOUNT : formatMoney(amount, withUnit)
   const actions = useUiActions()
   const [menu, setMenu] = useState(false)
   const [showPaidArchive, setShowPaidArchive] = useState(false)
@@ -216,8 +221,8 @@ export function InstallmentDetailPage({
         <div className="balance-hero" style={{ margin: 0, padding: '4px 0 0' }}>
           <div className="label">مانده کل</div>
           <div className="amount">
-            {formatMoney(remaining, false)}
-            <span className="currency">{unitLabel}</span>
+            {displayMoney(remaining, false)}
+            {!hideAmounts ? <span className="currency">{unitLabel}</span> : null}
           </div>
         </div>
         <div className="plan-stats">
@@ -228,7 +233,7 @@ export function InstallmentDetailPage({
             پرداخت‌شده
           </div>
           <div>
-            <strong>{formatMoney(plan.installmentAmount)}</strong>
+            <strong>{displayMoney(plan.installmentAmount)}</strong>
             {plan.kind === 'loan' ? 'قسط نوعی' : 'هر قسط'}
           </div>
           <div>
@@ -243,7 +248,7 @@ export function InstallmentDetailPage({
         {plan.kind === 'loan' && plan.principal != null ? (
           <div className="plan-stats" style={{ marginTop: 6 }}>
             <div>
-              <strong>{formatMoney(plan.principal)}</strong>
+              <strong>{displayMoney(plan.principal)}</strong>
               اصل وام
             </div>
             <div>
@@ -251,7 +256,7 @@ export function InstallmentDetailPage({
               سود سالانه
             </div>
             <div>
-              <strong>{formatMoney(planItems.reduce((sum, i) => sum + i.amount, 0) - plan.principal)}</strong>
+              <strong>{displayMoney(planItems.reduce((sum, i) => sum + i.amount, 0) - plan.principal)}</strong>
               مجموع سود
             </div>
           </div>
@@ -367,7 +372,7 @@ export function InstallmentDetailPage({
                     بایگانی اقساط پرداخت‌شده
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--hy-text-tertiary)', marginTop: 2 }}>
-                    {toFaDigits(paidItems.length)} قسط تسویه شده | مجموع: {formatMoney(totalPaidAmount)}
+                    {toFaDigits(paidItems.length)} قسط تسویه شده | مجموع: {displayMoney(totalPaidAmount)}
                   </div>
                 </div>
               </div>
@@ -387,14 +392,14 @@ export function InstallmentDetailPage({
                 </span>
                 <span
                   style={{
-                    fontSize: 14,
                     color: 'var(--hy-text-tertiary)',
-                    transform: showPaidArchive ? 'rotate(90deg)' : 'rotate(0deg)',
+                    transform: showPaidArchive ? 'rotate(-90deg)' : 'rotate(0deg)',
                     transition: 'transform 0.2s',
-                    display: 'inline-block',
+                    display: 'inline-flex',
                   }}
+                  aria-hidden="true"
                 >
-                  ‹
+                  <AppIcon name="chevronLeft" size={16} strokeWidth={2.2} />
                 </span>
               </div>
             </button>
@@ -493,6 +498,7 @@ function ItemRow({
   onPay?: (itemId: string) => void
 }) {
   const { formatMoney, unitLabel } = useExtras()
+  const [hideAmounts] = useHideAmounts()
   const status = itemEffectiveStatus(item, today)
   const daysLeft = daysUntil(item.dueDate, today)
   const isDueToday = status === 'pending' && daysLeft === 0
@@ -542,8 +548,8 @@ function ItemRow({
       </div>
       <div className="inst-side">
         <div className="inst-amt">
-          {formatMoney(item.amount, false)}
-          <span className="unit">{unitLabel}</span>
+          {hideAmounts ? MASKED_AMOUNT : formatMoney(item.amount, false)}
+          {!hideAmounts ? <span className="unit">{unitLabel}</span> : null}
         </div>
         <span
           className={`badge ${status === 'paid' ? 'paid' : status === 'overdue' ? 'overdue' : isDueToday ? 'due-today' : isDueSoonWindow ? 'due-soon' : 'pending'}`}

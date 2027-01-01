@@ -11,6 +11,7 @@ import { useUiActions } from './UiActions'
 import { isIncomingSharedAsset } from '../lib/userShare'
 import { getAccountVisual } from '../lib/accountVisual'
 import { MASKED_AMOUNT, useHideAmounts } from '../lib/hideAmounts'
+import { AppIcon } from './AppIcon'
 
 export function txTitle(tx: Transaction, accounts: Account[], categories: Parameters<typeof getCategory>[1] = []): string {
   if (tx.kind === 'transferOut' || tx.kind === 'transferIn') {
@@ -211,7 +212,7 @@ export const AccountRow = memo(function AccountRow({
               <span className="unit">{unitLabel}</span>
             </>
           )}
-          <span className="acct-chev" aria-hidden="true">‹</span>
+          <span className="acct-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
         </div>
       </button>
     </SwipeRow>

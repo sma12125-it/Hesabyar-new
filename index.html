@@ -20,9 +20,12 @@
     <script>
       (function () {
         try {
+          var nav = window.navigator
+          var isStandalone = nav.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+          if (isStandalone) document.documentElement.classList.add('hy-standalone')
           var viewport = window.visualViewport
-          var height = viewport ? viewport.height : window.innerHeight
-          document.documentElement.style.setProperty('--hy-vh', Math.round(height) + 'px')
+          var height = Math.max(window.innerHeight || 0, viewport ? viewport.height : 0)
+          if (height > 0) document.documentElement.style.setProperty('--hy-vh', Math.round(height) + 'px')
           var saved = localStorage.getItem('hy-theme') || 'dark-obsidian'
           if (saved === 'dark' || saved === 'cyber-neon' || saved === 'classic-navy') saved = 'dark-obsidian'
           if (saved === 'light' || saved === 'neobrutal') saved = 'minimal-paper'

@@ -4,6 +4,7 @@ import { useExtras } from '../store/Extras'
 import { displayNameOf } from '../lib/profile'
 import { logoutCompletely } from '../lib/account'
 import { showConfirm } from './ConfirmModal'
+import { AppIcon } from './AppIcon'
 
 export function MobileDrawer() {
   const [isOpen, setIsOpen] = useState(false)
@@ -125,7 +126,9 @@ export function MobileDrawer() {
               {planLabel}
             </span>
           </div>
-          <span style={{ fontSize: 18, opacity: 0.6 }}>‹</span>
+          <span style={{ opacity: 0.6, display: 'inline-flex', alignItems: 'center' }} aria-hidden="true">
+            <AppIcon name="chevronLeft" size={16} strokeWidth={2.2} />
+          </span>
         </NavLink>
 
         <nav style={{ flex: 1 }}>

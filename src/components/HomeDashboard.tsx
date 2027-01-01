@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
+import { AppIcon } from './AppIcon'
 import { JALALI_MONTHS, isoToJalali } from '../lib/jalaali'
 import {
   buildCategoryMonthlyOverview,
@@ -1176,7 +1177,7 @@ export function HomeDashboard({
       const isDueToday = hint.kind !== 'overdue' && compareIso(hint.item.dueDate, today) === 0
       list.push({
         id: `hint-${hint.plan.id}-${hint.item.id}`,
-        title: `قسط ${hint.plan.name}`,
+        title: hint.plan.name.trim().startsWith('قسط') ? hint.plan.name.trim() : `قسط ${hint.plan.name}`,
         subtitle: isDueToday
           ? `سررسید شده (امروز) | ${formatPersianDateFull(hint.item.dueDate)}`
           : `موعد قسط: ${formatPersianDateFull(hint.item.dueDate)}`,
@@ -2124,7 +2125,7 @@ export function HomeDashboard({
                     title="ماه قبل"
                     aria-label="ماه قبل"
                   >
-                    ›
+                    <AppIcon name="chevronRight" size={16} strokeWidth={2.2} />
                   </button>
                   <MonthYearWheelButton
                     month={chartMonth}
@@ -2146,7 +2147,7 @@ export function HomeDashboard({
                     title="ماه بعد"
                     aria-label="ماه بعد"
                   >
-                    ‹
+                    <AppIcon name="chevronLeft" size={16} strokeWidth={2.2} />
                   </button>
                   {(chartYear !== currentJalaliYear || chartMonth !== currentJalaliMonth) ? (
                     <button
@@ -2279,8 +2280,9 @@ export function HomeDashboard({
         const deltaPct = categoryOverview.deltaPercent
         const isPositiveOutcome = delta === 0 ? null : isExpense ? delta < 0 : delta > 0
         const compareClass = isPositiveOutcome === null ? '' : isPositiveOutcome ? ' is-paid' : ' is-remaining'
-        const compareText =
-          categoryOverview.prevMonthAmount === 0 && sel.amount === 0
+        const compareText = hideAmounts
+          ? MASKED_AMOUNT
+          : categoryOverview.prevMonthAmount === 0 && sel.amount === 0
             ? 'بدون تغییر'
             : deltaPct !== null
               ? `\u2066${delta > 0 ? '+' : delta < 0 ? '−' : ''}${toFaDigits(Math.abs(deltaPct))}٪\u2069`
@@ -2307,7 +2309,7 @@ export function HomeDashboard({
                   title="ماه قبل"
                   aria-label="ماه قبل"
                 >
-                  ›
+                  <AppIcon name="chevronRight" size={16} strokeWidth={2.2} />
                 </button>
                 <MonthYearWheelButton
                   month={catChartMonth}
@@ -2329,7 +2331,7 @@ export function HomeDashboard({
                   title="ماه بعد"
                   aria-label="ماه بعد"
                 >
-                  ‹
+                  <AppIcon name="chevronLeft" size={16} strokeWidth={2.2} />
                 </button>
                 {(catChartYear !== currentJalaliYear || catChartMonth !== currentJalaliMonth) ? (
                   <button
@@ -2498,13 +2500,13 @@ export function HomeDashboard({
               >
                 {catDetailOpen ? (
                   <>
-                    <span aria-hidden="true">›</span>
+                    <AppIcon name="chevronRight" size={14} strokeWidth={2.3} />
                     <span>بستن</span>
                   </>
                 ) : (
                   <>
                     <span>جزئیات ({toFaDigits(sel.txCount)})</span>
-                    <span aria-hidden="true">‹</span>
+                    <AppIcon name="chevronLeft" size={14} strokeWidth={2.3} />
                   </>
                 )}
               </button>

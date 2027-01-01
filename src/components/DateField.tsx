@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { formatPersianDateFull } from '../lib/dates'
 import { JalaliCalendarSheet } from './JalaliCalendarSheet'
+import { AppIcon } from './AppIcon'
 
 export function DateField({
   label,
@@ -50,7 +51,7 @@ export function DateField({
               {value ? formatPersianDateFull(value) : 'انتخاب تاریخ…'}
             </span>
           </span>
-          {readOnly ? <span className="readonly-tag">قفل</span> : <span className="qe-row-chev" aria-hidden="true">‹</span>}
+          {readOnly ? <span className="readonly-tag">قفل</span> : <span className="qe-row-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>}
         </button>
       ) : (
         <button
@@ -71,7 +72,7 @@ export function DateField({
               {value ? formatPersianDateFull(value) : 'انتخاب تاریخ…'}
             </div>
           </div>
-          {readOnly ? <span className="readonly-tag">قفل</span> : <span className="fchev">‹</span>}
+          {readOnly ? <span className="readonly-tag">قفل</span> : <span className="fchev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>}
         </button>
       )}
       {open && portalRoot

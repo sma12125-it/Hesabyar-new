@@ -213,14 +213,16 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
   } = useExtras()
   const { accounts, transactions, plans, items, customCategories, importCloud } = useStore()
 
-  const currentThemeId = getCurrentTheme()
+  const [currentThemeId, setCurrentThemeId] = useState(() => getCurrentTheme())
   const currentTheme = THEMES.find((t) => t.id === currentThemeId)
 
   useEffect(() => {
     const onSessionChange = () => setSession(loadSession())
     const onCfgChange = () => setSupabaseSettings(getSupabaseSettings())
+    const onThemeChange = () => setCurrentThemeId(getCurrentTheme())
     window.addEventListener('hy-cloud-session', onSessionChange)
     window.addEventListener('hy-supabase-config-changed', onCfgChange)
+    window.addEventListener('hy-theme-change', onThemeChange)
 
     void checkOfflineReadiness().then((res) => {
       setOfflineReady(res.isReady)
@@ -237,6 +239,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
     return () => {
       window.removeEventListener('hy-cloud-session', onSessionChange)
       window.removeEventListener('hy-supabase-config-changed', onCfgChange)
+      window.removeEventListener('hy-theme-change', onThemeChange)
       window.removeEventListener('hy-offline-cache-updated', onCacheUpdate)
     }
   }, [])
@@ -1800,7 +1803,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                 <div className="hero-theme-sub">مشاهده مشخصات، مدیریت اشتراک و شناسه کاربری</div>
               </div>
             </div>
-            <span className="hero-chevron">‹</span>
+            <span className="hero-chevron" aria-hidden="true"><AppIcon name="chevronLeft" size={18} strokeWidth={2.2} /></span>
           </Link>
 
           {/* Categorized Settings Navigation List */}
@@ -1834,7 +1837,7 @@ export function SettingsPage({ onScroll }: { onScroll: (compact: boolean) => voi
                         {sec.badge ? (
                           <span className={`badge ${sec.badgeClass}`}>{sec.badge}</span>
                         ) : null}
-                        <span className="fchev">‹</span>
+                        <span className="fchev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
                       </div>
                     </div>
                   ))}

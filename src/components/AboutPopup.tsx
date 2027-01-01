@@ -2,7 +2,7 @@ import { WindowPopup } from './WindowPopup'
 import { toFaDigits } from '../lib/money'
 
 export const APP_VERSION = '0.5.0'
-export const APP_UPDATE_DATE = '۲۸ آذر ۱۴۰۵ (۱۹ دسامبر ۲۰۲۶)'
+export const APP_UPDATE_DATE = '۱۱ دی ۱۴۰۵ (۱ ژانویه ۲۰۲۷)'
 
 export function AboutContent({ onClose }: { onClose?: () => void }) {
   const version = APP_VERSION

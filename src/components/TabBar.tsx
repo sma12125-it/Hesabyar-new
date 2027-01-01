@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { getCurrentTheme, applyTheme, THEMES, type ThemeId } from '../lib/theme'
 import { ActionMenuModal, type ActionMenuItem } from './ActionMenuModal'
@@ -540,120 +541,101 @@ export function TabBar({
         </div>
       </aside>
 
-      {/* 2. نوار ناوبری پایین موبایل — ثابت، گرافیکی، قابل درگ با انیمیشن جابه‌جایی هایلایت */}
-      <nav
-        ref={mobileNavRef}
-        className={`tab-bar mobile-tab-bar${dragHoverTab ? ' is-dragging-tabs' : ''}`}
-        aria-label="ناوبری اصلی"
-        onPointerDown={handleNavPointerDown}
-        onPointerMove={handleNavPointerMove}
-        onPointerUp={(e) => finishNavDrag(e, false)}
-        onPointerCancel={(e) => finishNavDrag(e, true)}
-      >
-        {pillRect.visible && visualMobileTab ? (
-          <span
-            className={`tab-sliding-pill tone-${visualMobileTab}`}
-            aria-hidden="true"
-            style={{
-              width: `${Math.round(pillRect.width)}px`,
-              transform: `translate3d(${Math.round(pillRect.left)}px, 0, 0)`,
-            }}
-          />
-        ) : null}
+      {/* 2. نوار ناوبری پایین موبایل — ثابت در پایین واقعی صفحه (portal به body برای رفع فاصله خالی آیفون) */}
+      {(() => {
+        const mobileNav = (
+          <nav
+            ref={mobileNavRef}
+            className={`tab-bar mobile-tab-bar${dragHoverTab ? ' is-dragging-tabs' : ''}`}
+            aria-label="ناوبری اصلی"
+            onPointerDown={handleNavPointerDown}
+            onPointerMove={handleNavPointerMove}
+            onPointerUp={(e) => finishNavDrag(e, false)}
+            onPointerCancel={(e) => finishNavDrag(e, true)}
+          >
+            {pillRect.visible && visualMobileTab ? (
+              <span
+                className={`tab-sliding-pill tone-${visualMobileTab}`}
+                aria-hidden="true"
+                style={{
+                  width: `${Math.round(pillRect.width)}px`,
+                  transform: `translate3d(${Math.round(pillRect.left)}px, 0, 0)`,
+                }}
+              />
+            ) : null}
 
-        <NavLink
-          ref={(el) => { tabRefs.current.home = el }}
-          to="/"
-          end
-          onClick={handleTabClick}
-          className={({ isActive }) =>
-            `tab tab-home${isActive ? ' active' : ''}${dragHoverTab === 'home' ? ' is-drag-target' : ''}${dragHoverTab && dragHoverTab !== 'home' ? ' is-drag-dim' : ''}`
-          }
-        >
-          <span className="tab-ico-pill" aria-hidden="true">
-            <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
-              <path d="M4 10.6 12 4l8 6.6V19a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19v-8.4Z" fill="#fde68a" />
-              <path d="M2.5 11.2 12 3.3l9.5 7.9" stroke="#ea580c" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M9.6 21.2v-5.3a1.4 1.4 0 0 1 1.4-1.4h2a1.4 1.4 0 0 1 1.4 1.4v5.3" fill="#0d9488" />
-              <path d="M5 10.6V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8.4" stroke="#f59e0b" strokeWidth="1.3" />
-            </svg>
-          </span>
-          <span className="lbl">خانه</span>
-        </NavLink>
+            <NavLink
+              ref={(el) => { tabRefs.current.home = el }}
+              to="/"
+              end
+              onClick={handleTabClick}
+              className={({ isActive }) =>
+                `tab tab-home${isActive ? ' active' : ''}${dragHoverTab === 'home' ? ' is-drag-target' : ''}${dragHoverTab && dragHoverTab !== 'home' ? ' is-drag-dim' : ''}`
+              }
+            >
+              <span className="tab-ico-pill" aria-hidden="true">
+                <AppIcon name="home" size={22} strokeWidth={2} />
+              </span>
+              <span className="lbl">خانه</span>
+            </NavLink>
 
-        <NavLink
-          ref={(el) => { tabRefs.current.accounts = el }}
-          to="/accounts"
-          onClick={handleTabClick}
-          className={() =>
-            `tab tab-accounts${accountsActive ? ' active' : ''}${dragHoverTab === 'accounts' ? ' is-drag-target' : ''}${dragHoverTab && dragHoverTab !== 'accounts' ? ' is-drag-dim' : ''}`
-          }
-        >
-          <span className="tab-ico-pill" aria-hidden="true">
-            <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
-              <rect x="2.5" y="5.2" width="19" height="13.6" rx="3.2" fill="#ccfbf1" stroke="#0d9488" strokeWidth="1.6" />
-              <path d="M2.5 9.2h19v2.2h-19V9.2Z" fill="#0d9488" />
-              <rect x="5.4" y="13.4" width="4.4" height="2.8" rx="0.8" fill="#f59e0b" />
-              <circle cx="16.2" cy="14.8" r="1.6" fill="#2563eb" fillOpacity="0.85" />
-              <circle cx="18.1" cy="14.8" r="1.6" fill="#0ea5e9" fillOpacity="0.8" />
-            </svg>
-          </span>
-          <span className="lbl">حساب‌ها</span>
-        </NavLink>
+            <NavLink
+              ref={(el) => { tabRefs.current.accounts = el }}
+              to="/accounts"
+              onClick={handleTabClick}
+              className={() =>
+                `tab tab-accounts${accountsActive ? ' active' : ''}${dragHoverTab === 'accounts' ? ' is-drag-target' : ''}${dragHoverTab && dragHoverTab !== 'accounts' ? ' is-drag-dim' : ''}`
+              }
+            >
+              <span className="tab-ico-pill" aria-hidden="true">
+                <AppIcon name="bank" size={22} strokeWidth={2} />
+              </span>
+              <span className="lbl">حساب‌ها</span>
+            </NavLink>
 
-        <button
-          className="tab tab-center-action"
-          type="button"
-          onClick={() => setIsActionMenuOpen(true)}
-          title="منوی افزودن"
-          aria-label="افزودن"
-        >
-          <span className="center-action-circle" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-              <path d="M12 5v14" />
-              <path d="M5 12h14" />
-            </svg>
-          </span>
-        </button>
+            <button
+              className="tab tab-center-action"
+              type="button"
+              onClick={() => setIsActionMenuOpen(true)}
+              title="منوی افزودن"
+              aria-label="افزودن"
+            >
+              <span className="center-action-circle" aria-hidden="true">
+                <AppIcon name="plus" size={24} strokeWidth={2.6} />
+              </span>
+            </button>
 
-        <NavLink
-          ref={(el) => { tabRefs.current.installments = el }}
-          to="/installments"
-          onClick={handleTabClick}
-          className={() =>
-            `tab tab-installments${installmentsActive ? ' active' : ''}${dragHoverTab === 'installments' ? ' is-drag-target' : ''}${dragHoverTab && dragHoverTab !== 'installments' ? ' is-drag-dim' : ''}`
-          }
-        >
-          <span className="tab-ico-pill" aria-hidden="true">
-            <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
-              <rect x="3" y="4.8" width="18" height="16.2" rx="3.2" fill="#e0f2fe" stroke="#0284c7" strokeWidth="1.6" />
-              <path d="M3 8a3.2 3.2 0 0 1 3.2-3.2h11.6A3.2 3.2 0 0 1 21 8v2.2H3V8Z" fill="#ef4444" />
-              <path d="M8 3v3.3M16 3v3.3" stroke="#334155" strokeWidth="2" strokeLinecap="round" />
-              <path d="m8.8 15.2 2.2 2.2 4.2-4.4" stroke="#059669" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
-          <span className="lbl">تعهدات</span>
-        </NavLink>
+            <NavLink
+              ref={(el) => { tabRefs.current.installments = el }}
+              to="/installments"
+              onClick={handleTabClick}
+              className={() =>
+                `tab tab-installments${installmentsActive ? ' active' : ''}${dragHoverTab === 'installments' ? ' is-drag-target' : ''}${dragHoverTab && dragHoverTab !== 'installments' ? ' is-drag-dim' : ''}`
+              }
+            >
+              <span className="tab-ico-pill" aria-hidden="true">
+                <AppIcon name="calendar" size={22} strokeWidth={2} />
+              </span>
+              <span className="lbl">تعهدات</span>
+            </NavLink>
 
-        <NavLink
-          ref={(el) => { tabRefs.current.dong = el }}
-          to="/dong"
-          onClick={handleTabClick}
-          className={() =>
-            `tab tab-dong${dongActive ? ' active' : ''}${dragHoverTab === 'dong' ? ' is-drag-target' : ''}${dragHoverTab && dragHoverTab !== 'dong' ? ' is-drag-dim' : ''}`
-          }
-        >
-          <span className="tab-ico-pill" aria-hidden="true">
-            <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
-              <circle cx="16.8" cy="9.2" r="2.8" fill="#c4b5fd" stroke="#7c3aed" strokeWidth="1.2" />
-              <path d="M14.2 19.6c0-2.5 1.8-4.4 4.2-4.4 1.6 0 2.9.9 3.6 2.3.4.8-.1 2.1-1 2.1h-6.8Z" fill="#a78bfa" />
-              <circle cx="9.2" cy="8.2" r="3.6" fill="#7c3aed" />
-              <path d="M2.6 19.6c0-3.3 2.9-5.6 6.6-5.6s6.6 2.3 6.6 5.6c0 .7-.5 1.2-1.2 1.2H3.8c-.7 0-1.2-.5-1.2-1.2Z" fill="#6366f1" />
-            </svg>
-          </span>
-          <span className="lbl">دونگ</span>
-        </NavLink>
-      </nav>
+            <NavLink
+              ref={(el) => { tabRefs.current.dong = el }}
+              to="/dong"
+              onClick={handleTabClick}
+              className={() =>
+                `tab tab-dong${dongActive ? ' active' : ''}${dragHoverTab === 'dong' ? ' is-drag-target' : ''}${dragHoverTab && dragHoverTab !== 'dong' ? ' is-drag-dim' : ''}`
+              }
+            >
+              <span className="tab-ico-pill" aria-hidden="true">
+                <AppIcon name="users" size={22} strokeWidth={2} />
+              </span>
+              <span className="lbl">دونگ</span>
+            </NavLink>
+          </nav>
+        )
+        return typeof document !== 'undefined' ? createPortal(mobileNav, document.body) : mobileNav
+      })()}
 
       <ActionMenuModal
         isOpen={isActionMenuOpen}

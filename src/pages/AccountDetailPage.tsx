@@ -544,7 +544,7 @@ export function AccountDetailPage({
                   : 'داشبورد، توزیع موجودی و انتقال بین جیب‌ها'}
               </span>
             </div>
-            <span className="qe-row-chev" aria-hidden="true">‹</span>
+            <span className="qe-row-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
           </button>
         </section>
       ) : null}

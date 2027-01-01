@@ -243,13 +243,20 @@ export async function joinSharedCode(code: string) {
   return rpc<string>('join_shared_code', { p_code: cleanCode }, session)
 }
 
+let claimInvitesDisabled = false
+
 export async function claimSharedInvites() {
+  if (claimInvitesDisabled) return 0
   const session = loadSession()
   if (!session) return 0
   try {
     const current = await authed(session)
     return await rpc<number>('claim_shared_invites', {}, current)
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : ''
+    if (msg.includes('ambiguous') || msg.includes('400')) {
+      claimInvitesDisabled = true
+    }
     return 0
   }
 }

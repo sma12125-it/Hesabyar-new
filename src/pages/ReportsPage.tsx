@@ -796,7 +796,7 @@ export function ReportsPage({ onScroll }: { onScroll: (compact: boolean) => void
                   <div>
                     <div className="rep-donut-layout">
                       <div className="rep-donut-wrap">
-                        <svg width="156" height="156" viewBox="0 0 160 160" style={{ transform: 'rotate(-90deg)' }} role="img" aria-label="نمودار دایره‌ای سهم دسته‌های هزینه">
+                        <svg width="196" height="196" viewBox="0 0 160 160" style={{ transform: 'rotate(-90deg)', display: 'block' }} role="img" aria-label="نمودار دایره‌ای سهم دسته‌های هزینه">
                           <circle cx="80" cy="80" r={radius} fill="transparent" stroke="rgba(148,163,184,0.14)" strokeWidth="18" />
                           {segments.map((seg) => {
                             const frac = seg.amount / totalExp

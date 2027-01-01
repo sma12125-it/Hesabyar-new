@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { dueReminderLines, notifyReminders } from '../lib/reminders'
 import { useExtras } from '../store/Extras'
 import { AppPageHeader } from '../components/AppPageHeader'
+import { AppIcon } from '../components/AppIcon'
 import { SortMenuButton } from '../components/SortMenuButton'
 import { persistSavedFilter } from '../lib/savedFilters'
 import { formatPersianDateFull } from '../lib/dates'
@@ -1069,7 +1070,7 @@ export function InstallmentsPage({
             </div>
             <div className="chb-ctx-head-main">
               <strong className="chb-ctx-party">{plan.name}</strong>
-              <span className="chb-ctx-amount">{formatMoney(plan.installmentAmount)}</span>
+              <span className="chb-ctx-amount">{hideAmounts ? MASKED_AMOUNT : formatMoney(plan.installmentAmount)}</span>
             </div>
             <div style={{ fontSize: 11, opacity: 0.72, marginTop: 2 }}>
               {toFaDigits(paid)} از {toFaDigits(plan.totalCount)} قسط پرداخت شده
@@ -1243,7 +1244,7 @@ export function InstallmentsPage({
             </div>
             <div className="chb-ctx-head-main">
               <strong className="chb-ctx-party">{d.party}</strong>
-              <span className="chb-ctx-amount">{formatMoney(displayAmount)}</span>
+              <span className="chb-ctx-amount">{hideAmounts ? MASKED_AMOUNT : formatMoney(displayAmount)}</span>
             </div>
             <div style={{ fontSize: 11, opacity: 0.72, marginTop: 2 }}>
               {isSettled && d.settledAt
@@ -1479,7 +1480,7 @@ export function InstallmentsPage({
             <div className="chb-ctx-head-main">
               <strong className="chb-ctx-party">{primaryDesc}</strong>
               {item.amount > 0 ? (
-                <span className="chb-ctx-amount">{formatMoney(item.amount)}</span>
+                <span className="chb-ctx-amount">{hideAmounts ? MASKED_AMOUNT : formatMoney(item.amount)}</span>
               ) : null}
             </div>
           </div>
@@ -2155,7 +2156,7 @@ export function InstallmentsPage({
                 </div>
                 <span className="ins-hub-enter">
                   <span>مشاهده</span>
-                  <span aria-hidden="true">‹</span>
+                  <AppIcon name="chevronLeft" size={16} strokeWidth={2.2} />
                 </span>
               </div>
 
@@ -2212,7 +2213,7 @@ export function InstallmentsPage({
                 </div>
                 <span className="ins-hub-enter">
                   <span>مشاهده</span>
-                  <span aria-hidden="true">‹</span>
+                  <AppIcon name="chevronLeft" size={16} strokeWidth={2.2} />
                 </span>
               </div>
 
@@ -2260,7 +2261,7 @@ export function InstallmentsPage({
                 </div>
                 <span className="ins-hub-enter">
                   <span>مشاهده</span>
-                  <span aria-hidden="true">‹</span>
+                  <AppIcon name="chevronLeft" size={16} strokeWidth={2.2} />
                 </span>
               </div>
 
@@ -2652,7 +2653,7 @@ export function InstallmentsPage({
             </span>
             <span className="ins-archive-title">بایگانی اقساط</span>
             <span className="ins-archive-count">{toFaDigits(finished.length)} برنامه</span>
-            <span className="ins-archive-chev" aria-hidden="true">‹</span>
+            <span className="ins-archive-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
           </button>
         </section>
       ) : activeTab === 'debts' ? (
@@ -2842,7 +2843,9 @@ export function InstallmentsPage({
                 const remainingInst = isInstallmentDebt ? debtRemainingAmount(d) : d.amount
                 const progressPct = d.amount > 0 ? Math.min(100, Math.round((debtRepaidTotal(d) / d.amount) * 100)) : 0
                 const isExpanded = expandedDebtIds.has(d.id)
-                const amountParts = splitMoneyText(formatMoney(isInstallmentDebt && d.status === 'active' ? remainingInst : d.amount))
+                const amountParts = hideAmounts
+                  ? { value: MASKED_AMOUNT, unit: '' }
+                  : splitMoneyText(formatMoney(isInstallmentDebt && d.status === 'active' ? remainingInst : d.amount))
                 const accentTone = d.status === 'settled' ? 'is-settled' : d.direction === 'borrowed' ? 'is-rose' : 'is-emerald'
 
                 return (
@@ -2980,7 +2983,7 @@ export function InstallmentsPage({
                                   >
                                     <div className="ins-subinst-info">
                                       <strong>قسط {toFaDigits(item.index)}</strong>
-                                      <span>{formatPersianDateFull(item.dueDate)} | {formatMoney(item.amount)}</span>
+                                      <span>{formatPersianDateFull(item.dueDate)} | {hideAmounts ? MASKED_AMOUNT : formatMoney(item.amount)}</span>
                                     </div>
                                     {!isShared ? (
                                       <button
@@ -3289,7 +3292,7 @@ export function InstallmentsPage({
                                         leaf.direction === 'receivable' ? 'up' : 'down'
                                       }`}
                                     >
-                                      {formatMoney(leaf.amount)}
+                                      {hideAmounts ? MASKED_AMOUNT : formatMoney(leaf.amount)}
                                     </div>
                                   ) : (
                                     <div className="chb-leaf-amount is-muted">
@@ -3660,7 +3663,12 @@ export function InstallmentsPage({
                     const isGuarantee = c.status === 'guarantee'
                     const isShared = isIncomingSharedAsset(c, myUserId)
                     const linkedBook = c.chequeBookId ? chequeBooks.find((b) => b.id === c.chequeBookId) : undefined
-                    const moneyParts = c.amount > 0 ? splitMoneyText(formatMoney(c.amount)) : null
+                    const moneyParts =
+                      c.amount > 0
+                        ? hideAmounts
+                          ? { value: MASKED_AMOUNT, unit: '' }
+                          : splitMoneyText(formatMoney(c.amount))
+                        : null
 
                     return (
                       <div key={c.id} className="ins-reorder-row">
@@ -3815,7 +3823,11 @@ export function InstallmentsPage({
                                 </div>
                               </div>
 
-                              {c.note ? <div className="ins-item-note">بابت: {c.note}</div> : null}
+                              {c.note ? (
+                                <div className="ins-item-note">
+                                  {c.note.trim().startsWith('بابت') ? c.note.trim() : `بابت: ${c.note.trim()}`}
+                                </div>
+                              ) : null}
 
                               <div className="ins-item-foot">
                                 {isShared ? (
@@ -3964,6 +3976,7 @@ export function PlanCard({
 }) {
   const actions = useUiActions()
   const { formatMoney } = useExtras()
+  const [hideAmounts] = useHideAmounts()
   const isShared = isIncomingSharedAsset(plan, getStableUserId())
   const paid = paidCount(items, today)
   const overdue = overdueCount(items, today)
@@ -3973,7 +3986,9 @@ export function PlanCard({
     .sort((a, b) => a.index - b.index)[0]
   const isDueToday = plan.status === 'active' && overdue === 0 && Boolean(next && next.dueDate === today)
   const percent = plan.totalCount > 0 ? Math.round((paid / plan.totalCount) * 100) : 0
-  const moneyParts = splitMoneyText(formatMoney(plan.installmentAmount))
+  const moneyParts = hideAmounts
+    ? { value: MASKED_AMOUNT, unit: '' }
+    : splitMoneyText(formatMoney(plan.installmentAmount))
   const isOverdueState = badge === 'overdue' && plan.status === 'active'
   const statusTone =
     plan.status === 'archived'

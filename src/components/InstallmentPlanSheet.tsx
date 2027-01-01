@@ -13,6 +13,7 @@ import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
 import { AmountField } from './AmountField'
 import { PickerSheet } from './PickerSheet'
+import { AppIcon } from './AppIcon'
 import type { InstallmentPlan, InstallmentPlanKind } from '../types'
 
 export function InstallmentPlanSheet({
@@ -423,7 +424,7 @@ export function InstallmentPlanSheet({
                 {account?.name ?? 'بدون کسر خودکار از حساب'}
               </strong>
             </div>
-            <span className="qe-chev" aria-hidden="true">‹</span>
+            <span className="qe-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
           </button>
 
           <button className="qe-row" type="button" onClick={() => setPicker('category')}>
@@ -434,7 +435,7 @@ export function InstallmentPlanSheet({
               <span className="qe-row-label">دسته‌بندی</span>
               <strong className="qe-row-val">{currentCategory?.name ?? 'اقساط'}</strong>
             </div>
-            <span className="qe-chev" aria-hidden="true">‹</span>
+            <span className="qe-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
           </button>
         </div>
 

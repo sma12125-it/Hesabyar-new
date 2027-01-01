@@ -4,27 +4,39 @@
  * so the web application runs completely offline without network connectivity.
  */
 
-const CACHE = 'hesabyar-v7-notifications'
+const CACHE = 'hesabyar-v8-scope-safe'
 
-const PRECACHE_ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.webmanifest',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/icon-maskable-512.png',
+const PRECACHE_PATHS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
 ]
+
+function resolveScopedUrls(paths) {
+  const scope = self.registration?.scope || self.location.href
+  return paths.map((p) => new URL(p, scope).href)
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
       .then(async (cache) => {
-        try {
-          await cache.addAll(PRECACHE_ASSETS)
-        } catch (err) {
-          console.warn('[SW] Core precache partial fallback:', err)
-        }
+        const urls = resolveScopedUrls(PRECACHE_PATHS)
+        await Promise.allSettled(
+          urls.map(async (u) => {
+            try {
+              const res = await fetch(u, { cache: 'reload' })
+              if (res && res.ok) {
+                await cache.put(u, res)
+              }
+            } catch {
+              // Ignore individual precache failures so install always completes cleanly
+            }
+          }),
+        )
       })
       .then(() => self.skipWaiting()),
   )
@@ -251,8 +263,9 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const rawUrl = (event.notification && event.notification.data && event.notification.data.url) || '/notifications'
-  const targetUrl = new URL(rawUrl, self.location.origin).href
+  const rawUrl = (event.notification && event.notification.data && event.notification.data.url) || './notifications'
+  const relative = rawUrl.startsWith('/') ? `.${rawUrl}` : rawUrl
+  const targetUrl = new URL(relative, self.registration?.scope || self.location.origin).href
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {

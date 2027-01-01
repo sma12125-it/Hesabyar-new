@@ -23,7 +23,10 @@ function useFullBleedClass() {
     }
 
     const apply = () => {
-      const full = query.matches || nav.standalone === true
+      const standalone =
+        nav.standalone === true || window.matchMedia('(display-mode: standalone)').matches
+      const full = query.matches || standalone
+      document.documentElement.classList.toggle('hy-standalone', standalone)
       document.documentElement.classList.toggle('hy-fullbleed', full)
       
       const viewport = window.visualViewport
@@ -35,9 +38,10 @@ function useFullBleedClass() {
 
       document.documentElement.classList.toggle('hy-keyboard-open', keyboardOpen)
 
-      // Always maintain stable base vh unless not focused
+      // Always maintain stable full viewport height when keyboard is closed
       if (!isInputFocused) {
-        document.documentElement.style.setProperty('--hy-vh', `${Math.round(window.innerHeight)}px`)
+        const baseH = Math.max(window.innerHeight, visualH)
+        document.documentElement.style.setProperty('--hy-vh', `${Math.round(baseH)}px`)
       }
       document.documentElement.style.setProperty('--hy-viewport-h', `${Math.round(visualH)}px`)
       if (keyboardOpen) {

@@ -3,6 +3,7 @@ import { WindowPopup } from './WindowPopup'
 import { AmountField } from './AmountField'
 import { DateField } from './DateField'
 import { PickerSheet } from './PickerSheet'
+import { AppIcon } from './AppIcon'
 import { useExtras } from '../store/Extras'
 import { useStore } from '../store/Store'
 import { computePocketBalances } from '../lib/balance'
@@ -184,7 +185,7 @@ export function PocketTransferSheet({
                 </div>
               ) : null}
             </div>
-            <span className="fchev">‹</span>
+            <span className="fchev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
           </button>
 
           {/* To Pocket */}
@@ -201,7 +202,7 @@ export function PocketTransferSheet({
                 </div>
               ) : null}
             </div>
-            <span className="fchev">‹</span>
+            <span className="fchev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
           </button>
         </div>
 

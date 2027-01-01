@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { toFaDigits } from '../lib/money'
+import { AppIcon } from './AppIcon'
 import {
   DEFAULT_KPI_LAYOUT,
   KPI_CARD_META,
@@ -223,7 +224,7 @@ export function KpiLayoutSheet({ open, layout, onChange, onClose }: KpiLayoutShe
                                           )
                                         }
                                       >
-                                        ›
+                                        <AppIcon name="chevronRight" size={14} strokeWidth={2.3} />
                                       </button>
                                       <button
                                         type="button"
@@ -236,7 +237,7 @@ export function KpiLayoutSheet({ open, layout, onChange, onClose }: KpiLayoutShe
                                           )
                                         }
                                       >
-                                        ‹
+                                        <AppIcon name="chevronLeft" size={14} strokeWidth={2.3} />
                                       </button>
                                     </span>
                                   ) : null}

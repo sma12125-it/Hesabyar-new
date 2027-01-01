@@ -279,23 +279,23 @@ set search_path = public, auth
 as $$
 declare
   uid uuid := auth.uid();
-  email text;
+  v_email text;
   claimed integer;
 begin
   if uid is null then
     return 0;
   end if;
-  select lower(u.email) into email from auth.users u where u.id = uid;
-  if email is null then
+  select lower(u.email) into v_email from auth.users u where u.id = uid;
+  if v_email is null then
     return 0;
   end if;
   insert into public.shared_members (ledger_id, user_id, email, role)
-  select i.ledger_id, uid, email, 'member'
+  select i.ledger_id, uid, v_email, 'member'
   from public.shared_invites i
-  where i.email = email
+  where lower(i.email) = v_email
   on conflict (ledger_id, user_id) do nothing;
   get diagnostics claimed = row_count;
-  delete from public.shared_invites where email = email;
+  delete from public.shared_invites i where lower(i.email) = v_email;
   return claimed;
 end;
 $$;

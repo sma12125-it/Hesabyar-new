@@ -59,6 +59,7 @@ export function AccountsPage({
   const {
     cards,
     formatMoney,
+    unitLabel,
     unlocked,
     vaultConfigured,
     hasRecoverableBackup,
@@ -701,7 +702,16 @@ export function AccountsPage({
                     )}
                   </span>
                 </span>
-                <span className="acc-class-total">{hideAmounts ? MASKED_AMOUNT : formatMoney(cls.total, false)}</span>
+                <span className="acc-class-total">
+                  {hideAmounts ? (
+                    MASKED_AMOUNT
+                  ) : (
+                    <>
+                      <span>{formatMoney(cls.total, false)}</span>
+                      <span className="acc-class-unit">{unitLabel}</span>
+                    </>
+                  )}
+                </span>
                 <span className="acc-class-meta">
                   {toFaDigits(cls.accountCount)} حساب <span className="hy-sep" aria-hidden="true">|</span> {toFaDigits(cls.cardCount)} کارت
                 </span>

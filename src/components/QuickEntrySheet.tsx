@@ -11,6 +11,7 @@ import { AmountField } from './AmountField'
 import { DateField } from './DateField'
 import { PickerSheet } from './PickerSheet'
 import { WindowPopup } from './WindowPopup'
+import { AppIcon } from './AppIcon'
 import type { Account, Category, Transaction } from '../types'
 
 const LAST_ACCOUNT_KEY = 'hy_last_account_id'
@@ -583,7 +584,7 @@ export function QuickEntrySheet({
               <span className="qe-row-label">دسته‌بندی</span>
               <span className="qe-row-value">{category?.name ?? 'انتخاب کنید'}</span>
             </span>
-            {linked ? <span className="readonly-tag">قفل</span> : <span className="qe-row-chev" aria-hidden="true">‹</span>}
+            {linked ? <span className="readonly-tag">قفل</span> : <span className="qe-row-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>}
           </button>
 
           <button className="qe-row" type="button" onClick={() => setPicker('account')}>
@@ -622,7 +623,7 @@ export function QuickEntrySheet({
             {account ? (
               <span className="qe-row-meta tabular-nums">{formatMoney(account.balance, true)}</span>
             ) : null}
-            <span className="qe-row-chev" aria-hidden="true">‹</span>
+            <span className="qe-row-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
           </button>
 
           {accountPockets.length > 1 ? (
@@ -647,7 +648,7 @@ export function QuickEntrySheet({
                     {formatMoney(pocketLedger.entries[selectedPocket.id].displayBalance, true)}
                   </span>
                 ) : null}
-                <span className="qe-row-chev" aria-hidden="true">‹</span>
+                <span className="qe-row-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
               </button>
 
               {kind === 'expense' ? (
@@ -666,7 +667,7 @@ export function QuickEntrySheet({
                       {beneficiaryPocket ? beneficiaryPocket.name : `همین جیب (${selectedPocket?.name ?? 'خودم'})`}
                     </span>
                   </span>
-                  <span className="qe-row-chev" aria-hidden="true">‹</span>
+                  <span className="qe-row-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
                 </button>
               ) : null}
             </>

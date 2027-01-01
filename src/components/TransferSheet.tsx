@@ -10,6 +10,7 @@ import { AmountField } from './AmountField'
 import { DateField } from './DateField'
 import { PickerSheet } from './PickerSheet'
 import { WindowPopup } from './WindowPopup'
+import { AppIcon } from './AppIcon'
 import type { Account } from '../types'
 
 export function TransferSheet({
@@ -389,7 +390,7 @@ export function TransferSheet({
             {from ? (
               <span className="qe-row-meta tr-avail-meta">{formatMoney(available, false)}</span>
             ) : null}
-            <span className="qe-row-chev" aria-hidden="true">‹</span>
+            <span className="qe-row-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
           </button>
 
           {fromPockets.length > 1 ? (
@@ -413,7 +414,7 @@ export function TransferSheet({
                   {formatMoney(fromLedger.entries[fromPocket.id].displayBalance, false)}
                 </span>
               ) : null}
-              <span className="qe-row-chev" aria-hidden="true">‹</span>
+              <span className="qe-row-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
             </button>
           ) : null}
 
@@ -468,7 +469,7 @@ export function TransferSheet({
             {to ? (
               <span className="qe-row-meta">{formatMoney(to.balance, false)}</span>
             ) : null}
-            <span className="qe-row-chev" aria-hidden="true">‹</span>
+            <span className="qe-row-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
           </button>
 
           {toPockets.length > 1 ? (
@@ -492,7 +493,7 @@ export function TransferSheet({
                   {formatMoney(toLedger.entries[toPocket.id].displayBalance, false)}
                 </span>
               ) : null}
-              <span className="qe-row-chev" aria-hidden="true">‹</span>
+              <span className="qe-row-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
             </button>
           ) : null}
         </div>

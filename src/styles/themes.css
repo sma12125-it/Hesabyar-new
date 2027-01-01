@@ -39,7 +39,7 @@ html:not([data-theme='glass']) .window-popup-header::after,
 html:not([data-theme='glass']) .sheet-header::before,
 html:not([data-theme='glass']) .sheet-header::after,
 html:not([data-theme='glass']) .tab-bar::before,
-html:not([data-theme='glass']) .tab-bar::after,
+html:not([data-theme='glass']) .tab-bar:not(.mobile-tab-bar)::after,
 html:not([data-theme='glass']) .card-surface::before,
 html:not([data-theme='glass']) .card-surface::after,
 html:not([data-theme='glass']) .chip::before,
@@ -1879,9 +1879,9 @@ html[data-theme='neobrutal'] .action-menu-sheet {
   box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.16) !important;
 }
 
-html[data-theme='minimal-paper'] .action-menu-card,
-html[data-theme='glass'] .action-menu-card,
-html[data-theme='neobrutal'] .action-menu-card {
+html[data-theme='minimal-paper'] .action-menu-card:not(.is-featured),
+html[data-theme='glass'] .action-menu-card:not(.is-featured),
+html[data-theme='neobrutal'] .action-menu-card:not(.is-featured) {
   background: #f8fafc !important;
   border: 1px solid #e2e8f0 !important;
   color: #0f172a !important;

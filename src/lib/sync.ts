@@ -420,6 +420,14 @@ function snapshotMirrorHeaders(session: CloudSession, includeJson = false): Reco
   return headers
 }
 
+let mirrorHostUnavailable = false
+
+function isStaticHostingRuntime(): boolean {
+  if (typeof window === 'undefined' || !window.location?.hostname) return false
+  const host = window.location.hostname.toLowerCase()
+  return host.endsWith('.github.io') || host === 'github.io'
+}
+
 function isJsonResponse(res: Response): boolean {
   const ct = res.headers.get('content-type') || ''
   return ct.includes('application/json')
@@ -476,12 +484,20 @@ export async function mirrorSnapshotOnly<T>(
   }
 
   const send = async (): Promise<{ ok: boolean; authFailed: boolean; error: string }> => {
+    if (mirrorHostUnavailable || isStaticHostingRuntime()) {
+      return { ok: false, authFailed: false, error: 'سرور میرور روی این میزبانی استاتیک فعال نیست.' }
+    }
     const sRes = await fetch('/api/v1/sync/snapshot', {
       method: 'POST',
       headers: snapshotMirrorHeaders(activeSession, true),
       body: JSON.stringify({ updatedAt: snapshot.updatedAt, data: snapshot.data }),
     })
+    if (sRes.status === 404 || sRes.status === 405) {
+      mirrorHostUnavailable = true
+      return { ok: false, authFailed: false, error: 'سرور میرور روی این نشانی در دسترس نیست.' }
+    }
     if (!isJsonResponse(sRes)) {
+      mirrorHostUnavailable = true
       return {
         ok: false,
         authFailed: false,
@@ -645,12 +661,20 @@ export async function pushSnapshot<T>(
 
   // 2. Mirror the accepted/merged snapshot to the HesabYar server.
   const pushToMirror = async (): Promise<{ ok: boolean; authFailed: boolean; error: string }> => {
+    if (mirrorHostUnavailable || isStaticHostingRuntime()) {
+      return { ok: false, authFailed: false, error: 'سرور میرور روی این میزبانی استاتیک فعال نیست.' }
+    }
     const sRes = await fetch('/api/v1/sync/snapshot', {
       method: 'POST',
       headers: snapshotMirrorHeaders(activeSession, true),
       body: JSON.stringify({ updatedAt: version, data: snapshot.data }),
     })
+    if (sRes.status === 404 || sRes.status === 405) {
+      mirrorHostUnavailable = true
+      return { ok: false, authFailed: false, error: 'سرور میرور روی این نشانی در دسترس نیست.' }
+    }
     if (!isJsonResponse(sRes)) {
+      mirrorHostUnavailable = true
       return {
         ok: false,
         authFailed: false,
@@ -727,9 +751,16 @@ export async function pullSnapshot<T>(session: CloudSession): Promise<CloudSnaps
   }
 
   const pullMirror = async (): Promise<{ snapshot: CloudSnapshot<T> | null; authFailed: boolean }> => {
+    if (mirrorHostUnavailable || isStaticHostingRuntime()) {
+      return { snapshot: null, authFailed: false }
+    }
     const sRes = await fetch('/api/v1/sync/snapshot', {
       headers: snapshotMirrorHeaders(activeSession, false),
     })
+    if (sRes.status === 404 || sRes.status === 405) {
+      mirrorHostUnavailable = true
+      return { snapshot: null, authFailed: false }
+    }
     if (sRes.status === 401 || sRes.status === 403) {
       return { snapshot: null, authFailed: true }
     }

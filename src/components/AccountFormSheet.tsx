@@ -6,6 +6,7 @@ import { useStore } from '../store/Store'
 import { AmountField } from './AmountField'
 import { BankCardFace, formatCardBankLabel } from './BankCardFace'
 import { WindowPopup } from './WindowPopup'
+import { AppIcon } from './AppIcon'
 import type { Account, AccountClassification, AccountType, BankCard } from '../types'
 
 const CLASSIFICATIONS: Array<{ id: AccountClassification; label: string; dot: string }> = [
@@ -245,7 +246,7 @@ export function AccountFormSheet({
                     </div>
                     <div className="af-card-pick-foot">
                       <span>ساخت حساب از این کارت</span>
-                      <span className="af-card-pick-chev" aria-hidden="true">‹</span>
+                      <span className="af-card-pick-chev" aria-hidden="true"><AppIcon name="chevronLeft" size={16} strokeWidth={2.2} /></span>
                     </div>
                   </button>
                 ))}
