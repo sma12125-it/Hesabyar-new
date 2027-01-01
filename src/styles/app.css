@@ -21921,8 +21921,9 @@ html[data-theme="cyber-neon"] .dng-modal-body {
 }
 
 .dng-board {
-  max-width: 960px;
-  margin: 0 auto;
+  max-width: none;
+  width: 100%;
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -21934,8 +21935,9 @@ html[data-theme="cyber-neon"] .dng-modal-body {
     border-radius: 0 0 26px 26px;
   }
   .dng-sticky-hero-inner {
-    max-width: 960px;
-    margin: 0 auto;
+    max-width: none;
+    width: 100%;
+    margin: 0;
   }
   .dng-scroll-body {
     padding: 16px 28px 48px;
@@ -26735,12 +26737,49 @@ html[data-theme='cyber-neon'] .qc-card-body {
   .app-scroll > .settings-sub-screen,
   .app-scroll > .ins-overview-shell,
   .app-scroll > .split-wide {
-    max-width: 960px;
-    margin-inline: auto;
+    max-width: none;
+    width: 100%;
+    margin-inline: 0;
+    box-sizing: border-box;
   }
 }
 
-/* Desktop (>= 1100px): Collapsible sidebar + max-width 1200px centered content */
+/* Desktop (>= 900px): Full edge-to-edge workspace with flush top headers */
+@media (min-width: 900px) {
+  .app-scroll:not(.page-home):not(.page-dong),
+  .app-scroll.settings-page {
+    padding: 0 28px 90px !important;
+  }
+
+  .app-scroll > *:not(.hy-app-header):not(.home-edit-banner),
+  .app-scroll > .settings-hub,
+  .app-scroll > .settings-sub-screen,
+  .app-scroll > .ins-overview-shell,
+  .app-scroll > .hy-dash-root,
+  .app-scroll > .split-wide {
+    max-width: none;
+    width: 100%;
+    margin-inline: 0;
+    box-sizing: border-box;
+  }
+
+  .app-scroll > .hy-app-header:not(.is-home-hero),
+  .settings-hub > .hy-app-header:not(.is-home-hero),
+  .settings-sub-screen > .hy-app-header:not(.is-home-hero) {
+    max-width: none;
+    width: calc(100% + 56px);
+    margin: 0 -28px 18px;
+    box-sizing: border-box;
+  }
+
+  .page-accounts > .hy-app-header:not(.is-home-hero),
+  .acd-page > .hy-app-header:not(.is-home-hero),
+  .settings-hub > .hy-app-header:not(.is-home-hero) {
+    margin-bottom: 0;
+  }
+}
+
+/* Desktop (>= 1100px): Collapsible sidebar */
 @media (min-width: 1100px) {
   :root {
     --desktop-nav-w: 240px;
@@ -26748,17 +26787,6 @@ html[data-theme='cyber-neon'] .qc-card-body {
 
   html.hy-sidebar-collapsed {
     --desktop-nav-w: 76px;
-  }
-
-  .app-scroll > *,
-  .app-scroll > .settings-hub,
-  .app-scroll > .settings-sub-screen,
-  .app-scroll > .hy-dash-root,
-  .app-scroll > .split-wide {
-    max-width: 1200px;
-    margin-inline: auto;
-    width: 100%;
-    box-sizing: border-box;
   }
 
   /* Eliminate empty half-width slots when a desktop grid has a single card */
