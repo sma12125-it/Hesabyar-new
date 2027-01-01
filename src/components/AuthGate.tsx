@@ -20,6 +20,7 @@ import {
 } from '../lib/accountRegistry'
 import * as db from '../db/db'
 import { demoDataset } from '../db/seed'
+import { enablePageGuides } from '../lib/pageGuides'
 import {
   activeUnlockMethods,
   checkPattern,
@@ -319,9 +320,14 @@ export function AuthGate({
 
   async function finish(session: CloudSession, kind: 'in' | 'up', phrase: string) {
     const prevAccountId = getActiveAccountId()
-    const record = await registerOrUpdateCloudAccount(session, phrase)
+    const record = await registerOrUpdateCloudAccount(session, phrase, undefined, {
+      forceFreshDb: kind === 'up',
+    })
     setActiveAccountId(record.id)
     saveSession(session)
+    if (kind === 'up') {
+      enablePageGuides(record.id)
+    }
     if (prevAccountId !== record.id) {
       db.resetDbConnection()
       switchAccountAndEnter()
@@ -494,6 +500,16 @@ export function AuthGate({
         updatedAt: Date.now(),
       }
       await db.setKv('userProfile', localProfile)
+      await Promise.all([
+        db.setKv('cheques', []),
+        db.setKv('chequeBooks', []),
+        db.setKv('debts', []),
+        db.setKv('investments', []),
+        db.setKv('dongEvents', []),
+        db.setKv('budgets', []),
+        db.setKv('goals', []),
+      ])
+      enablePageGuides(account.id)
       setShowSecurityOnboarding(true)
       rememberAccountPassword(password)
 

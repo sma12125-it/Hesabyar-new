@@ -340,6 +340,7 @@ export async function registerOrUpdateCloudAccount(
   session: { userId: string; email: string },
   password?: string,
   displayName?: string,
+  options?: { forceFreshDb?: boolean },
 ): Promise<LocalAccountRecord> {
   ensureLegacyAccountMigrated()
   const email = normalizeEmail(session.email)
@@ -358,11 +359,11 @@ export async function registerOrUpdateCloudAccount(
   }
 
   // Only keep the legacy `hesabyar` database if this account already owns it, OR if no
-  // account has claimed it yet and no other account exists in the registry.
+  // account has claimed it yet and no other account exists in the registry and it isn't a brand-new signup.
   const canUseLegacyDb =
     byId?.dbName === LEGACY_DB_NAME ||
     byEmailLocal?.dbName === LEGACY_DB_NAME ||
-    (!legacyDbAlreadyClaimed(records) && records.length === 0)
+    (!options?.forceFreshDb && !legacyDbAlreadyClaimed(records) && records.length === 0)
 
   const dbName =
     byId?.dbName ||

@@ -24,6 +24,7 @@ import { InvestmentDetailPage } from './pages/InvestmentDetailPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { AuthGate } from './components/AuthGate'
 import { OnboardingWizard } from './components/OnboardingWizard'
+import { PageGuideTour } from './components/PageGuideTour'
 import { SplashScreen } from './components/SplashScreen'
 import { VoiceSheet } from './components/VoiceSheet'
 import { MobileDrawer } from './components/MobileDrawer'
@@ -809,6 +810,10 @@ function Shell() {
           }}
         />
       ) : null}
+
+      <PageGuideTour
+        blocked={sheetOpen || showSecurityOnboardingModal || showOnboardingWizard}
+      />
 
       {toast ? <Toast message={toast} onDone={() => setToast(null)} /> : null}
       </UiActionsContext.Provider>

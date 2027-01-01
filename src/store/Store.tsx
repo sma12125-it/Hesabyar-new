@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as db from '../db/db'
 import { sortTransactions } from '../db/db'
 import { demoDataset } from '../db/seed'
+import { DEMO_ACCOUNT_ID, getActiveAccountId } from '../lib/accountRegistry'
 import { computePocketLedger, hydrateAccounts } from '../lib/balance'
 import * as hesabyarBusiness from '../lib/business'
 import { stampChanged } from '../lib/syncMerge'
@@ -233,7 +234,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       db.listPocketTransfers(),
     ])
     let resolvedPockets = nextPockets
-    if (resolvedPockets.length === 0 && raw.length > 0) {
+    if (resolvedPockets.length === 0 && raw.length > 0 && getActiveAccountId() === DEMO_ACCOUNT_ID) {
       const demo = demoDataset()
       const known = new Set(raw.map((a) => a.id))
       resolvedPockets = demo.pockets.filter((p) => known.has(p.accountId))
@@ -1151,9 +1152,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await db.putPocketTransfers([])
     await db.setKv('seeded', true)
     await db.setKv('customCategories', [])
+    await db.setKv('cheques', [])
+    await db.setKv('chequeBooks', [])
+    await db.setKv('debts', [])
+    await db.setKv('investments', [])
+    await db.setKv('dongEvents', [])
+    await db.setKv('budgets', [])
+    await db.setKv('goals', [])
     const { clearSmsDrafts } = await import('../lib/sms/drafts')
     await clearSmsDrafts()
     setCustomCategories([])
+    window.dispatchEvent(new Event('hy-debts-updated'))
+    window.dispatchEvent(new Event('hy-cheques-updated'))
     await refresh()
     const { notifyLocalChange } = await import('../lib/sync')
     notifyLocalChange()

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as db from '../db/db'
 import { checkPasswordVerifier, generateRecoveryCode, rememberAccountPassword, rememberedAccountPassword } from '../lib/account'
+import { DEMO_ACCOUNT_ID, getActiveAccountId } from '../lib/accountRegistry'
 import { loadSession, signIn } from '../lib/sync'
 import { openCards, sealCards, unwrapText, validateCard, wrapText } from '../lib/vault'
 import { authenticateWithBiometrics } from '../lib/applock'
@@ -534,139 +535,156 @@ export function ExtrasProvider({ children }: { children: ReactNode }) {
       setReminderState(nextReminders ?? emptyReminder)
       remindersRef.current = nextReminders ?? emptyReminder
 
+      const isDemoAccount = getActiveAccountId() === DEMO_ACCOUNT_ID
       const now = Date.now()
       const today = todayIso(new Date(now))
 
       let initialCheques = nextCheques
       if (!initialCheques) {
-        initialCheques = [
-          {
-            id: 'chq_passargad',
-            direction: 'payable',
-            sayadId: '2104928374829104',
-            bankName: 'پاسارگاد',
-            amount: 15_000_000,
-            dueDate: addDaysIso(today, 5),
-            party: 'تجهیزات مدرن',
-            status: 'pending',
-            note: 'بابت تسویه فاکتور صندلی ارگونومیک',
-            createdAt: 1700000000000,
-            updatedAt: 1700000000000,
-          },
-          {
-            id: 'chq_mellat',
-            direction: 'receivable',
-            sayadId: '7829104839201948',
-            bankName: 'ملت',
-            amount: 28_000_000,
-            dueDate: addDaysIso(today, 12),
-            party: 'مهندس رضایی',
-            status: 'pending',
-            note: 'قسط دوم قرارداد طراحی',
-            createdAt: 1700000000000,
-            updatedAt: 1700000000000,
-          },
-        ]
-        void db.setKv('cheques', initialCheques)
+        if (isDemoAccount) {
+          initialCheques = [
+            {
+              id: 'chq_passargad',
+              direction: 'payable',
+              sayadId: '2104928374829104',
+              bankName: 'پاسارگاد',
+              amount: 15_000_000,
+              dueDate: addDaysIso(today, 5),
+              party: 'تجهیزات مدرن',
+              status: 'pending',
+              note: 'بابت تسویه فاکتور صندلی ارگونومیک',
+              createdAt: 1700000000000,
+              updatedAt: 1700000000000,
+            },
+            {
+              id: 'chq_mellat',
+              direction: 'receivable',
+              sayadId: '7829104839201948',
+              bankName: 'ملت',
+              amount: 28_000_000,
+              dueDate: addDaysIso(today, 12),
+              party: 'مهندس رضایی',
+              status: 'pending',
+              note: 'قسط دوم قرارداد طراحی',
+              createdAt: 1700000000000,
+              updatedAt: 1700000000000,
+            },
+          ]
+          void db.setKv('cheques', initialCheques)
+        } else {
+          initialCheques = []
+        }
       }
 
       let initialDebts = nextDebts
       if (!initialDebts) {
-        initialDebts = [
-          {
-            id: 'debt_borrowed_1',
-            direction: 'borrowed',
-            party: 'حاج احمد',
-            amount: 20_000_000,
-            dueDate: addDaysIso(today, 8),
-            note: 'قرض‌الحسنه جهت رهن انبار',
-            status: 'active',
-            createdAt: 1700000000000,
-            updatedAt: 1700000000000,
-          },
-          {
-            id: 'debt_lent_1',
-            direction: 'lent',
-            party: 'دوست (علی)',
-            amount: 8_000_000,
-            dueDate: addDaysIso(today, 22),
-            note: 'مساعدت شخصی',
-            status: 'active',
-            createdAt: 1700000000000,
-            updatedAt: 1700000000000,
-          },
-        ]
-        void db.setKv('debts', initialDebts)
+        if (isDemoAccount) {
+          initialDebts = [
+            {
+              id: 'debt_borrowed_1',
+              direction: 'borrowed',
+              party: 'حاج احمد',
+              amount: 20_000_000,
+              dueDate: addDaysIso(today, 8),
+              note: 'قرض‌الحسنه جهت رهن انبار',
+              status: 'active',
+              createdAt: 1700000000000,
+              updatedAt: 1700000000000,
+            },
+            {
+              id: 'debt_lent_1',
+              direction: 'lent',
+              party: 'دوست (علی)',
+              amount: 8_000_000,
+              dueDate: addDaysIso(today, 22),
+              note: 'مساعدت شخصی',
+              status: 'active',
+              createdAt: 1700000000000,
+              updatedAt: 1700000000000,
+            },
+          ]
+          void db.setKv('debts', initialDebts)
+        } else {
+          initialDebts = []
+        }
       }
 
       let initialInvestments = nextInvestments
       if (!initialInvestments) {
-        initialInvestments = [
-          {
-            id: 'inv_gold_1',
-            name: 'طلای آب‌شده / ۱۸ عیار',
-            market: 'gold',
-            purchaseAmount: 85_000_000,
-            currentValue: 98_500_000,
-            quantity: 21.5,
-            purchaseDate: addDaysIso(today, -60),
-            note: 'پوشش تورم و پس‌انداز بلندمدت',
-            createdAt: 1700000000000,
-            updatedAt: 1700000000000,
-          },
-          {
-            id: 'inv_fund_1',
-            name: 'صندوق سهامی اهرمی',
-            market: 'fund',
-            purchaseAmount: 50_000_000,
-            currentValue: 56_200_000,
-            purchaseDate: addDaysIso(today, -30),
-            note: 'سرمایه‌گذاری در بورس',
-            createdAt: 1700000000000,
-            updatedAt: 1700000000000,
-          },
-        ]
+        if (isDemoAccount) {
+          initialInvestments = [
+            {
+              id: 'inv_gold_1',
+              name: 'طلای آب‌شده / ۱۸ عیار',
+              market: 'gold',
+              purchaseAmount: 85_000_000,
+              currentValue: 98_500_000,
+              quantity: 21.5,
+              purchaseDate: addDaysIso(today, -60),
+              note: 'پوشش تورم و پس‌انداز بلندمدت',
+              createdAt: 1700000000000,
+              updatedAt: 1700000000000,
+            },
+            {
+              id: 'inv_fund_1',
+              name: 'صندوق سهامی اهرمی',
+              market: 'fund',
+              purchaseAmount: 50_000_000,
+              currentValue: 56_200_000,
+              purchaseDate: addDaysIso(today, -30),
+              note: 'سرمایه‌گذاری در بورس',
+              createdAt: 1700000000000,
+              updatedAt: 1700000000000,
+            },
+          ]
+        } else {
+          initialInvestments = []
+        }
       }
       const preparedInvestments = prepareInvestments(initialInvestments)
       initialInvestments = preparedInvestments.assets
-      if (!nextInvestments || preparedInvestments.changed) {
+      if ((isDemoAccount && !nextInvestments) || (nextInvestments && preparedInvestments.changed)) {
         void db.setKv('investments', initialInvestments)
       }
 
       let initialDong = nextDongEvents
       if (!initialDong) {
-        initialDong = [
-          {
-            id: 'dong_trip_1',
-            title: 'سفر تفریحی شمال',
-            date: today,
-            participants: [
-              { id: 'p1', name: 'من (مدیر)' },
-              { id: 'p2', name: 'علی' },
-              { id: 'p3', name: 'رضا' },
-            ],
-            expenses: [
-              {
-                id: 'exp1',
-                title: 'اقامتگاه و ویلا',
-                amount: 18_000_000,
-                paidById: 'p1',
-                splitAmongIds: ['p1', 'p2', 'p3'],
-              },
-              {
-                id: 'exp2',
-                title: 'خرید رستوران و شام',
-                amount: 6_000_000,
-                paidById: 'p2',
-                splitAmongIds: ['p1', 'p2', 'p3'],
-              },
-            ],
-            note: 'دونگ‌های تفریح آخر هفته',
-            settled: false,
-            createdAt: now - 2 * 86400000,
-          },
-        ]
-        void db.setKv('dongEvents', initialDong)
+        if (isDemoAccount) {
+          initialDong = [
+            {
+              id: 'dong_trip_1',
+              title: 'سفر تفریحی شمال',
+              date: today,
+              participants: [
+                { id: 'p1', name: 'من (مدیر)' },
+                { id: 'p2', name: 'علی' },
+                { id: 'p3', name: 'رضا' },
+              ],
+              expenses: [
+                {
+                  id: 'exp1',
+                  title: 'اقامتگاه و ویلا',
+                  amount: 18_000_000,
+                  paidById: 'p1',
+                  splitAmongIds: ['p1', 'p2', 'p3'],
+                },
+                {
+                  id: 'exp2',
+                  title: 'خرید رستوران و شام',
+                  amount: 6_000_000,
+                  paidById: 'p2',
+                  splitAmongIds: ['p1', 'p2', 'p3'],
+                },
+              ],
+              note: 'دونگ‌های تفریح آخر هفته',
+              settled: false,
+              createdAt: now - 2 * 86400000,
+            },
+          ]
+          void db.setKv('dongEvents', initialDong)
+        } else {
+          initialDong = []
+        }
       }
 
       setCheques(initialCheques)
