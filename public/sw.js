@@ -4,7 +4,7 @@
  * so the web application runs completely offline without network connectivity.
  */
 
-const CACHE = 'hesabyar-v8-scope-safe'
+const CACHE = 'hesabyar-v9-ios-viewport'
 
 const PRECACHE_PATHS = [
   './',
@@ -132,7 +132,8 @@ async function networkFirstDocument(request) {
     // Offline or network error
   }
 
-  const cached = (await caches.match(request)) || (await cachedIndex())
+  const cache = await caches.open(CACHE)
+  const cached = (await cache.match(request)) || (await cachedIndex())
   if (cached) return cached
 
   return new Response(

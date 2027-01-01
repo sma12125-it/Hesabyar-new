@@ -2022,6 +2022,7 @@ html[data-theme='neobrutal'] .voice-draft-note {
 @media (max-width: 899px) {
   html[data-theme='dark-obsidian'] .tab-bar.mobile-tab-bar,
   html[data-theme='dark'] .tab-bar.mobile-tab-bar {
+    --hy-tab-bar-bg: #090d16;
     background: #090d16 !important;
     border-radius: 0 !important;
     border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
@@ -2036,6 +2037,7 @@ html[data-theme='neobrutal'] .voice-draft-note {
   }
 
   html[data-theme='emerald-gold'] .tab-bar.mobile-tab-bar {
+    --hy-tab-bar-bg: #03140e;
     background: #03140e !important;
     border-radius: 0 !important;
     border-top: 1px solid rgba(245, 158, 11, 0.36) !important;
@@ -2049,6 +2051,7 @@ html[data-theme='neobrutal'] .voice-draft-note {
   }
 
   html[data-theme='cyber-neon'] .tab-bar.mobile-tab-bar {
+    --hy-tab-bar-bg: #060412;
     background: #060412 !important;
     border-radius: 0 !important;
     border-top: 1px solid rgba(0, 240, 255, 0.48) !important;
@@ -2062,6 +2065,7 @@ html[data-theme='neobrutal'] .voice-draft-note {
   }
 
   html[data-theme='classic-navy'] .tab-bar.mobile-tab-bar {
+    --hy-tab-bar-bg: #081024;
     background: #081024 !important;
     border-radius: 0 !important;
     border-top: 1px solid rgba(148, 163, 184, 0.24) !important;
@@ -2104,7 +2108,9 @@ html[data-theme='neobrutal'] .voice-draft-note {
     color: #c4b5fd !important;
   }
 
-  html[data-theme='minimal-paper'] .tab-bar.mobile-tab-bar {
+  html[data-theme='minimal-paper'] .tab-bar.mobile-tab-bar,
+  html[data-theme='glass'] .tab-bar.mobile-tab-bar {
+    --hy-tab-bar-bg: #ffffff;
     background: #ffffff !important;
     border-radius: 0 !important;
     border-top: 1px solid #e2e8f0 !important;
@@ -2113,11 +2119,13 @@ html[data-theme='neobrutal'] .voice-draft-note {
     border-bottom: 0 !important;
     box-shadow: 0 -6px 18px -10px rgba(15, 23, 42, 0.1) !important;
   }
-  html[data-theme='minimal-paper'] .mobile-tab-bar .tab.tab-center-action .center-action-circle {
+  html[data-theme='minimal-paper'] .mobile-tab-bar .tab.tab-center-action .center-action-circle,
+  html[data-theme='glass'] .mobile-tab-bar .tab.tab-center-action .center-action-circle {
     border-color: #ffffff !important;
   }
 
   html[data-theme='neobrutal'] .tab-bar.mobile-tab-bar {
+    --hy-tab-bar-bg: #ffffff;
     background: #ffffff !important;
     border-radius: 0 !important;
     border-top: 3px solid #0f172a !important;

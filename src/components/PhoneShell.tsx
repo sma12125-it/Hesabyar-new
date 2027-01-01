@@ -24,11 +24,13 @@ function useFullBleedClass() {
 
     const apply = () => {
       const standalone =
-        nav.standalone === true || window.matchMedia('(display-mode: standalone)').matches
+        nav.standalone === true ||
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches
       const full = query.matches || standalone
       document.documentElement.classList.toggle('hy-standalone', standalone)
       document.documentElement.classList.toggle('hy-fullbleed', full)
-      
+
       const viewport = window.visualViewport
       // On mobile when keyboard opens, window.innerHeight or visualViewport.height shrinks.
       // If an input is focused, set keyboard-open flag and update --hy-keyboard-h
@@ -52,10 +54,32 @@ function useFullBleedClass() {
       }
     }
 
+    const resyncStandaloneViewport = () => {
+      if (isInputFocused) return
+      const standalone =
+        nav.standalone === true ||
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches
+      if (!standalone) return
+      window.scrollTo(0, 0)
+      document.body.scrollTop = 0
+      document.documentElement.scrollTop = 0
+      apply()
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        resyncStandaloneViewport()
+      }
+    }
+
     apply()
+    const settleTimer = window.setTimeout(resyncStandaloneViewport, 120)
     query.addEventListener('change', apply)
     window.addEventListener('resize', apply)
     window.addEventListener('orientationchange', apply)
+    window.addEventListener('pageshow', resyncStandaloneViewport)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
     window.screen?.orientation?.addEventListener?.('change', apply)
     window.visualViewport?.addEventListener('resize', apply)
     window.visualViewport?.addEventListener('scroll', apply)
@@ -63,9 +87,12 @@ function useFullBleedClass() {
     document.addEventListener('focusout', handleFocusOut)
 
     return () => {
+      window.clearTimeout(settleTimer)
       query.removeEventListener('change', apply)
       window.removeEventListener('resize', apply)
       window.removeEventListener('orientationchange', apply)
+      window.removeEventListener('pageshow', resyncStandaloneViewport)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.screen?.orientation?.removeEventListener?.('change', apply)
       window.visualViewport?.removeEventListener('resize', apply)
       window.visualViewport?.removeEventListener('scroll', apply)

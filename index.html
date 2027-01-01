@@ -21,7 +21,11 @@
       (function () {
         try {
           var nav = window.navigator
-          var isStandalone = nav.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+          var isStandalone =
+            nav.standalone === true ||
+            (window.matchMedia &&
+              (window.matchMedia('(display-mode: standalone)').matches ||
+                window.matchMedia('(display-mode: fullscreen)').matches))
           if (isStandalone) document.documentElement.classList.add('hy-standalone')
           var viewport = window.visualViewport
           var height = Math.max(window.innerHeight || 0, viewport ? viewport.height : 0)

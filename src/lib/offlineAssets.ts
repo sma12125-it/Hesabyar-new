@@ -4,15 +4,16 @@
  * and stored locally in CacheStorage for completely offline, native-like execution.
  */
 
-export const CACHE_NAME = 'hesabyar-v6-offline-native'
+export const CACHE_NAME = 'hesabyar-v9-ios-viewport'
+
+const APP_BASE = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/')
 
 export const ESSENTIAL_OFFLINE_URLS = [
-  '/',
-  '/index.html',
-  '/manifest.webmanifest',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/icon-maskable-512.png',
+  APP_BASE,
+  `${APP_BASE}index.html`,
+  `${APP_BASE}manifest.webmanifest`,
+  `${APP_BASE}icons/icon-192.png`,
+  `${APP_BASE}icons/icon-512.png`,
 ]
 
 /**

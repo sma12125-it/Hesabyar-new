@@ -1371,7 +1371,8 @@ html {
 }
 
 :root {
-  --hy-tab-safe-bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) - 16px));
+  --hy-tab-safe-bottom: max(8px, calc(env(safe-area-inset-bottom, 0px) - 14px));
+  --hy-tab-bar-bg: #ffffff;
 }
 
 html,
@@ -1388,26 +1389,50 @@ body,
   position: relative;
 }
 
-@media (display-mode: standalone) {
+/* iOS Home Screen PWA (standalone/fullscreen) fix:
+   With viewport-fit=cover + black-translucent, 100dvh / -webkit-fill-available / 100%
+   can resolve short by env(safe-area-inset-top) (~55-59pt), leaving a dead gap below the tab bar.
+   Forcing 100vh on html/body/#root and keeping overflow clipping off html/body eliminates the gap. */
+@media (max-width: 767px) and (display-mode: standalone), (max-width: 767px) and (display-mode: fullscreen) {
   html,
-  body,
+  body {
+    height: 100vh !important;
+    min-height: 100vh !important;
+    max-height: none !important;
+    overflow: visible !important;
+    overflow-x: clip !important;
+    overscroll-behavior: none !important;
+    position: relative !important;
+  }
+
   #root {
-    min-height: 100vh;
-    min-height: -webkit-fill-available;
-    min-height: 100dvh;
-    height: 100%;
+    height: 100vh !important;
+    min-height: 100vh !important;
+    max-height: none !important;
+    overflow: hidden !important;
+    position: relative !important;
   }
 }
 
-html.hy-standalone,
-html.hy-standalone body,
-html.hy-standalone #root {
-  min-height: 100vh;
-  min-height: -webkit-fill-available;
-  min-height: 100dvh;
-  height: 100%;
-  position: relative;
-  overflow: hidden;
+@media (max-width: 767px) {
+  html.hy-standalone,
+  html.hy-standalone body {
+    height: 100vh !important;
+    min-height: 100vh !important;
+    max-height: none !important;
+    overflow: visible !important;
+    overflow-x: clip !important;
+    overscroll-behavior: none !important;
+    position: relative !important;
+  }
+
+  html.hy-standalone #root {
+    height: 100vh !important;
+    min-height: 100vh !important;
+    max-height: none !important;
+    overflow: hidden !important;
+    position: relative !important;
+  }
 }
 
 .page-stage {
@@ -12181,14 +12206,14 @@ html[data-theme='classic-navy'] .cat-tree-clear-btn {
     top: auto !important;
     width: 100% !important;
     height: auto !important;
-    min-height: calc(58px + var(--hy-tab-safe-bottom, 6px)) !important;
-    padding: 5px 8px var(--hy-tab-safe-bottom, 6px) !important;
+    min-height: calc(58px + var(--hy-tab-safe-bottom, 8px)) !important;
+    padding: 5px 8px var(--hy-tab-safe-bottom, 8px) !important;
     border-radius: 0 !important;
     border-top: 1px solid var(--hy-border-color, rgba(148, 163, 184, 0.24)) !important;
     border-left: 0 !important;
     border-right: 0 !important;
     border-bottom: 0 !important;
-    background: #ffffff !important;
+    background: var(--hy-tab-bar-bg, #ffffff) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     box-shadow: 0 -8px 24px -10px rgba(15, 23, 42, 0.12) !important;
@@ -12198,8 +12223,8 @@ html[data-theme='classic-navy'] .cat-tree-clear-btn {
     gap: 2px !important;
     overflow: visible !important;
     z-index: 60 !important;
-    transform: translate3d(0, 0, 0) !important;
-    -webkit-transform: translate3d(0, 0, 0) !important;
+    transform: none !important;
+    -webkit-transform: none !important;
   }
 
   .tab-bar.mobile-tab-bar::before {
@@ -12213,10 +12238,10 @@ html[data-theme='classic-navy'] .cat-tree-clear-btn {
     left: 0 !important;
     right: 0 !important;
     top: calc(100% - 1px) !important;
-    height: 160px !important;
-    background: inherit !important;
+    height: 200px !important;
+    background: var(--hy-tab-bar-bg, #ffffff) !important;
     pointer-events: none !important;
-    z-index: -1 !important;
+    z-index: 0 !important;
   }
 
   .mobile-tab-bar .tab {
